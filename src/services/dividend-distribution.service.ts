@@ -160,6 +160,8 @@ interface CycleTotals {
  * `sum(allocations) - sum(claims)`, grouped by cycle.
  */
 export class DividendDistributionService implements ContractEventHandler {
+  readonly id = "dividend-distribution";
+
   private readonly dividendRepository: DividendRepositoryContract;
   private readonly cache: TtlCache;
   private readonly cacheTtlSeconds: number;

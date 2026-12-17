@@ -331,8 +331,13 @@ describe("EventIndexerService (Issue #135)", () => {
         latestLedger: 4200,
       });
       const eventBus = {
-        handlersFor: jest.fn().mockReturnValue([{}]),
-        dispatch: jest.fn().mockResolvedValue(0),
+        handlerIdsFor: jest.fn().mockReturnValue(["projection"]),
+        dispatchWithOutcomes: jest.fn().mockResolvedValue({
+          outcomes: [{ handlerId: "projection", status: "retryable" }],
+          completedCount: 0,
+          retryableCount: 1,
+          deadLetterCount: 0,
+        }),
       };
       const service = new EventIndexerService({
         contractIds: [ESCROW_CONTRACT_ID],
@@ -344,7 +349,7 @@ describe("EventIndexerService (Issue #135)", () => {
       });
 
       await expect(service.processContractEvents()).rejects.toThrow(
-        "Only 0 of 1 Soroban projections completed",
+        "has retryable projection failures",
       );
       expect(checkpointStore.has(service.getCheckpointKey())).toBe(false);
     });

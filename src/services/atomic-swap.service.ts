@@ -84,6 +84,8 @@ export interface AtomicSwapServiceDependencies {
  * `AtomicSwapExecuted` contract events.
  */
 export class AtomicSwapService implements ContractEventHandler {
+  readonly id = "atomic-swaps";
+
   private readonly swapRepository: SwapRepositoryContract;
   private readonly now: () => Date;
 

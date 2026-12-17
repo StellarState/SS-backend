@@ -150,6 +150,8 @@ const AMOUNT_SCALE = 4;
  * individual transfer so a creator can reconcile against the chain.
  */
 export class RoyaltyEarningsService implements ContractEventHandler {
+  readonly id = "royalty-earnings";
+
   private readonly royaltyRepository: RoyaltyEarningsRepositoryContract;
   private readonly cache: TtlCache;
   private readonly cacheTtlSeconds: number;

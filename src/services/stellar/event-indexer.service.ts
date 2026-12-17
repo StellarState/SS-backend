@@ -6,6 +6,10 @@ import { logger as globalLogger } from "../../observability/logger";
 import { Investment } from "../../models/Investment.model";
 import { Invoice } from "../../models/Invoice.model";
 import { SorobanEventLog } from "../../models/SorobanEventLog.model";
+import {
+  SorobanEventProjectionState,
+  type SorobanProjectionStatus,
+} from "../../models/SorobanEventProjectionState.model";
 import { SorobanIndexerCheckpoint } from "../../models/SorobanIndexerCheckpoint.model";
 import { InvestmentStatus, InvoiceStatus } from "../../types/enums";
 import type { DecodedSorobanEvent } from "../../types/soroban.types";
@@ -51,6 +55,7 @@ export interface EventIndexerServiceDependencies {
   dataSource?: DataSource;
   logger?: AppLogger;
   eventLogRepository?: Repository<SorobanEventLog>;
+  projectionStateRepository?: Repository<SorobanEventProjectionState>;
   checkpointRepository?: Repository<SorobanIndexerCheckpoint>;
   invoiceRepository?: Repository<Invoice>;
   investmentRepository?: Repository<Investment>;
@@ -59,6 +64,7 @@ export interface EventIndexerServiceDependencies {
   batchSize?: number;
   eventBus?: ContractEventBus;
   settlementService?: SettlementService;
+  maxProjectionAttempts?: number;
 }
 
 export interface PollEventsOptions {
@@ -87,6 +93,7 @@ export class EventIndexerService {
   private readonly dataSource?: DataSource;
   private readonly logger: AppLogger;
   private readonly eventLogRepository?: Repository<SorobanEventLog>;
+  private readonly projectionStateRepository?: Repository<SorobanEventProjectionState>;
   private readonly checkpointRepository?: Repository<SorobanIndexerCheckpoint>;
   private readonly invoiceRepository?: Repository<Invoice>;
   private readonly investmentRepository?: Repository<Investment>;
@@ -97,6 +104,7 @@ export class EventIndexerService {
   private readonly lagAlertThresholdLedgers: number;
   private readonly batchSize: number;
   private readonly eventBus?: ContractEventBus;
+  private readonly maxProjectionAttempts: number;
 
   private intervalHandle: NodeJS.Timeout | null = null;
   private lastIndexedLedger = 0;
@@ -166,6 +174,10 @@ export class EventIndexerService {
     }
     this.eventBus = dependencies.eventBus;
     this.settlementService = dependencies.settlementService;
+    this.maxProjectionAttempts = dependencies.maxProjectionAttempts ?? 10;
+    if (!Number.isSafeInteger(this.maxProjectionAttempts) || this.maxProjectionAttempts <= 0) {
+      throw new Error("maxProjectionAttempts must be a positive safe integer.");
+    }
 
     if (dependencies.server) {
       this.rpcServer = dependencies.server;
@@ -180,6 +192,15 @@ export class EventIndexerService {
       this.eventLogRepository = dependencies.eventLogRepository;
     } else if (this.dataSource) {
       this.eventLogRepository = this.dataSource.getRepository(SorobanEventLog);
+    }
+
+    if (dependencies.projectionStateRepository) {
+      this.projectionStateRepository = dependencies.projectionStateRepository;
+    } else if (this.dataSource) {
+      this.projectionStateRepository = this.dataSource.getRepository(SorobanEventProjectionState);
+    } else if (this.eventLogRepository?.manager) {
+      this.projectionStateRepository =
+        this.eventLogRepository.manager.getRepository(SorobanEventProjectionState);
     }
 
     if (dependencies.checkpointRepository) {
@@ -487,7 +508,9 @@ export class EventIndexerService {
       const eventId = incoming.id || `${incoming.txHash}:${incoming.topic}:${incoming.ledger}`;
       try {
         const existingLog = this.eventLogRepository
-          ? await this.eventLogRepository.findOne({ where: { eventId } })
+          ? await this.eventLogRepository.findOne({
+              where: { contractId: incoming.contractId, eventId },
+            })
           : null;
 
         if (existingLog?.processed) {
@@ -498,7 +521,7 @@ export class EventIndexerService {
 
         const existing = this.eventLogRepository
           ? await this.eventLogRepository.findOne({
-              where: { contractId: incoming.contractId, eventId: incoming.id },
+              where: { contractId: incoming.contractId, eventId },
             })
           : null;
 
@@ -569,7 +592,7 @@ export class EventIndexerService {
         if (this.eventLogRepository) {
           if (existingLog) {
             await this.eventLogRepository.update(
-              { eventId },
+              { contractId: event.contractId, eventId },
               {
                 processed: false,
                 // Fill only: an existing ledger time is never overwritten.
@@ -599,26 +622,98 @@ export class EventIndexerService {
         if (fencingToken && !(await this.renewCheckpointLease(fencingToken))) {
           throw new Error("Soroban indexer batch lease was lost before projection.");
         }
-        await this.applyEventStateTransition(event);
-        await this.investorInsightsService?.processEvent(event);
+        const projectionStatuses: SorobanProjectionStatus[] = [];
+        projectionStatuses.push(
+          await this.runProjection(event, eventId, "__indexer_state_transition", () =>
+            this.applyEventStateTransition(event)
+          )
+        );
+        const investorInsightsService = this.investorInsightsService;
+        if (investorInsightsService) {
+          projectionStatuses.push(
+            await this.runProjection(event, eventId, "__investor_insights", () =>
+              investorInsightsService.processEvent(event)
+            )
+          );
+        }
 
         if (this.eventBus) {
-          const expectedHandlers = this.eventBus.handlersFor(event.topic).length;
-          const completedHandlers = await this.eventBus.dispatch(event);
-          if (completedHandlers !== expectedHandlers) {
-            throw new Error(
-              `Only ${completedHandlers} of ${expectedHandlers} Soroban projections completed for event ${eventId}.`,
+          const handlerIds = this.eventBus.handlerIdsFor(event.topic);
+          const states = await this.loadProjectionStates(event.contractId, eventId, handlerIds);
+          const completedHandlerIds = handlerIds.filter(
+            (handlerId) => states.get(handlerId)?.status === "completed"
+          );
+          const deadLetterHandlerIds = handlerIds.filter(
+            (handlerId) => states.get(handlerId)?.status === "dead_letter"
+          );
+          const dispatch = await this.eventBus.dispatchWithOutcomes(event, {
+            completedHandlerIds,
+            deadLetterHandlerIds,
+            onHandlerSuccess: async (handlerId) => {
+              const prior = states.get(handlerId);
+              await this.saveProjectionState(
+                event.contractId,
+                eventId,
+                handlerId,
+                "completed",
+                prior?.attempts ?? 0,
+                null
+              );
+            },
+            onHandlerFailure: async (handlerId, error) => {
+              const prior = states.get(handlerId);
+              const attempts = (prior?.attempts ?? 0) + 1;
+              const status =
+                attempts >= this.maxProjectionAttempts ? "dead_letter" : "pending";
+              await this.saveProjectionState(
+                event.contractId,
+                eventId,
+                handlerId,
+                status,
+                attempts,
+                this.formatProjectionError(error)
+              );
+              return status === "dead_letter" ? "dead_letter" : "retryable";
+            },
+          });
+          projectionStatuses.push(
+            ...dispatch.outcomes.map(({ status }) =>
+              status === "retryable" ? "pending" : status
+            )
+          );
+        }
+
+        const hasRetryableProjection = projectionStatuses.includes("pending");
+        const hasDeadLetterProjection = projectionStatuses.includes("dead_letter");
+        if (hasRetryableProjection || hasDeadLetterProjection) {
+          const completionStatus = hasRetryableProjection ? "retryable" : "dead_letter";
+          if (this.eventLogRepository) {
+            await this.eventLogRepository.update(
+              { contractId: event.contractId, eventId },
+              { completionStatus }
             );
           }
+          if (hasRetryableProjection) {
+            throw new Error(`Soroban event ${eventId} has retryable projection failures.`);
+          }
+          this.logger.error("Soroban event reached dead-letter completion state", {
+            eventId,
+            contractId: event.contractId,
+            topic: event.topic,
+            ledger: event.ledger,
+          });
+          highestProcessedLedger = Math.max(highestProcessedLedger, event.ledger);
+          continue;
         }
 
         const processedAt = new Date();
         if (this.eventLogRepository) {
           await this.eventLogRepository.update(
-            { eventId },
+            { contractId: event.contractId, eventId },
             {
               processed: true,
               processedAt,
+              completionStatus: "complete",
               // A replay that arrives with a valid time releases a quarantined event.
               quarantineReason: null,
               quarantinedAt: null,
@@ -665,6 +760,106 @@ export class EventIndexerService {
     }
 
     return processedCount;
+  }
+
+  private async runProjection(
+    event: DecodedSorobanEvent,
+    eventId: string,
+    handlerId: string,
+    project: () => Promise<void>
+  ): Promise<SorobanProjectionStatus> {
+    const state = await this.getProjectionState(event.contractId, eventId, handlerId);
+    if (state?.status === "completed" || state?.status === "dead_letter") {
+      return state.status;
+    }
+
+    try {
+      await project();
+    } catch (error) {
+      if (!this.projectionStateRepository) throw error;
+      const attempts = (state?.attempts ?? 0) + 1;
+      const status = attempts >= this.maxProjectionAttempts ? "dead_letter" : "pending";
+      await this.saveProjectionState(
+        event.contractId,
+        eventId,
+        handlerId,
+        status,
+        attempts,
+        this.formatProjectionError(error)
+      );
+      this.logger.error("Soroban projection failed", {
+        err: error,
+        eventId,
+        contractId: event.contractId,
+        topic: event.topic,
+        handler: handlerId,
+        attempts,
+        status,
+      });
+      return status;
+    }
+
+    await this.saveProjectionState(
+      event.contractId,
+      eventId,
+      handlerId,
+      "completed",
+      state?.attempts ?? 0,
+      null
+    );
+    return "completed";
+  }
+
+  private async getProjectionState(
+    contractId: string,
+    eventId: string,
+    handlerId: string
+  ): Promise<SorobanEventProjectionState | null> {
+    return (
+      (await this.projectionStateRepository?.findOne({
+        where: { contractId, eventId, handlerId },
+      })) ?? null
+    );
+  }
+
+  private async loadProjectionStates(
+    contractId: string,
+    eventId: string,
+    handlerIds: string[]
+  ): Promise<Map<string, SorobanEventProjectionState>> {
+    if (!this.projectionStateRepository || handlerIds.length === 0) return new Map();
+    const states = await this.projectionStateRepository.find({
+      where: handlerIds.map((handlerId) => ({ contractId, eventId, handlerId })),
+    });
+    return new Map(states.map((state) => [state.handlerId, state]));
+  }
+
+  private async saveProjectionState(
+    contractId: string,
+    eventId: string,
+    handlerId: string,
+    status: SorobanProjectionStatus,
+    attempts: number,
+    lastError: string | null
+  ): Promise<void> {
+    if (!this.projectionStateRepository) return;
+    const completedAt = status === "completed" ? new Date() : null;
+    await this.projectionStateRepository.save(
+      this.projectionStateRepository.create({
+        contractId,
+        eventId,
+        handlerId,
+        status,
+        attempts,
+        lastError,
+        completedAt,
+      })
+    );
+  }
+
+  private formatProjectionError(error: unknown): string {
+    const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    return message.slice(0, 4000);
   }
 
   /**
@@ -718,7 +913,7 @@ export class EventIndexerService {
     if (existingLog) {
       if (existingLog.quarantinedAt) return;
       await this.eventLogRepository.update(
-        { eventId },
+        { contractId: event.contractId, eventId },
         { quarantineReason, quarantinedAt: new Date() },
       );
       return;

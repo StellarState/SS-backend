@@ -68,6 +68,55 @@ describe("contract event bus", () => {
 });
 
 describe("event indexer integration", () => {
+  function makeDurableStores() {
+    const eventLogs = new Map<string, Record<string, unknown>>();
+    const projectionStates = new Map<string, any>();
+    const rowKey = (contractId: string, eventId: string) => `${contractId}:${eventId}`;
+    const projectionKey = (contractId: string, eventId: string, handlerId: string) =>
+      `${contractId}:${eventId}:${handlerId}`;
+
+    return {
+      eventLogRepository: {
+        create: jest.fn((row) => row),
+        save: jest.fn(async (row) => {
+          eventLogs.set(rowKey(row.contractId, row.eventId), row);
+          return row;
+        }),
+        findOne: jest.fn(
+          async ({ where }) => eventLogs.get(rowKey(where.contractId, where.eventId)) ?? null
+        ),
+        update: jest.fn(async (where, changes) => {
+          const key = rowKey(where.contractId, where.eventId);
+          const row = eventLogs.get(key);
+          if (row) eventLogs.set(key, { ...row, ...changes });
+          return { affected: row ? 1 : 0 };
+        }),
+        eventLogs,
+      },
+      projectionStateRepository: {
+        create: jest.fn((row) => row),
+        save: jest.fn(async (row) => {
+          projectionStates.set(projectionKey(row.contractId, row.eventId, row.handlerId), row);
+          return row;
+        }),
+        findOne: jest.fn(
+          async ({ where }) =>
+            projectionStates.get(
+              projectionKey(where.contractId, where.eventId, where.handlerId)
+            ) ?? null
+        ),
+        find: jest.fn(async ({ where }) =>
+          where
+            .map(({ contractId, eventId, handlerId }) =>
+              projectionStates.get(projectionKey(contractId, eventId, handlerId))
+            )
+            .filter(Boolean)
+        ),
+        projectionStates,
+      },
+    };
+  }
+
   it("dispatches ingested events to the registered projections", async () => {
     const seen: string[] = [];
     const handler: ContractEventHandler = {
@@ -84,6 +133,83 @@ describe("event indexer integration", () => {
   it("still ingests when no bus is configured", async () => {
     const indexer = new EventIndexerService({ contractIds: ["C"] });
     expect(await indexer.ingestEvents([makeEvent()])).toBe(1);
+  });
+
+  it("retries only the failed handler after restart and completes the event", async () => {
+    const stores = makeDurableStores();
+    const seen: string[] = [];
+    let failedAttempts = 0;
+    const handlers: ContractEventHandler[] = [
+      {
+        id: "projection-a",
+        topics: () => ["acl_updated"],
+        handle: async () => void seen.push("a"),
+      },
+      {
+        id: "projection-b",
+        topics: () => ["acl_updated"],
+        handle: async () => {
+          failedAttempts++;
+          if (failedAttempts === 1) throw new Error("temporary failure");
+          seen.push("b");
+        },
+      },
+    ];
+    const event = makeEvent({ id: "restart-event" });
+    const first = new EventIndexerService({
+      contractIds: ["C"],
+      eventBus: new ContractEventBus({ handlers }),
+      eventLogRepository: stores.eventLogRepository as any,
+      projectionStateRepository: stores.projectionStateRepository as any,
+    });
+
+    await expect(first.ingestEvents([event])).rejects.toThrow("retryable projection failures");
+    expect(seen).toEqual(["a"]);
+    expect(stores.projectionStates.get("C:restart-event:projection-b")).toEqual(
+      expect.objectContaining({ status: "pending", attempts: 1 })
+    );
+
+    const restarted = new EventIndexerService({
+      contractIds: ["C"],
+      eventBus: new ContractEventBus({ handlers }),
+      eventLogRepository: stores.eventLogRepository as any,
+      projectionStateRepository: stores.projectionStateRepository as any,
+    });
+    expect(await restarted.ingestEvents([event])).toBe(1);
+    expect(seen).toEqual(["a", "b"]);
+    expect(stores.eventLogs.get("C:restart-event")).toEqual(
+      expect.objectContaining({ processed: true, completionStatus: "complete" })
+    );
+  });
+
+  it("retains permanent handler failures as inspectable dead letters", async () => {
+    const stores = makeDurableStores();
+    const handler: ContractEventHandler = {
+      id: "projection-permanent",
+      topics: () => ["acl_updated"],
+      handle: async () => {
+        throw new Error("permanent failure");
+      },
+    };
+    const indexer = new EventIndexerService({
+      contractIds: ["C"],
+      eventBus: new ContractEventBus({ handlers: [handler] }),
+      eventLogRepository: stores.eventLogRepository as any,
+      projectionStateRepository: stores.projectionStateRepository as any,
+      maxProjectionAttempts: 1,
+    });
+
+    expect(await indexer.ingestEvents([makeEvent({ id: "dead-letter-event" })])).toBe(0);
+    expect(stores.projectionStates.get("C:dead-letter-event:projection-permanent")).toEqual(
+      expect.objectContaining({
+        status: "dead_letter",
+        attempts: 1,
+        lastError: "Error: permanent failure",
+      })
+    );
+    expect(stores.eventLogs.get("C:dead-letter-event")).toEqual(
+      expect.objectContaining({ processed: false, completionStatus: "dead_letter" })
+    );
   });
 });
 

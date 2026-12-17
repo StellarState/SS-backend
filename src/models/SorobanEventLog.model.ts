@@ -28,6 +28,9 @@ export class SorobanEventLog {
   @Index("idx_soroban_event_logs_processed")
   processed!: boolean;
 
+  @Column({ name: "completion_status", type: "varchar", length: 16, default: "pending" })
+  completionStatus!: "pending" | "retryable" | "dead_letter" | "complete";
+
   /** Ingestion time: when the indexer first saw the event. */
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })
   createdAt!: Date;

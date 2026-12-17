@@ -125,6 +125,8 @@ export interface KeyMergeProposalServiceDependencies {
  * projected from Soroban contract events.
  */
 export class KeyMergeProposalService implements ContractEventHandler {
+  readonly id = "key-merge-proposals";
+
   private readonly repository: KeyMergeProposalRepositoryContract;
   private readonly now: () => Date;
 

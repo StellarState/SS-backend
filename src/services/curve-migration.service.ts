@@ -94,6 +94,8 @@ const defaultAdminNotifier: AdminNotifier = {
  * `CurveMigrationProposed` / `CurveMigrationExecuted` contract events.
  */
 export class CurveMigrationService implements ContractEventHandler {
+  readonly id = "curve-migrations";
+
   private readonly curveMigrationRepository: CurveMigrationRepositoryContract;
   private readonly adminNotifier: AdminNotifier;
   private readonly now: () => Date;

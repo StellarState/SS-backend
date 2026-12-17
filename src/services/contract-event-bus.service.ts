@@ -12,9 +12,36 @@ import { logger as globalLogger } from "../observability/logger";
  * without the indexer knowing about any specific contract.
  */
 export interface ContractEventHandler {
+  /** Stable identifier used to persist this handler's projection progress. */
+  id?: string;
   /** Lower-case event topic names this handler consumes, e.g. `acl_updated`. */
   topics(): string[];
   handle(event: DecodedSorobanEvent): Promise<void>;
+}
+
+export type ContractEventHandlerStatus = "completed" | "retryable" | "dead_letter";
+
+export interface ContractEventHandlerOutcome {
+  handlerId: string;
+  status: ContractEventHandlerStatus;
+  error?: unknown;
+}
+
+export interface ContractEventDispatchResult {
+  outcomes: ContractEventHandlerOutcome[];
+  completedCount: number;
+  retryableCount: number;
+  deadLetterCount: number;
+}
+
+export interface ContractEventDispatchOptions {
+  completedHandlerIds?: Iterable<string>;
+  deadLetterHandlerIds?: Iterable<string>;
+  onHandlerSuccess?: (handlerId: string) => Promise<void>;
+  onHandlerFailure?: (
+    handlerId: string,
+    error: unknown
+  ) => Promise<"retryable" | "dead_letter">;
 }
 
 /** Normalises `ACLUpdated`, `acl_updated`, `acl-updated` to `acl_updated`. */
@@ -32,6 +59,8 @@ export interface ContractEventBusDependencies {
 
 export class ContractEventBus {
   private readonly handlersByTopic = new Map<string, ContractEventHandler[]>();
+  private readonly handlerIds = new WeakMap<ContractEventHandler, string>();
+  private readonly idCounts = new Map<string, number>();
   private readonly logger: AppLogger;
 
   constructor({ handlers = [], logger = globalLogger }: ContractEventBusDependencies = {}) {
@@ -42,6 +71,16 @@ export class ContractEventBus {
   }
 
   register(handler: ContractEventHandler): void {
+    if (this.handlerIds.has(handler)) return;
+    const baseId = handler.id?.trim() || handler.constructor?.name || "anonymous";
+    const occurrence = (this.idCounts.get(baseId) ?? 0) + 1;
+    this.idCounts.set(baseId, occurrence);
+    const handlerId = occurrence === 1 ? baseId : `${baseId}#${occurrence}`;
+    if (handlerId.length > 128) {
+      throw new Error(`Contract event handler id exceeds 128 characters: ${handlerId}`);
+    }
+    this.handlerIds.set(handler, handlerId);
+
     for (const topic of handler.topics()) {
       const key = normalizeTopic(topic);
       const existing = this.handlersByTopic.get(key) ?? [];
@@ -54,6 +93,14 @@ export class ContractEventBus {
     return this.handlersByTopic.get(normalizeTopic(topic)) ?? [];
   }
 
+  handlerIdsFor(topic: string): string[] {
+    return this.handlersFor(topic).map((handler) => {
+      const handlerId = this.handlerIds.get(handler);
+      if (!handlerId) throw new Error("Contract event handler was not registered with this bus.");
+      return handlerId;
+    });
+  }
+
   /**
    * Dispatches one event to every handler subscribed to its topic. A failing
    * handler is logged and skipped so one bad projection cannot block the rest
@@ -62,24 +109,56 @@ export class ContractEventBus {
    * @returns number of handlers that completed successfully
    */
   async dispatch(event: DecodedSorobanEvent): Promise<number> {
-    const handlers = this.handlersFor(event.topic);
-    if (handlers.length === 0) return 0;
+    const result = await this.dispatchWithOutcomes(event);
+    return result.completedCount;
+  }
 
-    let handled = 0;
+  async dispatchWithOutcomes(
+    event: DecodedSorobanEvent,
+    options: ContractEventDispatchOptions = {}
+  ): Promise<ContractEventDispatchResult> {
+    const handlers = this.handlersFor(event.topic);
+    const completedHandlerIds = new Set(options.completedHandlerIds ?? []);
+    const deadLetterHandlerIds = new Set(options.deadLetterHandlerIds ?? []);
+    const outcomes: ContractEventHandlerOutcome[] = [];
+
     for (const handler of handlers) {
+      const handlerId = this.handlerIds.get(handler);
+      if (!handlerId) throw new Error("Contract event handler was not registered with this bus.");
+      if (completedHandlerIds.has(handlerId)) {
+        outcomes.push({ handlerId, status: "completed" });
+        continue;
+      }
+      if (deadLetterHandlerIds.has(handlerId)) {
+        outcomes.push({ handlerId, status: "dead_letter" });
+        continue;
+      }
+
       try {
         await handler.handle(event);
-        handled++;
       } catch (err) {
         this.logger.error("Contract event handler failed", {
           err,
           topic: event.topic,
           txHash: event.txHash,
-          handler: handler.constructor?.name ?? "anonymous",
+          handler: handlerId,
         });
+        const status = options.onHandlerFailure
+          ? await options.onHandlerFailure(handlerId, err)
+          : "retryable";
+        outcomes.push({ handlerId, status, error: err });
+        continue;
       }
+      await options.onHandlerSuccess?.(handlerId);
+      outcomes.push({ handlerId, status: "completed" });
     }
-    return handled;
+
+    return {
+      outcomes,
+      completedCount: outcomes.filter(({ status }) => status === "completed").length,
+      retryableCount: outcomes.filter(({ status }) => status === "retryable").length,
+      deadLetterCount: outcomes.filter(({ status }) => status === "dead_letter").length,
+    };
   }
 }
 
