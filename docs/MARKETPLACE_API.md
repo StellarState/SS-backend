@@ -67,6 +67,16 @@ Returns a paginated list of invoices available for investment.
 
 The API exposes only investor-relevant fields while protecting seller privacy:
 
+### Due-date timezone semantics
+
+`dueDate` is a UTC business date backed by a date-only database column. Inputs
+may use `YYYY-MM-DD` (interpreted as that UTC calendar date) or an ISO timestamp
+with an explicit timezone (converted to its UTC calendar date). Timestamp inputs
+without a timezone and invalid timezone offsets are rejected. Invoice endpoints
+serialize the stored date consistently as midnight UTC
+(`YYYY-MM-DDT00:00:00.000Z`). The invoice matures at the end of that UTC day
+(`23:59:59.999Z`); DST does not change the business date or maturity cutoff.
+
 ### ✅ **Public Fields (Exposed)**
 - `id` - Invoice identifier for investment references
 - `invoiceNumber` - Public invoice reference

@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction, type RequestHandler } from "express";
-import { endOfDayUTC } from "../utils/date.utils";
+import { parseInvoiceDueDate, parseInvoiceFundingDeadline } from "../utils/date.utils";
 import multer from "multer";
 import rateLimit from "express-rate-limit";
 import Joi from "joi";
@@ -61,6 +61,18 @@ export interface InvoiceRouterDependencies {
 /**
  * Joi schemas for invoice validation
  */
+const invoiceDueDateSchema = Joi.string()
+  .custom((value, helpers) => {
+    try {
+      return parseInvoiceDueDate(value);
+    } catch {
+      return helpers.error("date.iso");
+    }
+  })
+  .messages({
+    "date.iso": "dueDate must be YYYY-MM-DD or an ISO timestamp with an explicit valid timezone",
+  });
+
 const createInvoiceSchema = Joi.object({
   invoiceNumber: Joi.string().required().trim().max(64),
   customerName: Joi.string().required().trim().max(255),
@@ -85,7 +97,7 @@ const createInvoiceSchema = Joi.object({
     .messages({
       "any.invalid": "discountRate must be a percentage (0-100) with max 2 decimal places",
     }),
-  dueDate: Joi.date().iso().required(),
+  dueDate: invoiceDueDateSchema.required(),
   ipfsHash: Joi.string().optional().trim().max(128),
   riskScore: Joi.string()
     .optional()
@@ -119,7 +131,7 @@ const updateInvoiceSchema = Joi.object({
     .messages({
       "string.pattern.base": "discountRate must be a percentage (0-100) with max 2 decimal places",
     }),
-  dueDate: Joi.date().iso().optional(),
+  dueDate: invoiceDueDateSchema.optional(),
   riskScore: Joi.string()
     .optional()
     .pattern(/^\d+(\.\d{1,2})?$/)
@@ -158,7 +170,7 @@ const calculateTermsSchema = Joi.object({
       "alternatives.match":
         "faceValue must be a positive number or decimal string with max 4 decimal places",
     }),
-  dueDate: Joi.date().iso().required(),
+  dueDate: invoiceDueDateSchema.required(),
   discountBps: Joi.number().integer().min(0).max(10000).required(),
   platformFeeBps: Joi.number().integer().min(0).max(10000).optional().default(0),
   referenceDate: Joi.date().iso().optional(),
@@ -458,13 +470,16 @@ export function createInvoiceRouter({
           if (!proposedRaw) {
             throw new PublicAppError(400, "proposedDeadline is required", "MISSING_FIELDS");
           }
-          // A bare calendar date means the end of that day in UTC, the same
-          // date-only convention as invoice maturity (issue #733). Timestamps
-          // with an offset are taken as the instant they name.
-          const proposedDeadline =
-            typeof proposedRaw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(proposedRaw.trim())
-              ? endOfDayUTC(proposedRaw.trim())
-              : new Date(proposedRaw);
+          let proposedDeadline: Date;
+          try {
+            proposedDeadline = parseInvoiceFundingDeadline(proposedRaw);
+          } catch {
+            throw new PublicAppError(
+              400,
+              "proposedDeadline must be YYYY-MM-DD or an ISO timestamp with an explicit valid timezone",
+              "INVALID_DEADLINE"
+            );
+          }
           const request = await extensionService.requestExtension({
             invoiceId: Array.isArray(req.params.id) ? req.params.id[0] : req.params.id,
             sellerId: user.id,

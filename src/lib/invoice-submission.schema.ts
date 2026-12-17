@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseInvoiceFundingDeadline } from "../utils/date.utils";
 
 export const submitInvoiceSchema = z.object({
   title: z
@@ -49,22 +50,25 @@ export const submitInvoiceSchema = z.object({
   fundingDeadline: z
     .union([z.string(), z.date()])
     .transform((val: unknown, ctx: z.RefinementCtx) => {
-      const d = val instanceof Date ? val : new Date(val as string);
-      if (isNaN(d.getTime())) {
+      let deadline: Date;
+      try {
+        deadline = parseInvoiceFundingDeadline(val as string | Date);
+      } catch {
         ctx.addIssue({
           code: "custom",
-          message: "fundingDeadline must be a valid date",
+          message:
+            "fundingDeadline must be YYYY-MM-DD or an ISO timestamp with an explicit valid timezone",
         });
         return z.NEVER;
       }
-      if (d.getTime() <= Date.now()) {
+      if (deadline.getTime() <= Date.now()) {
         ctx.addIssue({
           code: "custom",
           message: "fundingDeadline must be in the future",
         });
         return z.NEVER;
       }
-      return d;
+      return deadline;
     }),
   ipfsDocumentUrl: z
     .string()

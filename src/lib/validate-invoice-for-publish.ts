@@ -1,5 +1,6 @@
 import { Decimal } from "decimal.js";
 import type { Invoice } from "../models/Invoice.model";
+import { endOfDayUTC, parseInvoiceDueDate } from "../utils/date.utils";
 
 export interface ValidationError {
   field: string;
@@ -37,9 +38,10 @@ export function validateFundingDeadline(
   dueDate: Date | string,
   now: Date = new Date()
 ): ValidationError | null {
-  const deadline = new Date(dueDate);
-
-  if (Number.isNaN(deadline.getTime())) {
+  let deadline: Date;
+  try {
+    deadline = endOfDayUTC(parseInvoiceDueDate(dueDate));
+  } catch {
     return {
       field: "dueDate",
       code: "DUE_DATE_IN_PAST",
