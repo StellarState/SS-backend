@@ -144,7 +144,7 @@ describe("EventIndexerService (Issue #135)", () => {
       );
     });
 
-    it("should follow RPC cursors until every event page has been fetched", async () => {
+    it("fetches a single bounded page and exposes its continuation to the caller", async () => {
       const eventTopic = nativeToScVal("create_escrow", { type: "symbol" }).toXDR("base64");
       const invoiceTopic = nativeToScVal("INV-100", { type: "string" }).toXDR("base64");
       mockRpcServer.getEvents
@@ -160,8 +160,7 @@ describe("EventIndexerService (Issue #135)", () => {
             inSuccessfulContractCall: true,
           }],
           cursor: "page-2",
-        })
-        .mockResolvedValueOnce({ events: [], cursor: undefined });
+        });
 
       const service = new EventIndexerService({
         contractIds: [ESCROW_CONTRACT_ID],
@@ -172,11 +171,182 @@ describe("EventIndexerService (Issue #135)", () => {
       const events = await service.pollContractEvents({ startLedger: 2000, limit: 1 });
 
       expect(events).toHaveLength(1);
+      expect(mockRpcServer.getEvents).toHaveBeenCalledTimes(1);
+      expect(mockRpcServer.getEvents).toHaveBeenCalledWith(
+        expect.objectContaining({ startLedger: 2000, limit: 1 }),
+      );
+    });
+
+    it("processes and checkpoints pages separately while keeping same-ledger continuation", async () => {
+      const checkpointStore = new Map<string, any>();
+      const checkpointRepo = {
+        create: jest.fn((row) => row),
+        save: jest.fn(async (row) => {
+          checkpointStore.set(row.checkpointKey, row);
+          return row;
+        }),
+        findOne: jest.fn(async ({ where }) => checkpointStore.get(where.checkpointKey) ?? null),
+      };
+      const makeEvent = (id: string) => ({
+        id,
+        contractId: ESCROW_CONTRACT_ID,
+        ledger: 2000,
+        ledgerClosedAt: "2026-08-25T12:05:00Z",
+        txHash: id,
+        topic: ["unhandled"],
+        value: null,
+        inSuccessfulContractCall: true,
+      });
+      mockRpcServer.getEvents
+        .mockResolvedValueOnce({
+          events: [makeEvent("evt-page-1")],
+          cursor: "page-2",
+          latestLedger: 2200,
+        })
+        .mockResolvedValueOnce({
+          events: [makeEvent("evt-page-2")],
+          latestLedger: 2200,
+        });
+
+      const service = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        server: mockRpcServer,
+        checkpointRepository: checkpointRepo as any,
+        eventLogRepository: mockEventLogRepo,
+        batchSize: 1,
+        logger: mockLogger,
+      });
+
+      await service.processContractEvents();
+
       expect(mockRpcServer.getEvents).toHaveBeenCalledTimes(2);
-      expect(mockRpcServer.getEvents).toHaveBeenLastCalledWith(
+      expect(mockRpcServer.getEvents.mock.calls.map(([params]) => params.limit)).toEqual([1, 1]);
+      expect(mockRpcServer.getEvents.mock.calls[1][0]).toEqual(
         expect.objectContaining({ cursor: "page-2" }),
       );
       expect(mockRpcServer.getEvents.mock.calls[1][0]).not.toHaveProperty("startLedger");
+      expect(checkpointStore.get(service.getCheckpointKey())).toEqual(
+        expect.objectContaining({ ledgerSequence: "2200", eventCursor: null }),
+      );
+      expect(checkpointRepo.save.mock.calls.map(([row]) => row.eventCursor)).toEqual([
+        "page-2",
+        null,
+      ]);
+    });
+
+    it("resumes from the last committed page cursor after an RPC failure", async () => {
+      const checkpointStore = new Map<string, any>();
+      const checkpointRepo = {
+        create: jest.fn((row) => row),
+        save: jest.fn(async (row) => {
+          checkpointStore.set(row.checkpointKey, row);
+          return row;
+        }),
+        findOne: jest.fn(async ({ where }) => checkpointStore.get(where.checkpointKey) ?? null),
+      };
+      mockRpcServer.getEvents
+        .mockResolvedValueOnce({
+          events: [{
+            id: "evt-committed",
+            contractId: ESCROW_CONTRACT_ID,
+            ledger: 3000,
+            ledgerClosedAt: "2026-08-25T12:05:00Z",
+            txHash: "evt-committed",
+            topic: [],
+            value: null,
+            inSuccessfulContractCall: true,
+          }],
+          cursor: "resume-here",
+        })
+        .mockRejectedValueOnce(new Error("RPC unavailable"));
+
+      const firstProcess = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        server: mockRpcServer,
+        checkpointRepository: checkpointRepo as any,
+        eventLogRepository: mockEventLogRepo,
+        logger: mockLogger,
+      });
+      await expect(firstProcess.processContractEvents()).rejects.toThrow("RPC unavailable");
+      expect(checkpointStore.get(firstProcess.getCheckpointKey())).toEqual(
+        expect.objectContaining({ ledgerSequence: "0", eventCursor: "resume-here" }),
+      );
+
+      mockRpcServer.getEvents.mockResolvedValueOnce({ events: [], latestLedger: 3500 });
+      const restarted = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        server: mockRpcServer,
+        checkpointRepository: checkpointRepo as any,
+        eventLogRepository: mockEventLogRepo,
+        logger: mockLogger,
+      });
+      await restarted.processContractEvents();
+
+      expect(mockRpcServer.getEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ cursor: "resume-here" }),
+      );
+      expect(checkpointStore.get(restarted.getCheckpointKey())).toEqual(
+        expect.objectContaining({ ledgerSequence: "3500", eventCursor: null }),
+      );
+    });
+
+    it("fails clearly when an RPC cursor cycles within the configured stream", async () => {
+      mockRpcServer.getEvents
+        .mockResolvedValueOnce({ events: [], cursor: "page-1", latestLedger: 4000 })
+        .mockResolvedValueOnce({ events: [], cursor: "page-2", latestLedger: 4000 })
+        .mockResolvedValueOnce({ events: [], cursor: "page-1", latestLedger: 4000 });
+      const service = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        server: mockRpcServer,
+        logger: mockLogger,
+      });
+
+      await expect(service.processContractEvents()).rejects.toThrow(
+        new RegExp(`repeated event cursor for stream ${service.getCheckpointKey()}`),
+      );
+    });
+
+    it("does not commit a page when a required projection handler fails", async () => {
+      const checkpointStore = new Map<string, any>();
+      const checkpointRepo = {
+        create: jest.fn((row) => row),
+        save: jest.fn(async (row) => {
+          checkpointStore.set(row.checkpointKey, row);
+          return row;
+        }),
+        findOne: jest.fn(async ({ where }) => checkpointStore.get(where.checkpointKey) ?? null),
+      };
+      mockRpcServer.getEvents.mockResolvedValueOnce({
+        events: [{
+          id: "evt-projection-failure",
+          contractId: ESCROW_CONTRACT_ID,
+          ledger: 4100,
+          ledgerClosedAt: "2026-08-25T12:05:00Z",
+          txHash: "evt-projection-failure",
+          topic: [],
+          value: null,
+          inSuccessfulContractCall: true,
+        }],
+        cursor: "next-page",
+        latestLedger: 4200,
+      });
+      const eventBus = {
+        handlersFor: jest.fn().mockReturnValue([{}]),
+        dispatch: jest.fn().mockResolvedValue(0),
+      };
+      const service = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        server: mockRpcServer,
+        checkpointRepository: checkpointRepo as any,
+        eventLogRepository: mockEventLogRepo,
+        eventBus: eventBus as any,
+        logger: mockLogger,
+      });
+
+      await expect(service.processContractEvents()).rejects.toThrow(
+        "Only 0 of 1 Soroban projections completed",
+      );
+      expect(checkpointStore.has(service.getCheckpointKey())).toBe(false);
     });
   });
 

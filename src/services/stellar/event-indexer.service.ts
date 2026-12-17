@@ -56,6 +56,7 @@ export interface EventIndexerServiceDependencies {
   investmentRepository?: Repository<Investment>;
   investorInsightsService?: InvestorInsightsService;
   lagAlertThresholdLedgers?: number;
+  batchSize?: number;
   eventBus?: ContractEventBus;
   settlementService?: SettlementService;
 }
@@ -64,6 +65,17 @@ export interface PollEventsOptions {
   startLedger?: number;
   limit?: number;
   cursor?: string;
+}
+
+interface CheckpointProgress {
+  ledgerSequence: number;
+  eventCursor: string | null;
+}
+
+interface EventPage {
+  events: DecodedSorobanEvent[];
+  nextCursor: string | undefined;
+  latestLedger: number;
 }
 
 export class EventIndexerService {
@@ -83,12 +95,14 @@ export class EventIndexerService {
   private readonly checkpointId: string;
   private readonly leaseOwner = randomUUID();
   private readonly lagAlertThresholdLedgers: number;
+  private readonly batchSize: number;
   private readonly eventBus?: ContractEventBus;
 
   private intervalHandle: NodeJS.Timeout | null = null;
   private lastIndexedLedger = 0;
   private latestObservedLedger = 0;
   private latestLedgerSeen = 0;
+  private eventCursor: string | null = null;
   private nextCursor?: string;
   private polling = false;
   private pollInFlight = false;
@@ -146,6 +160,10 @@ export class EventIndexerService {
     this.dataSource = dependencies.dataSource;
     this.investorInsightsService = dependencies.investorInsightsService;
     this.lagAlertThresholdLedgers = dependencies.lagAlertThresholdLedgers ?? 100;
+    this.batchSize = dependencies.batchSize ?? 100;
+    if (!Number.isSafeInteger(this.batchSize) || this.batchSize <= 0) {
+      throw new Error("batchSize must be a positive safe integer.");
+    }
     this.eventBus = dependencies.eventBus;
     this.settlementService = dependencies.settlementService;
 
@@ -269,93 +287,186 @@ export class EventIndexerService {
 
   public async pollContractEvents(options: PollEventsOptions = {}): Promise<DecodedSorobanEvent[]> {
     const startLedger = options.startLedger ?? (await this.getLastIndexedLedger()) + 1;
+    const page = await this.fetchEventPage({
+      startLedger,
+      cursor: options.cursor,
+      limit: options.limit,
+    });
+    return page.events;
+  }
+
+  private async fetchEventPage(options: {
+    startLedger: number;
+    cursor?: string;
+    limit?: number;
+  }): Promise<EventPage> {
+    const limit = options.limit ?? this.batchSize;
+    if (!Number.isSafeInteger(limit) || limit <= 0) {
+      throw new Error("limit must be a positive safe integer.");
+    }
+    const pageLimit = Math.min(limit, this.batchSize);
+    const requestParams: SorobanRpc.Server.GetEventsRequest = {
+      filters: [],
+      limit: pageLimit,
+    };
+    for (let index = 0; index < this.contractIds.length; index += 5) {
+      requestParams.filters?.push({
+        type: "contract",
+        contractIds: this.contractIds.slice(index, index + 5),
+      });
+    }
+
+    if (options.cursor) {
+      requestParams.cursor = options.cursor;
+    } else if (options.startLedger > 1) {
+      requestParams.startLedger = options.startLedger;
+    }
 
     try {
-      const filters: NonNullable<SorobanRpc.Server.GetEventsRequest["filters"]> = [];
-      for (let index = 0; index < this.contractIds.length; index += 5) {
-        filters.push({
-          type: "contract",
-          contractIds: this.contractIds.slice(index, index + 5),
-        });
+      const response = await this.rpcServer.getEvents(requestParams);
+      const responseWithCursor = response as SorobanRpc.Api.GetEventsResponse & { cursor?: string };
+      const nextCursor = responseWithCursor.cursor || undefined;
+      if (nextCursor && nextCursor === options.cursor) {
+        throw this.repeatedCursorError(nextCursor);
+      }
+      if ((response.events?.length ?? 0) > pageLimit) {
+        throw new Error(
+          `Soroban RPC exceeded the requested page size for stream ${this.checkpointId} ` +
+            `(requested=${pageLimit}, received=${response.events?.length ?? 0}).`,
+        );
       }
 
-      const requestParams: SorobanRpc.Server.GetEventsRequest = {
-        filters,
-        limit: options.limit ?? 100,
-      };
+      this.latestObservedLedger = Math.max(this.latestObservedLedger, response.latestLedger ?? 0);
+      this.latestLedgerSeen = Math.max(this.latestLedgerSeen, response.latestLedger ?? 0);
 
-      if (startLedger > 1 && !options.cursor) {
-        requestParams.startLedger = startLedger;
-      }
-
-      let cursor = options.cursor;
-      const seenCursors = new Set<string>();
-      const decodedEvents: DecodedSorobanEvent[] = [];
-
-      do {
-        const params: SorobanRpc.Server.GetEventsRequest = { ...requestParams };
-        if (cursor) {
-          params.cursor = cursor;
-          delete params.startLedger;
-        }
-
-        const response = await this.rpcServer.getEvents(params);
-        const responseWithCursor = response as SorobanRpc.Api.GetEventsResponse & { cursor?: string };
-
-        this.latestObservedLedger = Math.max(this.latestObservedLedger, response.latestLedger ?? 0);
-        this.latestLedgerSeen = Math.max(this.latestLedgerSeen, response.latestLedger ?? 0);
-
-        decodedEvents.push(...(response.events ?? []).map((event) => this.decodeEvent(event)));
-
-        const nextCursor = responseWithCursor.cursor;
-        if (!nextCursor || nextCursor === cursor) break;
-        if (seenCursors.has(nextCursor)) {
-          throw new Error("Soroban RPC returned a repeated event cursor.");
-        }
-        seenCursors.add(nextCursor);
-        cursor = nextCursor;
-      } while (cursor);
-
-      const lastIndexedLedger = await this.getLastIndexedLedger();
-      const lag = Math.max(0, this.latestLedgerSeen - lastIndexedLedger);
-      if (lag >= this.lagAlertThresholdLedgers && !this.lagAlertActive) {
-        this.lagAlertActive = true;
-        this.logger.warn("Soroban event indexer is behind the latest ledger", {
-          latestLedger: this.latestLedgerSeen,
-          lastIndexedLedger,
-          lagLedgers: lag,
-          thresholdLedgers: this.lagAlertThresholdLedgers,
-        });
-      } else if (lag < this.lagAlertThresholdLedgers) {
-        this.lagAlertActive = false;
-      }
-
-      this.logger.info("Polled Soroban contract events", {
-        startLedger,
-        eventCount: decodedEvents.length,
+      const events = (response.events ?? []).map((event) => this.decodeEvent(event));
+      this.logger.info("Polled Soroban contract event page", {
+        checkpointKey: this.checkpointId,
+        startLedger: options.startLedger,
+        cursor: options.cursor,
+        nextCursor,
+        eventCount: events.length,
       });
-
-      return decodedEvents;
+      return {
+        events,
+        nextCursor,
+        latestLedger: response.latestLedger ?? 0,
+      };
     } catch (error) {
-      this.logger.error("Failed to poll Soroban contract events", {
+      this.logger.error("Failed to poll Soroban contract event page", {
         err: error,
-        startLedger,
+        checkpointKey: this.checkpointId,
+        network: this.network,
+        contractIds: this.normalizedContractIds,
+        startLedger: options.startLedger,
+        cursor: options.cursor,
       });
       throw error;
     }
   }
 
-  public async ingestEvents(events: DecodedSorobanEvent[]): Promise<number> {
+  private repeatedCursorError(cursor: string): Error {
+    return new Error(
+      `Soroban RPC returned a repeated event cursor for stream ${this.checkpointId} ` +
+        `(network=${this.network}, contracts=${this.normalizedContractIds.join(",")}, cursor=${cursor}).`,
+    );
+  }
+
+  private async getCheckpointProgress(): Promise<CheckpointProgress> {
+    if (this.checkpointRepository) {
+      const checkpoint = await this.checkpointRepository.findOne({
+        where: { checkpointKey: this.getCheckpointKey() },
+      });
+      if (checkpoint) {
+        return {
+          ledgerSequence: Number(checkpoint.ledgerSequence),
+          eventCursor: checkpoint.eventCursor ?? null,
+        };
+      }
+    }
+
+    return {
+      ledgerSequence: await this.getLastIndexedLedger(),
+      eventCursor: this.eventCursor,
+    };
+  }
+
+  public async processContractEvents(options: PollEventsOptions = {}): Promise<number> {
+    const progress = await this.getCheckpointProgress();
+    const startLedger = options.startLedger ?? progress.ledgerSequence + 1;
+    let cursor =
+      options.cursor ??
+      (options.startLedger === undefined ? progress.eventCursor ?? undefined : undefined);
+    const seenCursors = new Set<string>();
+    if (cursor) seenCursors.add(cursor);
+    let processedCount = 0;
+    let currentLedger = options.startLedger === undefined ? progress.ledgerSequence : startLedger - 1;
+    let nextStartLedger = startLedger;
+
+    do {
+      const page = await this.fetchEventPage({
+        startLedger: nextStartLedger,
+        cursor,
+        limit: options.limit,
+      });
+      if (page.nextCursor && seenCursors.has(page.nextCursor)) {
+        throw this.repeatedCursorError(page.nextCursor);
+      }
+
+      const completedLedger = page.nextCursor
+        ? currentLedger
+        : Math.max(
+            currentLedger,
+            page.latestLedger,
+            ...page.events.map((event) => event.ledger),
+          );
+      processedCount += await this.ingestEvents(page.events, {
+        ledgerSequence: completedLedger,
+        eventCursor: page.nextCursor ?? null,
+      });
+
+      if (page.nextCursor) seenCursors.add(page.nextCursor);
+      cursor = page.nextCursor;
+      currentLedger = completedLedger;
+      nextStartLedger = currentLedger + 1;
+    } while (cursor);
+
+    const lastIndexedLedger = await this.getLastIndexedLedger();
+    const lag = Math.max(0, this.latestLedgerSeen - lastIndexedLedger);
+    if (lag >= this.lagAlertThresholdLedgers && !this.lagAlertActive) {
+      this.lagAlertActive = true;
+      this.logger.warn("Soroban event indexer is behind the latest ledger", {
+        latestLedger: this.latestLedgerSeen,
+        lastIndexedLedger,
+        lagLedgers: lag,
+        thresholdLedgers: this.lagAlertThresholdLedgers,
+      });
+    } else if (lag < this.lagAlertThresholdLedgers) {
+      this.lagAlertActive = false;
+    }
+
+    return processedCount;
+  }
+
+  public async ingestEvents(
+    events: DecodedSorobanEvent[],
+    progress?: CheckpointProgress
+  ): Promise<number> {
     const fencingToken = await this.acquireCheckpointLease();
     if (fencingToken === null) {
       this.logger.info("Soroban indexer batch is leased by another worker", {
         checkpointKey: this.checkpointId,
       });
+      if (progress !== undefined) {
+        throw new Error(
+          `Soroban indexer stream ${this.checkpointId} is leased by another worker; page was not committed.`,
+        );
+      }
       return 0;
     }
 
     try {
-      return await this.ingestClaimedEvents(events, fencingToken);
+      return await this.ingestClaimedEvents(events, fencingToken, progress);
     } finally {
       if (fencingToken !== undefined) await this.releaseCheckpointLease(fencingToken);
     }
@@ -363,7 +474,8 @@ export class EventIndexerService {
 
   private async ingestClaimedEvents(
     events: DecodedSorobanEvent[],
-    fencingToken?: string
+    fencingToken?: string,
+    progress?: CheckpointProgress
   ): Promise<number> {
     let processedCount = 0;
     let highestProcessedLedger = this.lastIndexedLedger;
@@ -491,7 +603,13 @@ export class EventIndexerService {
         await this.investorInsightsService?.processEvent(event);
 
         if (this.eventBus) {
-          await this.eventBus.dispatch(event);
+          const expectedHandlers = this.eventBus.handlersFor(event.topic).length;
+          const completedHandlers = await this.eventBus.dispatch(event);
+          if (completedHandlers !== expectedHandlers) {
+            throw new Error(
+              `Only ${completedHandlers} of ${expectedHandlers} Soroban projections completed for event ${eventId}.`,
+            );
+          }
         }
 
         const processedAt = new Date();
@@ -530,9 +648,20 @@ export class EventIndexerService {
       }
     }
 
-    const checkpointLedger = Math.max(highestProcessedLedger, this.latestObservedLedger);
-    if (checkpointLedger > 0) {
-      await this.saveCheckpoint(checkpointLedger, fencingToken);
+    const checkpointProgress = progress ?? {
+      ledgerSequence: Math.max(highestProcessedLedger, this.latestObservedLedger),
+      eventCursor: null,
+    };
+    if (
+      progress !== undefined ||
+      checkpointProgress.ledgerSequence > 0 ||
+      checkpointProgress.eventCursor !== null
+    ) {
+      await this.saveCheckpoint(
+        checkpointProgress.ledgerSequence,
+        fencingToken,
+        checkpointProgress.eventCursor,
+      );
     }
 
     return processedCount;
@@ -614,7 +743,11 @@ export class EventIndexerService {
     );
   }
 
-  public async saveCheckpoint(ledgerSequence: number, fencingToken?: string): Promise<void> {
+  public async saveCheckpoint(
+    ledgerSequence: number,
+    fencingToken?: string,
+    eventCursor: string | null = null
+  ): Promise<void> {
     if (!Number.isInteger(ledgerSequence) || ledgerSequence < 0) {
       throw new Error("ledgerSequence must be a non-negative integer.");
     }
@@ -629,31 +762,33 @@ export class EventIndexerService {
 
         if (driverType === "sqlite" || driverType === "better-sqlite3") {
           await this.checkpointRepository.query(
-            `INSERT INTO "soroban_indexer_checkpoints" ("checkpoint_key", "ledger_sequence", "updated_at")
-             VALUES (?, ?, CURRENT_TIMESTAMP)
+            `INSERT INTO "soroban_indexer_checkpoints" ("checkpoint_key", "ledger_sequence", "event_cursor", "updated_at")
+             VALUES (?, ?, ?, CURRENT_TIMESTAMP)
              ON CONFLICT ("checkpoint_key")
              DO UPDATE SET
-               "ledger_sequence" = excluded."ledger_sequence",
+               "ledger_sequence" = MAX(CAST("soroban_indexer_checkpoints"."ledger_sequence" AS INTEGER), CAST(excluded."ledger_sequence" AS INTEGER)),
+               "event_cursor" = excluded."event_cursor",
                "updated_at" = CURRENT_TIMESTAMP
-             WHERE CAST("soroban_indexer_checkpoints"."ledger_sequence" AS INTEGER) < CAST(excluded."ledger_sequence" AS INTEGER)
+             WHERE 1 = 1
              ${fencingToken ? `AND "soroban_indexer_checkpoints"."fencing_token" = ?` : ""}`,
             fencingToken
-              ? [checkpointKey, ledgerSequence.toString(), fencingToken]
-              : [checkpointKey, ledgerSequence.toString()],
+              ? [checkpointKey, ledgerSequence.toString(), eventCursor, fencingToken]
+              : [checkpointKey, ledgerSequence.toString(), eventCursor],
           );
         } else {
           await this.checkpointRepository.query(
-            `INSERT INTO "soroban_indexer_checkpoints" ("checkpoint_key", "ledger_sequence", "updated_at")
-             VALUES ($1, $2, CURRENT_TIMESTAMP)
+            `INSERT INTO "soroban_indexer_checkpoints" ("checkpoint_key", "ledger_sequence", "event_cursor", "updated_at")
+             VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
              ON CONFLICT ("checkpoint_key")
              DO UPDATE SET
-               "ledger_sequence" = EXCLUDED."ledger_sequence",
+               "ledger_sequence" = GREATEST("soroban_indexer_checkpoints"."ledger_sequence", EXCLUDED."ledger_sequence"),
+               "event_cursor" = EXCLUDED."event_cursor",
                "updated_at" = CURRENT_TIMESTAMP
-             WHERE "soroban_indexer_checkpoints"."ledger_sequence" < EXCLUDED."ledger_sequence"
-             ${fencingToken ? `AND "soroban_indexer_checkpoints"."fencing_token" = $3` : ""}`,
+             WHERE TRUE
+             ${fencingToken ? `AND "soroban_indexer_checkpoints"."fencing_token" = $4` : ""}`,
             fencingToken
-              ? [checkpointKey, ledgerSequence.toString(), fencingToken]
-              : [checkpointKey, ledgerSequence.toString()],
+              ? [checkpointKey, ledgerSequence.toString(), eventCursor, fencingToken]
+              : [checkpointKey, ledgerSequence.toString(), eventCursor],
           );
         }
         if (fencingToken) {
@@ -673,7 +808,8 @@ export class EventIndexerService {
         if (fencingToken && checkpoint?.fencingToken !== fencingToken) {
           throw new Error("Soroban indexer batch lease was lost before checkpoint commit.");
         }
-        if (ledgerSequence <= durableLedger) {
+        const durableCursor = checkpoint?.eventCursor ?? null;
+        if (ledgerSequence <= durableLedger && eventCursor === durableCursor) {
           this.lastIndexedLedger = Math.max(this.lastIndexedLedger, durableLedger);
           return;
         }
@@ -683,11 +819,13 @@ export class EventIndexerService {
             ...(checkpoint ?? {}),
             checkpointKey,
             ledgerSequence: ledgerSequence.toString(),
+            eventCursor,
           }),
         );
       }
     }
 
+    this.eventCursor = eventCursor;
     this.lastIndexedLedger = Math.max(this.lastIndexedLedger, ledgerSequence);
   }
 
@@ -1058,10 +1196,7 @@ export class EventIndexerService {
       if (this.polling) return;
       this.polling = true;
       try {
-        const events = await this.pollContractEvents();
-        if (events.length > 0) {
-          await this.ingestEvents(events);
-        }
+        await this.processContractEvents();
       } catch (err) {
         this.logger.error("Error in Soroban event indexer poll cycle", { err });
       } finally {

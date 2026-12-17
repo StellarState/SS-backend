@@ -8,6 +8,9 @@ export class SorobanIndexerCheckpoint {
   @Column({ name: "ledger_sequence", type: "bigint" })
   ledgerSequence!: string;
 
+  @Column({ name: "event_cursor", type: "text", nullable: true })
+  eventCursor!: string | null;
+
   @Column({ name: "lease_owner", type: "varchar", length: 128, nullable: true })
   leaseOwner!: string | null;
 
