@@ -43,6 +43,14 @@ export type SettlementOutcome = "completed" | "failed";
 const SETTLEMENT_STAGES: SettlementStage[] = ["pending", "in_progress"];
 const SETTLEMENT_OUTCOMES: SettlementOutcome[] = ["completed", "failed"];
 
+interface SecretRotationMetric {
+  secretName: string;
+  sourceClass: string;
+  secretClass: string;
+  ageDays: number | null;
+  state: "current" | "stale" | "unknown";
+}
+
 class SecondsHistogram {
   private readonly bucketCounts = SETTLEMENT_LATENCY_BUCKETS_SECONDS.map(() => 0);
   private count = 0;
@@ -74,6 +82,11 @@ class SecondsHistogram {
 
 export class MetricsRegistry {
   private depthSnapshotLagSeconds = 0;
+  private secretRotationMetrics: SecretRotationMetric[] = [];
+
+  setSecretRotationStatuses(statuses: SecretRotationMetric[]): void {
+    this.secretRotationMetrics = statuses.map((status) => ({ ...status }));
+  }
 
   setDepthSnapshotLagSeconds(seconds: number): void {
     this.depthSnapshotLagSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
@@ -197,6 +210,7 @@ export class MetricsRegistry {
     }
 
     lines.push(...this.renderSettlementMetrics());
+    lines.push(...this.renderSecretRotationMetrics());
 
     lines.push(
       "# HELP stellarsettle_process_uptime_seconds Process uptime in seconds.",
@@ -256,6 +270,30 @@ export class MetricsRegistry {
       )
     );
 
+    return lines;
+  }
+
+  private renderSecretRotationMetrics(): string[] {
+    const lines = [
+      "# HELP stellarsettle_secret_rotation_age_days Age of configured secrets in days; unknown ages are omitted.",
+      "# TYPE stellarsettle_secret_rotation_age_days gauge",
+      "# HELP stellarsettle_secret_rotation_stale Whether a configured secret has reached its rotation age limit.",
+      "# TYPE stellarsettle_secret_rotation_stale gauge",
+      "# HELP stellarsettle_secret_rotation_unknown Whether rotation metadata is missing for a configured secret.",
+      "# TYPE stellarsettle_secret_rotation_unknown gauge",
+    ];
+    for (const metric of this.secretRotationMetrics) {
+      const labels = `secret="${escapeLabelValue(metric.secretName)}",source_class="${escapeLabelValue(
+        metric.sourceClass
+      )}",secret_class="${escapeLabelValue(metric.secretClass)}"`;
+      if (metric.ageDays !== null) {
+        lines.push(`stellarsettle_secret_rotation_age_days{${labels}} ${metric.ageDays}`);
+      }
+      lines.push(
+        `stellarsettle_secret_rotation_stale{${labels}} ${metric.state === "stale" ? 1 : 0}`,
+        `stellarsettle_secret_rotation_unknown{${labels}} ${metric.state === "unknown" ? 1 : 0}`
+      );
+    }
     return lines;
   }
 }

@@ -2,6 +2,7 @@ import { config } from "dotenv";
 import "dotenv/config";
 import { Networks } from "@stellar/stellar-sdk";
 import { loadJwtKeyRing, type JwtKeyRing } from "../lib/jwt-keyring";
+import { assertNoPlaceholderSecrets } from "./secret-rotation";
 
 config();
 
@@ -20,6 +21,10 @@ export interface AppConfig {
   };
   observability: {
     metricsEnabled: boolean;
+  };
+  secretRotation: {
+    maxAgeDays: number;
+    checkIntervalMs: number;
   };
   http: {
     trustProxy: boolean | number | string;
@@ -131,6 +136,8 @@ const DEFAULT_PORT = 3000;
 const DEFAULT_JWT_EXPIRES_IN = "15m";
 const DEFAULT_CHALLENGE_TTL_MS = 60 * 1000; // 60 seconds (Issue #463)
 const DEFAULT_METRICS_ENABLED = true;
+const DEFAULT_SECRET_ROTATION_MAX_AGE_DAYS = 90;
+const DEFAULT_SECRET_ROTATION_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_CACHE_ENABLED = true;
 const DEFAULT_CACHE_TTL_INVOICES_LIST = 30; // 30 seconds
@@ -251,6 +258,8 @@ function requireString(value: string | undefined, name: string): string {
 // ---------------- MAIN CONFIG ----------------
 
 export function getConfig(): AppConfig {
+  assertNoPlaceholderSecrets();
+
   return {
     port: parsePort(process.env.PORT),
     nodeEnv: process.env.NODE_ENV ?? "development",
@@ -274,6 +283,18 @@ export function getConfig(): AppConfig {
         process.env.METRICS_ENABLED,
         DEFAULT_METRICS_ENABLED,
         "METRICS_ENABLED"
+      ),
+    },
+    secretRotation: {
+      maxAgeDays: parsePositiveInteger(
+        process.env.SECRET_ROTATION_MAX_AGE_DAYS,
+        DEFAULT_SECRET_ROTATION_MAX_AGE_DAYS,
+        "SECRET_ROTATION_MAX_AGE_DAYS"
+      ),
+      checkIntervalMs: parsePositiveInteger(
+        process.env.SECRET_ROTATION_CHECK_INTERVAL_MS,
+        DEFAULT_SECRET_ROTATION_CHECK_INTERVAL_MS,
+        "SECRET_ROTATION_CHECK_INTERVAL_MS"
       ),
     },
 

@@ -19,7 +19,7 @@
   "scripts": {
     "dev": "nodemon --exec ts-node -r tsconfig-paths/register src/index.ts",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true }); require('node:fs').rmSync('coverage', { recursive: true, force: true });\"",
-    "prebuild": "npm run clean",
+    "prebuild": "npm run validate:dependency-waivers && npm run clean",
     "build": "tsc -p tsconfig.json",
     "start": "node -r tsconfig-paths/register dist/index.js",
     "test": "jest",
@@ -33,6 +33,7 @@
     "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\"",
     "type-check": "tsc --noEmit",
     "migrations:validate": "ts-node scripts/validate-migrations.ts",
+    "validate:dependency-waivers": "node scripts/validate-dependency-waivers.cjs",
     "db:migrate": "node -r ts-node/register ./node_modules/typeorm/cli.js migration:run -d src/config/data-source.ts",
     "db:migrate:revert": "node -r ts-node/register ./node_modules/typeorm/cli.js migration:revert -d src/config/data-source.ts",
     "db:migrate:show": "node -r ts-node/register ./node_modules/typeorm/cli.js migration:show -d src/config/data-source.ts",

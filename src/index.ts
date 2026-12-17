@@ -12,6 +12,7 @@ import { createApp } from "./app";
 import dataSource from "./config/database";
 import { ensureDatabaseReady } from "./config/migration-startup";
 import { getConfig } from "./config/env";
+import { getSecretRotationStatuses } from "./config/secret-rotation";
 import { logger } from "./observability/logger";
 import { MetricsRegistry } from "./observability/metrics";
 
@@ -89,10 +90,31 @@ export async function bootstrap(): Promise<{
   settlementEvents: SettlementEventBus;
 }> {
   const config = getConfig();
+  const reportSecretRotation = (startup: boolean): ReturnType<typeof getSecretRotationStatuses> => {
+    const statuses = getSecretRotationStatuses(process.env, config.secretRotation.maxAgeDays);
+    for (const status of statuses) {
+      if (startup || status.state !== "current") {
+        logger[status.state === "current" ? "info" : "warn"](
+          "Secret rotation status",
+          {
+            secretName: status.secretName,
+            sourceClass: status.sourceClass,
+            secretClass: status.secretClass,
+            ageDays: status.ageDays,
+            rotationState: status.state,
+            maxAgeDays: config.secretRotation.maxAgeDays,
+          }
+        );
+      }
+    }
+    return statuses;
+  };
+  const startupSecretRotationStatuses = reportSecretRotation(true);
 
   await ensureDatabaseReady(dataSource);
 
   const metricsRegistry = new MetricsRegistry();
+  metricsRegistry.setSecretRotationStatuses(startupSecretRotationStatuses);
 
   const authService = createAuthService(dataSource, config, logger, metricsRegistry);
   const notificationService = createNotificationService(dataSource);
@@ -400,10 +422,14 @@ export async function bootstrap(): Promise<{
   const server = app.listen(config.port, () => {
     logger.info("Server running", { port: config.port });
   });
+  const secretRotationTimer = setInterval(() => {
+    metricsRegistry.setSecretRotationStatuses(reportSecretRotation(false));
+  }, config.secretRotation.checkIntervalMs);
   server.on("close", () => {
     eventIndexer?.stop();
     clearInterval(reconciliationTimer);
     clearInterval(depthSweep);
+    clearInterval(secretRotationTimer);
   });
 
   // Settlement outcomes for notification dispatch; the state machine effects
