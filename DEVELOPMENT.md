@@ -55,6 +55,22 @@ curl -i http://localhost:3000/metrics
 If startup fails, read the structured error first. The configuration loader
 rejects missing `JWT_SECRET`, `IPFS_API_URL`, and `IPFS_JWT`, malformed positive
 integer settings, invalid booleans, and unsupported Stellar networks.
+Known placeholder credentials are rejected before database initialization.
+Rotation ages and missing timestamps are logged without credential values; see
+[`docs/SECRET_ROTATION.md`](./docs/SECRET_ROTATION.md) for timestamp and
+threshold configuration.
+
+## Security response headers
+
+The API validates its security-header policy when the app is created. Production
+responses require a self-restricted Content Security Policy and HSTS with a
+one-year minimum lifetime and `includeSubDomains`. Non-production responses
+retain the CSP but omit HSTS and `upgrade-insecure-requests`. API and web routes
+use `SAMEORIGIN` frame protection; authentication and `/assets` or `/static`
+routes use `DENY`. The same policy applies to error responses, including 404s.
+The response-header matrix in `tests/security-headers.test.ts` detects drift
+between these expectations and emitted headers. CORS remains configured
+independently through `CORS_ALLOWED_ORIGINS` and `CORS_ALLOW_CREDENTIALS`.
 
 ## Test strategy
 
