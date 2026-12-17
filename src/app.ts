@@ -6,6 +6,12 @@ import cors from "cors";
 import helmet from "helmet";
 import express, { Request } from "express";
 
+import {
+  createFramePolicyMiddleware,
+  createSecurityHeaderPolicies,
+  getHelmetOptions,
+  validateSecurityHeaderPolicies,
+} from "./config/security-headers";
 import { createErrorMiddleware, notFoundMiddleware } from "./middleware/error.middleware";
 import { applyRateLimiters } from "./middleware/rate-limit.middleware";
 import { createRequestObservabilityMiddleware } from "./middleware/request-observability.middleware";
@@ -33,6 +39,7 @@ import {
   type SuspensionLookup,
 } from "./middleware/suspended-wallet.middleware";
 import type { AdminUserService } from "./services/admin-user.service";
+import { AdminIpAllowlistService } from "./services/admin-ip-allowlist.service";
 import { createInvestorRouter } from "./routes/investor.routes";
 import type { InvestorSettlementHistoryService } from "./services/investor-settlement-history.service";
 import { createPortfolioRouter } from "./routes/portfolio.routes";
@@ -371,6 +378,9 @@ export function createApp({
   const app = express();
   setSettlementMetricsRegistry(metricsRegistry);
   setReliabilityMetricsRegistry(metricsRegistry);
+  const nodeEnv = http?.nodeEnv ?? config?.nodeEnv ?? process.env.NODE_ENV ?? "development";
+  const securityHeaderPolicies = createSecurityHeaderPolicies(nodeEnv);
+  validateSecurityHeaderPolicies(nodeEnv, securityHeaderPolicies);
 
   // ✅ FIX TRUST PROXY
   if (http?.trustProxy !== undefined) {
@@ -388,7 +398,8 @@ export function createApp({
     })
   );
 
-  app.use(helmet());
+  app.use(helmet(getHelmetOptions(securityHeaderPolicies.api)));
+  app.use(createFramePolicyMiddleware(securityHeaderPolicies));
 
   app.use(
     cors({
@@ -773,6 +784,7 @@ export function createApp({
   }
 
   if (config?.admin?.ipWhitelist?.length) {
+    const ipAllowlistService = new AdminIpAllowlistService(dataSource, config.admin.ipWhitelist);
     app.use(
       "/api/v1/admin",
       createAdminRouter({
@@ -791,6 +803,7 @@ export function createApp({
         feeScheduleService,
         waitlistService,
         notificationDispatcher,
+        ipAllowlistService,
       })
     );
   }
