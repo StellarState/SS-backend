@@ -33,6 +33,7 @@ import {
   type SuspensionLookup,
 } from "./middleware/suspended-wallet.middleware";
 import type { AdminUserService } from "./services/admin-user.service";
+import { AdminIpAllowlistService } from "./services/admin-ip-allowlist.service";
 import { createInvestorRouter } from "./routes/investor.routes";
 import type { InvestorSettlementHistoryService } from "./services/investor-settlement-history.service";
 import { createPortfolioRouter } from "./routes/portfolio.routes";
@@ -773,6 +774,7 @@ export function createApp({
   }
 
   if (config?.admin?.ipWhitelist?.length) {
+    const ipAllowlistService = new AdminIpAllowlistService(dataSource, config.admin.ipWhitelist);
     app.use(
       "/api/v1/admin",
       createAdminRouter({
@@ -791,6 +793,7 @@ export function createApp({
         feeScheduleService,
         waitlistService,
         notificationDispatcher,
+        ipAllowlistService,
       })
     );
   }
