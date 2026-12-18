@@ -17,8 +17,9 @@ import { Watchlist } from "../../src/models/Watchlist.model";
 // supported type list, so TypeORM's metadata validator rejects them outright.
 // Other integration tests in this repo work around it the same way: rewrite
 // the column metadata in place before the sqlite DataSource is built.
-function patchEntityMetadataForSQLite(): void {
+function patchEntityMetadataForSQLite(): () => void {
   const columns = getMetadataArgsStorage().columns;
+  const originalTypes = columns.map((column) => [column, column.options.type] as const);
   for (const col of columns) {
     if (col.options.type === "timestamptz") {
       col.options.type = "datetime" as unknown as typeof col.options.type;
@@ -30,6 +31,11 @@ function patchEntityMetadataForSQLite(): void {
       col.options.type = "varchar" as unknown as typeof col.options.type;
     }
   }
+  return () => {
+    for (const [column, type] of originalTypes) {
+      column.options.type = type;
+    }
+  };
 }
 
 /**
@@ -39,7 +45,7 @@ function patchEntityMetadataForSQLite(): void {
 export async function createTestDataSource(
   extraEntities: Array<new (...args: never[]) => unknown> = []
 ): Promise<DataSource> {
-  patchEntityMetadataForSQLite();
+  const restoreEntityMetadata = patchEntityMetadataForSQLite();
   const dataSource = new DataSource({
     type: "sqlite",
     database: ":memory:",
@@ -69,6 +75,10 @@ export async function createTestDataSource(
     logging: false,
   });
 
-  await dataSource.initialize();
+  try {
+    await dataSource.initialize();
+  } finally {
+    restoreEntityMetadata();
+  }
   return dataSource;
 }
