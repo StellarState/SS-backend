@@ -133,8 +133,8 @@ export class AclService implements ContractEventHandler {
   async handle(event: DecodedSorobanEvent): Promise<void> {
     const contractAddress = readEventString(
       event,
-      ["contract_address", "contractAddress", "contract", "0"],
-      1
+      ["contract_address", "contractAddress", "contract"],
+      { arrayIndex: 0, topicIndex: 1 }
     );
     if (!contractAddress) return;
 
@@ -151,14 +151,19 @@ export class AclService implements ContractEventHandler {
       action,
       ledgerSequence: Number.isFinite(event.ledger) ? String(event.ledger) : null,
       txHash: event.txHash ?? null,
-      actor: readEventString(event, ["actor", "admin", "updated_by"], 2),
+      actor: readEventString(event, ["actor", "admin", "updated_by"], {
+        arrayIndex: null,
+        topicIndex: 2,
+      }),
     });
 
     await this.invalidate();
   }
 
   private resolveAction(event: DecodedSorobanEvent, permittedFunctions: string[]): AclLogAction {
-    const explicit = readEventString(event, ["action", "event", "operation"]);
+    const explicit = readEventString(event, ["action", "event", "operation"], {
+      arrayIndex: null,
+    });
     if (explicit) {
       const action = explicit.trim().toLowerCase();
       if (["remove", "revoke", "delete", "disable"].includes(action)) return "remove";
