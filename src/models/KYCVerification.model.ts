@@ -54,7 +54,7 @@ export class KYCVerification {
    * Creation time is the deterministic ordering key for the active attempt.
    * `verifiedAt` is null for pending rows and therefore cannot break ties.
    */
-  @CreateDateColumn({ name: "created_at", type: "timestamp" })
+  @CreateDateColumn({ name: "created_at" })
   createdAt!: Date;
 
   @ManyToOne("User", "kycVerifications", { onDelete: "CASCADE" })

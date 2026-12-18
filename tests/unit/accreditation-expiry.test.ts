@@ -60,6 +60,38 @@ function memoryRepo<T extends object>(key: keyof T, rows: T[] = []) {
       store.set(row[key], { ...row });
       return row;
     }),
+    upsert: jest.fn(async (row: Partial<T>) => {
+      const current = store.get(row[key]);
+      store.set(row[key], { ...current, ...row } as T);
+      return { identifiers: [], generatedMaps: [], raw: [] };
+    }),
+    createQueryBuilder: jest.fn(() => {
+      let values: Partial<T> = {};
+      const builder: any = {
+        insert: () => builder,
+        into: () => builder,
+        values: (next: Partial<T>) => {
+          values = next;
+          return builder;
+        },
+        orIgnore: () => builder,
+        execute: async () => {
+          if (!store.has(values[key])) {
+            store.set(values[key], {
+              [key]: values[key],
+              tier: AccreditationTier.UNACCREDITED,
+              status: AccreditationStatus.ACTIVE,
+              verificationDate: null,
+              verificationSource: null,
+              expiryDate: null,
+              ...values,
+            } as T);
+          }
+          return { identifiers: [], generatedMaps: [], raw: [] };
+        },
+      };
+      return builder;
+    }),
   };
   return repo;
 }
