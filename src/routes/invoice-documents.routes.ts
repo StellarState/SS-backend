@@ -63,6 +63,28 @@ export function createInvoiceDocumentsRouter({
     }
   );
 
+  router.put(
+    "/:id/documents/:documentId",
+    auth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const user = req.user!;
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const document = await invoiceDocumentService.replaceDocument({
+          invoiceId: invoiceIdParam(req),
+          documentId: req.params.documentId
+            ? String(Array.isArray(req.params.documentId) ? req.params.documentId[0] : req.params.documentId).trim()
+            : "",
+          requester: { id: user.id, userType: user.userType, role: user.role },
+          cid: body.cid,
+        });
+        res.status(200).json({ success: true, data: document });
+      } catch (error) {
+        next(mapServiceError(error));
+      }
+    }
+  );
+
   router.get(
     "/:id/documents",
     auth,

@@ -1,4 +1,4 @@
-import { QueryFailedError, type DataSource, type EntityManager } from "typeorm";
+import { QueryFailedError, IsNull, type DataSource, type EntityManager } from "typeorm";
 import { Invoice } from "../models/Invoice.model";
 import { InvoiceDocument, InvoiceDocumentType } from "../models/InvoiceDocument.model";
 import { InvoiceStatus, UserType } from "../types/enums";
@@ -45,6 +45,13 @@ export interface RegisterInvoiceDocumentInput {
   mimeType?: unknown;
   contentChecksum?: unknown;
   uploadSessionId?: unknown;
+}
+
+export interface ReplaceInvoiceDocumentInput {
+  invoiceId: string;
+  documentId: string;
+  requester: DocumentRequester;
+  cid: unknown;
 }
 
 export interface InvoiceDocumentView {
@@ -213,6 +220,59 @@ export class InvoiceDocumentService {
         }
         throw error;
       }
+    });
+  }
+
+  /**
+   * Replace the CID of an existing registered document.
+   *
+   * Runs inside a transaction with a pessimistic write lock on the invoice
+   * row, so ownership is re-checked against the current row and a concurrent
+   * modification cannot silently overwrite a newer document. Unauthorized
+   * callers receive a 404 that reveals no CID or document existence.
+   */
+  async replaceDocument(input: ReplaceInvoiceDocumentInput): Promise<InvoiceDocumentView> {
+    const cid = typeof input.cid === "string" ? input.cid.trim() : input.cid;
+    if (!isValidCid(cid)) {
+      throw new ServiceError("cid_invalid", "cid is not a valid IPFS CID.", 400);
+    }
+
+    return await this.dataSource.transaction(async (manager) => {
+      const invoice = await manager
+        .createQueryBuilder(Invoice, "invoice")
+        .setLock("pessimistic_write")
+        .where("invoice.id = :id", { id: input.invoiceId })
+        .getOne();
+
+      if (!invoice) {
+        throw this.invoiceNotFound();
+      }
+
+      const ownerMismatch = invoice.sellerId !== input.requester.id && !isAdmin(input.requester);
+      if (ownerMismatch) {
+        throw this.invoiceNotFound();
+      }
+
+      if (!REGISTRABLE_STATUSES.includes(invoice.status)) {
+        throw new ServiceError(
+          "invalid_invoice_status",
+          `Documents cannot be replaced on an invoice in ${invoice.status} status.`,
+          409
+        );
+      }
+
+      const repository = manager.getRepository(InvoiceDocument);
+      const document = await repository.findOne({
+        where: { id: input.documentId, invoiceId: invoice.id, deletedAt: IsNull() },
+      });
+
+      if (!document) {
+        throw new ServiceError("document_not_found", "Document not found", 404);
+      }
+
+      document.cid = cid;
+      const saved = await repository.save(document);
+      return toInvoiceDocumentView(saved);
     });
   }
 

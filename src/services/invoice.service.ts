@@ -108,6 +108,9 @@ export interface CreateInvoiceInput {
 export interface UpdateInvoiceInput {
   sellerId: string;
   invoiceId: string;
+  /** Expected version for optimistic concurrency. If provided and the
+   * current row version differs, the update is rejected with 409. */
+  expectedVersion?: number;
   customerName?: string;
   issuerName?: string;
   description?: string;
@@ -581,6 +584,11 @@ export class InvoiceService {
 
   /**
    * Update an invoice (only draft invoices can be updated)
+   *
+   * Optimistic concurrency: if `expectedVersion` is provided and the current
+   * row version differs, the update is rejected with a structured 409 conflict.
+   * TypeORM's `@VersionColumn` also adds the version to the UPDATE WHERE clause,
+   * so a concurrent modification is detected at the database level as well.
    */
   async updateInvoice(input: UpdateInvoiceInput): Promise<InvoiceDTO> {
     try {
@@ -607,6 +615,15 @@ export class InvoiceService {
           "invalid_invoice_status",
           `Cannot update invoice in ${invoice.status} status. Only draft invoices can be updated.`,
           400
+        );
+      }
+
+      // Optimistic concurrency check against the caller-supplied version
+      if (input.expectedVersion !== undefined && invoice.version !== input.expectedVersion) {
+        throw new ServiceError(
+          "version_conflict",
+          "Invoice has been modified by another request. Refresh and retry.",
+          409
         );
       }
 
@@ -706,86 +723,102 @@ export class InvoiceService {
 
   /**
    * Publish an invoice (transition from DRAFT to PUBLISHED)
+   *
+   * The entire operation — fetch with row lock, ownership/KYC validation,
+   * pre-publish validation, and the state transition — runs inside a single
+   * database transaction. A pessimistic write lock on the invoice row prevents
+   * concurrent duplicate publication, and any persistence failure rolls back
+   * everything so the lifecycle is left unchanged. Retries are safe because the
+   * transaction is atomic.
    */
   async publishInvoice(input: PublishInvoiceInput): Promise<InvoiceDTO> {
     try {
-      if (this.dataSource) {
-        const transition = await this.dataSource.transaction(async (manager) => {
-          const invoice = await manager.findOne(Invoice, {
-            where: { id: input.invoiceId },
-            relations: ["seller"],
-            lock: this.invoiceWriteLock(),
-          });
-          if (!invoice) throw new ServiceError("invoice_not_found", "Invoice not found", 404);
-          if (invoice.sellerId !== input.sellerId) {
-            throw new ServiceError(
-              "unauthorized_invoice_access",
-              "You can only publish your own invoices",
-              403
-            );
-          }
-          const seller = invoice.seller as unknown as User;
-          if (!seller || seller.kycStatus !== KYCStatus.APPROVED) {
-            throw new ServiceError(
-              "kyc_approval_required",
-              "KYC approval is required to publish invoices",
-              403
-            );
-          }
-          return this.stateMachine.transition(
-            entityManagerTransitionStore(manager),
-            invoice,
-            InvoiceStatus.PUBLISHED,
-            {
-              actor: { role: "seller", id: input.sellerId, wallet: seller.stellarAddress },
-              trigger: "seller_published",
-            }
+      if (!this.dataSource) {
+        return this.publishInvoiceWithoutTransaction(input);
+      }
+
+      return await this.dataSource.transaction(async (manager) => {
+        const invoice = await manager
+          .createQueryBuilder(Invoice, "invoice")
+          .leftJoinAndSelect("invoice.seller", "seller")
+          .setLock("pessimistic_write")
+          .where("invoice.id = :id", { id: input.invoiceId })
+          .getOne();
+
+        if (!invoice) {
+          throw new ServiceError("invoice_not_found", "Invoice not found", 404);
+        }
+
+        if (invoice.sellerId !== input.sellerId) {
+          throw new ServiceError(
+            "unauthorized_invoice_access",
+            "You can only publish your own invoices",
+            403
           );
+        }
+
+        const seller = invoice.seller as unknown as User;
+        if (!seller || seller.kycStatus !== KYCStatus.APPROVED) {
+          throw new ServiceError(
+            "kyc_approval_required",
+            "KYC approval is required to publish invoices",
+            403
+          );
+        }
+
+        const store = entityManagerTransitionStore(manager);
+        const transition = await this.stateMachine.transition(store, invoice, InvoiceStatus.PUBLISHED, {
+          actor: { role: "seller", id: input.sellerId, wallet: seller.stellarAddress },
+          trigger: "seller_published",
         });
+
         await this.stateMachine.dispatch(transition);
         return this.toDTO(transition.invoice);
-      }
-      const invoice = await this.invoiceRepository.findOne({
-        where: { id: input.invoiceId },
-        relations: ["seller"],
       });
-
-      if (!invoice) {
-        throw new ServiceError("invoice_not_found", "Invoice not found", 404);
-      }
-
-      // Verify ownership
-      if (invoice.sellerId !== input.sellerId) {
-        throw new ServiceError(
-          "unauthorized_invoice_access",
-          "You can only publish your own invoices",
-          403
-        );
-      }
-
-      // Check KYC status
-      const seller = invoice.seller as unknown as User;
-      if (!seller || seller.kycStatus !== KYCStatus.APPROVED) {
-        throw new ServiceError(
-          "kyc_approval_required",
-          "KYC approval is required to publish invoices",
-          403
-        );
-      }
-
-      // Graph, ownership and pre-publish validation are all enforced by the
-      // state machine.
-      const updated = await this.applyTransition(invoice, InvoiceStatus.PUBLISHED, {
-        actor: { role: "seller", id: input.sellerId, wallet: seller.stellarAddress },
-        trigger: "seller_published",
-      });
-
-      return this.toDTO(updated);
     } catch (error) {
       if (error instanceof ServiceError) throw error;
       logger.error("Failed to publish invoice", { error, invoiceId: input.invoiceId });
       throw new ServiceError("invoice_publish_failed", "Failed to publish invoice", 500);
     }
+  }
+
+  /**
+   * Publish an invoice without a database connection (fallback path).
+   * Keeps the previous behaviour for callers that do not supply a dataSource.
+   */
+  private async publishInvoiceWithoutTransaction(input: PublishInvoiceInput): Promise<InvoiceDTO> {
+    const invoice = await this.invoiceRepository.findOne({
+      where: { id: input.invoiceId },
+      relations: ["seller"],
+    });
+
+    if (!invoice) {
+      throw new ServiceError("invoice_not_found", "Invoice not found", 404);
+    }
+
+    if (invoice.sellerId !== input.sellerId) {
+      throw new ServiceError(
+        "unauthorized_invoice_access",
+        "You can only publish your own invoices",
+        403
+      );
+    }
+
+    const seller = invoice.seller as unknown as User;
+    if (!seller || seller.kycStatus !== KYCStatus.APPROVED) {
+      throw new ServiceError(
+        "kyc_approval_required",
+        "KYC approval is required to publish invoices",
+        403
+      );
+    }
+
+    const updated = await this.applyTransition(invoice, InvoiceStatus.PUBLISHED, {
+      actor: { role: "seller", id: input.sellerId, wallet: seller.stellarAddress },
+      trigger: "seller_published",
+    });
+
+    return this.toDTO(updated);
   }
 
   /**
