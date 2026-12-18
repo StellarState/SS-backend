@@ -568,6 +568,42 @@ describe("Issue #545: atomic swap history", () => {
 });
 
 describe("swap projection from AtomicSwapExecuted events", () => {
+  it("uses the declared array positions for buyer and seller invoice fields", async () => {
+    const rows: AtomicSwap[] = [];
+    const service = createAtomicSwapService({ swapRepository: fakeSwapRepository(rows) });
+
+    await service.handle({
+      id: "evt-array",
+      contractId: "CSWAP",
+      ledger: 901,
+      ledgerClosedAt: "2026-02-02T00:00:00.000Z",
+      txHash: "e".repeat(64),
+      topic: "atomic_swap_executed",
+      topics: ["atomic_swap_executed"],
+      data: [
+        BUYER,
+        SELLER,
+        "buyer-invoice",
+        "seller-invoice",
+        100,
+        98,
+        2,
+        "GFEE",
+        "swap-array-1",
+      ],
+      inSuccessfulContractCall: true,
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      buyerAddress: BUYER,
+      sellerAddress: SELLER,
+      buyerInvoiceId: "buyer-invoice",
+      sellerInvoiceId: "seller-invoice",
+      swapId: "swap-array-1",
+    });
+  });
+
   it("records both sides, amounts and fee, and is idempotent per swap id", async () => {
     const rows: AtomicSwap[] = [];
     const service = createAtomicSwapService({ swapRepository: fakeSwapRepository(rows) });

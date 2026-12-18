@@ -12,6 +12,18 @@ export const ATOMIC_SWAP_EVENTS = {
   executed: "atomic_swap_executed",
 } as const;
 
+const ATOMIC_SWAP_ARRAY_LAYOUT = {
+  buyer: 0,
+  seller: 1,
+  buyerInvoiceId: 2,
+  sellerInvoiceId: 3,
+  buyerAmount: 4,
+  sellerAmount: 5,
+  fee: 6,
+  feeRecipient: 7,
+  swapId: 8,
+} as const;
+
 export const SWAP_PAGE_MAX_LIMIT = 100;
 export const SWAP_PAGE_DEFAULT_LIMIT = 25;
 
@@ -147,27 +159,50 @@ export class AtomicSwapService implements ContractEventHandler {
     const topic = event.topic.toLowerCase();
     if (!topic.includes("swap")) return;
 
-    const buyer = readEventString(event, ["buyer", "buyer_address", "from", "0"], 1);
-    const seller = readEventString(event, ["seller", "seller_address", "to", "1"], 2);
+    const buyer = readEventString(event, ["buyer", "buyer_address", "from"], {
+      arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.buyer,
+      topicIndex: 1,
+    });
+    const seller = readEventString(event, ["seller", "seller_address", "to"], {
+      arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.seller,
+      topicIndex: 2,
+    });
     if (!buyer || !seller) return;
 
-    const buyerAmount = readEventNumber(event, ["buyer_amount", "amount_from", "from_amount"]);
-    const sellerAmount = readEventNumber(event, ["seller_amount", "amount_to", "to_amount"]);
-    const fee = readEventNumber(event, ["fee", "fee_amount", "platform_fee"]);
+    const buyerAmount = readEventNumber(event, ["buyer_amount", "amount_from", "from_amount"], {
+      arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.buyerAmount,
+    });
+    const sellerAmount = readEventNumber(
+      event,
+      ["seller_amount", "amount_to", "to_amount"],
+      { arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.sellerAmount }
+    );
+    const fee = readEventNumber(event, ["fee", "fee_amount", "platform_fee"], {
+      arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.fee,
+    });
 
     await this.swapRepository.recordSwap({
       swapId:
-        readEventString(event, ["swap_id", "swapId", "id"], 3) ??
+        readEventString(event, ["swap_id", "swapId", "id"], {
+          arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.swapId,
+          topicIndex: 3,
+        }) ??
         event.txHash ??
         `${event.ledger}:${buyer}:${seller}`,
       buyerAddress: buyer,
       sellerAddress: seller,
-      buyerInvoiceId: readEventString(event, ["buyer_invoice_id", "from_invoice_id"]),
-      sellerInvoiceId: readEventString(event, ["seller_invoice_id", "to_invoice_id"]),
+      buyerInvoiceId: readEventString(event, ["buyer_invoice_id", "from_invoice_id"], {
+        arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.buyerInvoiceId,
+      }),
+      sellerInvoiceId: readEventString(event, ["seller_invoice_id", "to_invoice_id"], {
+        arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.sellerInvoiceId,
+      }),
       buyerAmount: buyerAmount === null ? "0" : String(buyerAmount),
       sellerAmount: sellerAmount === null ? "0" : String(sellerAmount),
       feeAmount: fee === null ? "0" : String(fee),
-      feeRecipient: readEventString(event, ["fee_recipient", "recipient"]),
+      feeRecipient: readEventString(event, ["fee_recipient", "recipient"], {
+        arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.feeRecipient,
+      }),
       txHash: event.txHash ?? null,
       ledgerSequence: Number.isFinite(event.ledger) ? String(event.ledger) : null,
       executedAt: this.eventTime(event),
