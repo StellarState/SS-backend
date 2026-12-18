@@ -4,6 +4,7 @@ import { checkSlidingWindow } from "../lib/redis-sliding-window";
 import type { AppLogger } from "../observability/logger";
 import { logger as defaultLogger } from "../observability/logger";
 import type { AuthenticatedRequest } from "../types/auth";
+import { isValidStellarPublicKey } from "../utils/stellar-address.utils";
 
 export interface RateLimitThreshold {
   windowMs: number;
@@ -30,24 +31,58 @@ export function getClientIp(req: Request): string {
 
 export function extractWalletAddress(req: Request): string | null {
   const authReq = req as AuthenticatedRequest;
-  if (authReq.user?.stellarAddress) {
-    return authReq.user.stellarAddress;
+  const user = authReq.user as (typeof authReq.user & { publicKey?: unknown }) | undefined;
+
+  if (user) {
+    return resolveWalletAliases([user.stellarAddress, user.publicKey]);
   }
-  if ((authReq.user as unknown as { publicKey?: string })?.publicKey) {
-    return (authReq.user as unknown as { publicKey: string }).publicKey;
+
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  return resolveWalletAliases([
+    body.publicKey,
+    body.walletAddress,
+    body.investorWallet,
+    body.wallet,
+    req.query.publicKey,
+    req.query.walletAddress,
+    req.query.investorWallet,
+    req.query.wallet,
+  ]);
+}
+
+function canonicalizeWalletAddress(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+
+  const canonical = value.trim().toUpperCase();
+  return isValidStellarPublicKey(canonical) ? canonical : null;
+}
+
+function resolveWalletAliases(values: unknown[]): string | null {
+  const aliases = values.filter((value) => value !== undefined && value !== null && value !== "");
+  if (aliases.length === 0) return null;
+
+  const canonicalAddresses: string[] = [];
+  for (const alias of aliases) {
+    const canonical = canonicalizeWalletAddress(alias);
+    if (!canonical) return null;
+    canonicalAddresses.push(canonical);
   }
-  if (req.body && typeof req.body === "object") {
-    if (typeof req.body.publicKey === "string" && req.body.publicKey.trim()) {
-      return req.body.publicKey.trim();
-    }
-    if (typeof req.body.walletAddress === "string" && req.body.walletAddress.trim()) {
-      return req.body.walletAddress.trim();
-    }
-    if (typeof req.body.investorWallet === "string" && req.body.investorWallet.trim()) {
-      return req.body.investorWallet.trim();
-    }
-  }
-  return null;
+
+  const canonical = canonicalAddresses[0];
+  if (!canonical) return null;
+  return canonicalAddresses.every((address) => address === canonical) ? canonical : null;
+}
+
+function setRateLimitHeaders(
+  res: Response,
+  threshold: RateLimitThreshold,
+  retryAfterSeconds: number
+): void {
+  const windowSeconds = Math.ceil(threshold.windowMs / 1000);
+  res.setHeader("RateLimit-Limit", String(threshold.maxRequests));
+  res.setHeader("RateLimit-Remaining", "0");
+  res.setHeader("RateLimit-Reset", String(retryAfterSeconds));
+  res.setHeader("RateLimit-Policy", `${threshold.maxRequests};w=${windowSeconds}`);
 }
 
 export function resolveThreshold(
@@ -110,6 +145,7 @@ export function createRedisRateLimiter(options: RedisRateLimiterOptions): Reques
           retryAfter: ipResult.retryAfterSeconds,
         });
 
+        setRateLimitHeaders(res, ipThreshold, ipResult.retryAfterSeconds);
         res.setHeader("Retry-After", String(ipResult.retryAfterSeconds));
         res.status(429).json({
           success: false,
@@ -123,9 +159,10 @@ export function createRedisRateLimiter(options: RedisRateLimiterOptions): Reques
     }
 
     // 2. Wallet rate limiting (independent from IP)
-    const wallet = options.getWalletAddress
+    const walletAddress = options.getWalletAddress
       ? options.getWalletAddress(req)
       : extractWalletAddress(req);
+    const wallet = canonicalizeWalletAddress(walletAddress);
     if (wallet && walletThreshold.maxRequests > 0) {
       const walletKey = `ratelimit:${options.endpoint}:wallet:${wallet}`;
 
@@ -143,6 +180,7 @@ export function createRedisRateLimiter(options: RedisRateLimiterOptions): Reques
           retryAfter: walletResult.retryAfterSeconds,
         });
 
+        setRateLimitHeaders(res, walletThreshold, walletResult.retryAfterSeconds);
         res.setHeader("Retry-After", String(walletResult.retryAfterSeconds));
         res.status(429).json({
           success: false,

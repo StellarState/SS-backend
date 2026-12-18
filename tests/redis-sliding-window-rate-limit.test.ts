@@ -1,6 +1,7 @@
 import express from "express";
 import request from "supertest";
 import jwt from "jsonwebtoken";
+import { Keypair } from "@stellar/stellar-sdk";
 import RedisMock from "ioredis-mock";
 import type { Redis } from "ioredis";
 import { checkSlidingWindow, SLIDING_WINDOW_LUA_SCRIPT } from "../src/lib/redis-sliding-window";
@@ -20,8 +21,8 @@ import { KYCStatus, UserType } from "../src/types/enums";
 
 describe("Redis Sliding Window Rate Limiting", () => {
   const TEST_SECRET = "test-secret-redis-rate-limit";
-  const WALLET_A = "GAWalletA123456789012345678901234567890123456789012345";
-  const WALLET_B = "GBWalletB123456789012345678901234567890123456789012345";
+  const WALLET_A = Keypair.random().publicKey();
+  const WALLET_B = Keypair.random().publicKey();
 
   let redisMock: Redis;
 
@@ -192,6 +193,37 @@ describe("Redis Sliding Window Rate Limiting", () => {
 
       expect(res.headers["retry-after"]).toBeDefined();
       expect(res.body.error.code).toBe("RATE_LIMIT_EXCEEDED");
+      expect(res.headers["ratelimit-limit"]).toBe("2");
+      expect(res.headers["ratelimit-remaining"]).toBe("0");
+      expect(res.headers["ratelimit-policy"]).toBe("2;w=60");
+    });
+
+    it("should share wallet quota across casing and whitespace aliases", async () => {
+      const limiter = createRedisRateLimiter({
+        endpoint: "test-wallet-canonicalization",
+        ipLimit: { windowMs: 60000, maxRequests: 10 },
+        walletLimit: { windowMs: 60000, maxRequests: 2 },
+        getWalletAddress: (req) => {
+          const wallet = req.headers["x-wallet"];
+          return typeof wallet === "string" ? wallet : null;
+        },
+        client: redisMock,
+      });
+      const app = createAuthApp(limiter);
+
+      await request(app)
+        .post(`/test-endpoint?publicKey=%47${WALLET_A.slice(1)}`)
+        .expect(200);
+      await request(app)
+        .post("/test-endpoint")
+        .send({ walletAddress: ` ${WALLET_A.toLowerCase()} ` })
+        .expect(200);
+      const response = await request(app)
+        .post("/test-endpoint")
+        .set("X-Wallet", WALLET_A.toLowerCase())
+        .expect(429);
+
+      expect(response.headers["ratelimit-limit"]).toBe("2");
     });
 
     it("should apply per-wallet limits independently from per-IP limits", async () => {
@@ -377,25 +409,53 @@ describe("Redis Sliding Window Rate Limiting", () => {
     it("extractWalletAddress should check user stellarAddress, publicKey, and body", () => {
       expect(
         extractWalletAddress({
-          user: { stellarAddress: "G_STELLAR_ADDR" },
+          user: { stellarAddress: WALLET_A },
         } as unknown as express.Request)
-      ).toBe("G_STELLAR_ADDR");
+      ).toBe(WALLET_A);
 
       expect(
         extractWalletAddress({
-          body: { publicKey: "G_PUB_KEY" },
+          query: { publicKey: WALLET_A.toLowerCase() },
         } as unknown as express.Request)
-      ).toBe("G_PUB_KEY");
+      ).toBe(WALLET_A);
 
       expect(
         extractWalletAddress({
-          body: { walletAddress: "G_WALLET_ADDR" },
+          body: { walletAddress: WALLET_A },
         } as unknown as express.Request)
-      ).toBe("G_WALLET_ADDR");
+      ).toBe(WALLET_A);
 
       expect(
         extractWalletAddress({
           body: {},
+        } as unknown as express.Request)
+      ).toBeNull();
+    });
+
+    it("should reject malformed and conflicting wallet aliases", () => {
+      expect(
+        extractWalletAddress({
+          body: { publicKey: "malformed-wallet-address" },
+        } as unknown as express.Request)
+      ).toBeNull();
+
+      expect(
+        extractWalletAddress({
+          body: { publicKey: WALLET_A, walletAddress: WALLET_B },
+        } as unknown as express.Request)
+      ).toBeNull();
+
+      expect(
+        extractWalletAddress({
+          query: { publicKey: WALLET_A },
+          body: { wallet: WALLET_B },
+        } as unknown as express.Request)
+      ).toBeNull();
+
+      expect(
+        extractWalletAddress({
+          user: { stellarAddress: WALLET_A, publicKey: WALLET_B },
+          body: { publicKey: WALLET_A },
         } as unknown as express.Request)
       ).toBeNull();
     });

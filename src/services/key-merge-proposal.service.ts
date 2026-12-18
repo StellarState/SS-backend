@@ -248,9 +248,11 @@ export class KeyMergeProposalService implements ContractEventHandler {
       readEventString(
         event,
         ["key_id", "keyId", "target_key_id", "targetKeyId", "creator_key_id"],
-        1
+        { topicIndex: 1 }
       ) ?? event.contractId;
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 2);
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 2,
+    });
     if (!keyId || !proposalId) return;
 
     const conversionRatioNum = readEventNumber(event, [
@@ -292,7 +294,8 @@ export class KeyMergeProposalService implements ContractEventHandler {
       keyId,
       proposalId,
       contractAddress:
-        readEventString(event, ["contract_address", "contractAddress"], 3) ?? event.contractId,
+        readEventString(event, ["contract_address", "contractAddress"], { topicIndex: 3 }) ??
+        event.contractId,
       sourceKeyId,
       targetKeyId,
       sourceContractAddress: readEventString(event, [
@@ -316,11 +319,13 @@ export class KeyMergeProposalService implements ContractEventHandler {
   }
 
   private async recordVote(event: DecodedSorobanEvent): Promise<void> {
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 1);
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 1,
+    });
     const voterAddress = readEventString(
       event,
       ["voter", "voter_address", "voterAddress", "holder", "holder_address", "holderAddress"],
-      2
+      { topicIndex: 2 }
     );
     if (!proposalId || !voterAddress) return;
 
@@ -391,7 +396,9 @@ export class KeyMergeProposalService implements ContractEventHandler {
   }
 
   private async recordExecution(event: DecodedSorobanEvent): Promise<void> {
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 1);
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 1,
+    });
     if (!proposalId) return;
 
     const totalKeysNum = readEventNumber(event, [

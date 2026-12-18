@@ -142,6 +142,7 @@ Feature-specific references are available under [`docs/`](./docs/):
 | [`docs/SOROBAN_INTEGRATION_GUIDE.md`](./docs/SOROBAN_INTEGRATION_GUIDE.md) | Escrow/funding integration |
 | [`docs/DB_WORKFLOW.md`](./docs/DB_WORKFLOW.md) | Migration workflow |
 | [`docs/IPFS.md`](./docs/IPFS.md) | IPFS pinning details |
+| [`docs/RELEASE_PROVENANCE.md`](./docs/RELEASE_PROVENANCE.md) | Release artifact provenance and verification |
 
 ## Invoice draft management
 

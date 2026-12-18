@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+  actions: read
+
+jobs:
+  release:
+    name: Build, attest, and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build application
+        run: npm run build
+
+      - name: Package release artifact
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p release-assets/package
+          cp -R dist package.json package-lock.json release-assets/package/
+          node <<'NODE'
+          const fs = require('node:fs');
+          const metadata = {
+            releaseTag: process.env.RELEASE_TAG,
+            sourceCommit: process.env.GITHUB_SHA,
+            sourceRef: process.env.GITHUB_REF,
+            workflow: process.env.GITHUB_WORKFLOW_REF,
+            workflowRun: `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
+          };
+          fs.writeFileSync(
+            'release-assets/package/BUILD-METADATA.json',
+            `${JSON.stringify(metadata, null, 2)}\n`,
+          );
+          NODE
+          tar -czf release-assets/stellarsettle-api.tar.gz -C release-assets package
+          cd release-assets
+          sha256sum stellarsettle-api.tar.gz > sha256sums.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-assets/stellarsettle-api.tar.gz
+
+      - name: Verify release checksum
+        run: cd release-assets && sha256sum --check sha256sums.txt
+
+      - name: Verify build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify release-assets/stellarsettle-api.tar.gz --repo "$GITHUB_REPOSITORY"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release-assets/stellarsettle-api.tar.gz release-assets/sha256sums.txt --title "$GITHUB_REF_NAME" --generate-notes

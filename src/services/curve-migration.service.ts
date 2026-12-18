@@ -142,8 +142,12 @@ export class CurveMigrationService implements ContractEventHandler {
   }
 
   private async recordProposal(event: DecodedSorobanEvent): Promise<void> {
-    const keyId = readEventString(event, ["key_id", "keyId", "creator_key_id"], 1);
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 2);
+    const keyId = readEventString(event, ["key_id", "keyId", "creator_key_id"], {
+      topicIndex: 1,
+    });
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 2,
+    });
     if (!keyId || !proposalId) return;
 
     const timelockSeconds = readEventNumber(event, ["timelock", "timelock_expiry", "delay"]);
@@ -153,7 +157,8 @@ export class CurveMigrationService implements ContractEventHandler {
       keyId,
       proposalId,
       contractAddress:
-        readEventString(event, ["contract_address", "contractAddress"], 3) ?? event.contractId,
+        readEventString(event, ["contract_address", "contractAddress"], { topicIndex: 3 }) ??
+        event.contractId,
       proposedParams: this.readParams(event, ["proposed_params", "proposedParams", "params"]),
       timelockExpiry,
       proposedAt: this.eventTime(event),
@@ -163,7 +168,9 @@ export class CurveMigrationService implements ContractEventHandler {
   }
 
   private async recordExecution(event: DecodedSorobanEvent): Promise<void> {
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 1);
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 1,
+    });
     if (!proposalId) return;
 
     const migration = await this.curveMigrationRepository.recordExecution(proposalId, {

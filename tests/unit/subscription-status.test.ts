@@ -147,6 +147,19 @@ describe("SubscriptionStatusService (issue #539)", () => {
     expect(afterEvent.subscribed).toBe(false);
   });
 
+  it("reads the key id from its declared array position", async () => {
+    const { reader, calls, state } = fakeReader();
+    const service = createSubscriptionStatusService({ holdingReader: reader });
+
+    await service.getStatus({ wallet: WALLET, keyId: KEY_ID });
+    await service.handle(makeEvent({ data: [KEY_ID, WALLET] }));
+    state.balance = "0";
+
+    const afterEvent = await service.getStatus({ wallet: WALLET, keyId: KEY_ID });
+    expect(calls).toHaveLength(2);
+    expect(afterEvent.subscribed).toBe(false);
+  });
+
   it("leaves other keys cached when a holding change event names one key", async () => {
     const { reader, calls } = fakeReader();
     const service = createSubscriptionStatusService({ holdingReader: reader });
