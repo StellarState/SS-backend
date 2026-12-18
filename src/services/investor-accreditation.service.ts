@@ -59,19 +59,29 @@ export class InvestorAccreditationService {
   ) {}
 
   async getAccreditation(walletAddress: string): Promise<InvestorAccreditation> {
-    let accreditation = await this.accreditationRepo.findOne({
+    const accreditation = await this.accreditationRepo.findOne({
       where: { walletAddress },
     });
 
-    if (!accreditation) {
-      accreditation = this.accreditationRepo.create({
-        walletAddress,
-        tier: AccreditationTier.UNACCREDITED,
-      });
-      accreditation = await this.accreditationRepo.save(accreditation);
-    }
+    if (accreditation) return accreditation;
 
-    return accreditation;
+    // A wallet can be read before it has an accreditation row. Let the unique
+    // wallet constraint choose the winner when several requests initialize it.
+    await this.accreditationRepo
+      .createQueryBuilder()
+      .insert()
+      .into(InvestorAccreditation)
+      .values({ walletAddress, tier: AccreditationTier.UNACCREDITED })
+      .orIgnore()
+      .execute();
+
+    const initialized = await this.accreditationRepo.findOne({
+      where: { walletAddress },
+    });
+    if (!initialized) {
+      throw new Error("Failed to initialize investor accreditation");
+    }
+    return initialized;
   }
 
   async updateAccreditation(
@@ -80,30 +90,21 @@ export class InvestorAccreditationService {
     verificationSource?: string,
     expiryDate?: Date | null
   ): Promise<InvestorAccreditation> {
-    let accreditation = await this.accreditationRepo.findOne({
-      where: { walletAddress },
-    });
+    const values: Partial<InvestorAccreditation> = {
+      walletAddress,
+      tier,
+      status: AccreditationStatus.ACTIVE,
+      verificationDate: this.now(),
+      verificationSource: verificationSource || null,
+    };
+    if (expiryDate !== undefined) values.expiryDate = expiryDate;
 
-    if (!accreditation) {
-      accreditation = this.accreditationRepo.create({
-        walletAddress,
-        tier,
-        status: AccreditationStatus.ACTIVE,
-        verificationDate: this.now(),
-        verificationSource: verificationSource || null,
-        expiryDate: expiryDate ?? null,
-      });
-    } else {
-      accreditation.tier = tier;
-      accreditation.status = AccreditationStatus.ACTIVE;
-      accreditation.verificationDate = this.now();
-      accreditation.verificationSource = verificationSource || null;
-      if (expiryDate !== undefined) {
-        accreditation.expiryDate = expiryDate;
-      }
-    }
-
-    const saved = await this.accreditationRepo.save(accreditation);
+    // Upsert avoids a find-then-insert race with first-time readers or another
+    // admin. A verified tier always wins over the default insert, regardless
+    // of which statement reaches the database first.
+    await this.accreditationRepo.upsert(values, ["walletAddress"]);
+    const saved = await this.accreditationRepo.findOne({ where: { walletAddress } });
+    if (!saved) throw new Error("Failed to update investor accreditation");
     await this.invalidateCache(walletAddress);
     return saved;
   }
