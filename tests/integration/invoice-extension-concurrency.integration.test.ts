@@ -241,6 +241,7 @@ describeWithDatabase("Pending extension invariant under concurrency (issue #734)
 
   it("only one of two concurrent approvals of the same request takes effect", async () => {
     const invoice = await createInvoice();
+    const originalDeadline = invoice.fundingDeadline!.toISOString();
     const req = await service.requestExtension(proposal(invoice.id, 5));
 
     const results = await Promise.allSettled([
@@ -258,10 +259,111 @@ describeWithDatabase("Pending extension invariant under concurrency (issue #734)
       }),
     ]);
 
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const winners = results.filter(
+      (r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof service.reviewExtension>>> =>
+        r.status === "fulfilled"
+    );
+    expect(winners).toHaveLength(1);
     const loser = results.find((r): r is PromiseRejectedResult => r.status === "rejected")!;
     expect(loser.reason).toMatchObject({ code: "EXTENSION_NOT_PENDING", statusCode: 409 });
+
+    const winner = winners[0].value.request;
+    const storedRequest = await dataSource
+      .getRepository(InvoiceExtensionRequest)
+      .findOneByOrFail({ id: req.id });
+    const storedInvoice = await dataSource.getRepository(Invoice).findOneByOrFail({ id: invoice.id });
+    expect(storedRequest.status).toBe(winner.status);
+    expect(storedRequest.reviewedBy).toBe(winner.reviewedBy);
+    expect(storedRequest.reviewedAt).toBeInstanceOf(Date);
+
+    if (storedRequest.status === ExtensionRequestStatus.APPROVED) {
+      expect(storedInvoice.fundingDeadline?.toISOString()).toBe(
+        storedRequest.proposedDeadline.toISOString()
+      );
+    } else {
+      expect(storedRequest.status).toBe(ExtensionRequestStatus.REJECTED);
+      expect(storedInvoice.fundingDeadline?.toISOString()).toBe(originalDeadline);
+    }
+
+    const completedDecision = storedRequest.status;
+    const completedDeadline = storedInvoice.fundingDeadline?.toISOString();
+    await expect(
+      service.reviewExtension({
+        invoiceId: invoice.id,
+        requestId: req.id,
+        decision: completedDecision === ExtensionRequestStatus.APPROVED ? "reject" : "approve",
+        reviewedBy: "GADMIN-RETRY",
+      })
+    ).rejects.toMatchObject({ code: "EXTENSION_NOT_PENDING", statusCode: 409 });
+    const afterRetryRequest = await dataSource
+      .getRepository(InvoiceExtensionRequest)
+      .findOneByOrFail({ id: req.id });
+    const afterRetryInvoice = await dataSource
+      .getRepository(Invoice)
+      .findOneByOrFail({ id: invoice.id });
+    expect(afterRetryRequest.status).toBe(completedDecision);
+    expect(afterRetryRequest.reviewedBy).toBe(storedRequest.reviewedBy);
+    expect(afterRetryInvoice.fundingDeadline?.toISOString()).toBe(completedDeadline);
   });
+
+  it.each([InvoiceStatus.FUNDED, InvoiceStatus.CANCELLED])(
+    "does not approve an extension when %s wins the invoice row lock",
+    async (lifecycleStatus) => {
+      const invoice = await createInvoice();
+      const originalDeadline = invoice.fundingDeadline!.toISOString();
+      const req = await service.requestExtension(proposal(invoice.id, 6));
+      const lifecycleRunner = dataSource.createQueryRunner();
+      await lifecycleRunner.startTransaction();
+
+      let releaseRequestLock!: () => void;
+      const requestLocked = new Promise<void>((resolve) => {
+        releaseRequestLock = resolve;
+      });
+      const originalFindOne = Repository.prototype.findOne;
+      jest.spyOn(Repository.prototype, "findOne").mockImplementation(async function (
+        this: Repository<object>,
+        options
+      ) {
+        const result = await originalFindOne.call(this, options);
+        const where = (options as { where?: { id?: unknown } }).where;
+        if (this.metadata.target === InvoiceExtensionRequest && where?.id === req.id) {
+          releaseRequestLock();
+        }
+        return result;
+      });
+
+      try {
+        await lifecycleRunner.query(`SELECT id FROM invoices WHERE id = $1 FOR UPDATE`, [invoice.id]);
+        const approval = service.reviewExtension({
+          invoiceId: invoice.id,
+          requestId: req.id,
+          decision: "approve",
+          reviewedBy: "GADMIN-APPROVER",
+        });
+        await requestLocked;
+        await lifecycleRunner.manager.update(Invoice, invoice.id, { status: lifecycleStatus });
+        await lifecycleRunner.commitTransaction();
+
+        await expect(approval).rejects.toMatchObject({
+          code: "EXTENSION_NOT_ALLOWED",
+          statusCode: 422,
+        });
+      } finally {
+        if (lifecycleRunner.isTransactionActive) await lifecycleRunner.rollbackTransaction();
+        await lifecycleRunner.release();
+      }
+
+      const storedRequest = await dataSource
+        .getRepository(InvoiceExtensionRequest)
+        .findOneByOrFail({ id: req.id });
+      const storedInvoice = await dataSource.getRepository(Invoice).findOneByOrFail({ id: invoice.id });
+      expect(storedInvoice.status).toBe(lifecycleStatus);
+      expect(storedInvoice.fundingDeadline?.toISOString()).toBe(originalDeadline);
+      expect(storedRequest.status).toBe(ExtensionRequestStatus.PENDING);
+      expect(storedRequest.reviewedBy).toBeNull();
+      expect(storedRequest.reviewedAt).toBeNull();
+    }
+  );
 
   it("migration resolves existing duplicate pending rows before building the index", async () => {
     const invoice = await createInvoice();
