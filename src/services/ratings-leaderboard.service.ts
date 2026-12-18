@@ -1,7 +1,6 @@
-import Redis from "ioredis";
+import { TtlCache } from "../lib/ttl-cache";
 import { DataSource, Repository } from "typeorm";
 import { CreatorKey } from "../models/CreatorKey.model";
-import { logger } from "../observability/logger";
 
 const LEADERBOARD_CACHE_KEY = "keys:ratings:leaderboard";
 const LEADERBOARD_CACHE_TTL_SECONDS = 5 * 60; // 5 minutes
@@ -30,47 +29,24 @@ export interface LeaderboardResult {
 }
 
 export interface RatingsLeaderboardServiceOptions {
-  redisUrl?: string;
-  redisClient?: Redis;
   /** Default: value of LEADERBOARD_MIN_RATING_COUNT env var, fallback 5 */
   minRatingCount?: number;
-}
-
-interface MemoryEntry {
-  value: string;
-  expiresAt: number;
+  ttlSeconds?: number;
+  cache?: TtlCache;
 }
 
 export class RatingsLeaderboardService {
   private readonly repo: Repository<CreatorKey>;
-  private readonly redis: Redis | null;
-  private readonly memoryFallback = new Map<string, MemoryEntry>();
+  private readonly cache: TtlCache;
+  private readonly ttlSeconds: number;
 
-  constructor(dataSource: DataSource, options: RatingsLeaderboardServiceOptions = {}) {
+  constructor(
+    dataSource: DataSource,
+    options: RatingsLeaderboardServiceOptions = {}
+  ) {
     this.repo = dataSource.getRepository(CreatorKey);
-
-    if (options.redisClient) {
-      this.redis = options.redisClient;
-    } else if (options.redisUrl) {
-      try {
-        this.redis = new Redis(options.redisUrl, {
-          lazyConnect: true,
-          maxRetriesPerRequest: 1,
-          enableOfflineQueue: false,
-          connectTimeout: 2000,
-          retryStrategy: () => null,
-        });
-        this.redis.on("error", (err: unknown) => {
-          logger.warn("RatingsLeaderboard: Redis error, using memory fallback", {
-            error: err instanceof Error ? err.message : String(err),
-          });
-        });
-      } catch {
-        this.redis = null;
-      }
-    } else {
-      this.redis = null;
-    }
+    this.ttlSeconds = options.ttlSeconds ?? LEADERBOARD_CACHE_TTL_SECONDS;
+    this.cache = options.cache ?? new TtlCache({ ttlSeconds: this.ttlSeconds, namespace: LEADERBOARD_CACHE_KEY });
   }
 
   /**
@@ -96,7 +72,7 @@ export class RatingsLeaderboardService {
     const cacheKey = `${LEADERBOARD_CACHE_KEY}:${limit}:${minRatingCount}`;
 
     // Attempt cache read
-    const cached = await this.cacheGet(cacheKey);
+    const cached = await this.cache.get<string>(cacheKey);
     if (cached) {
       try {
         return JSON.parse(cached) as LeaderboardResult;
@@ -139,49 +115,9 @@ export class RatingsLeaderboardService {
     };
 
     // Store in cache
-    await this.cacheSet(cacheKey, JSON.stringify(result), LEADERBOARD_CACHE_TTL_SECONDS);
+    await this.cache.set(cacheKey, JSON.stringify(result), this.ttlSeconds);
 
     return result;
-  }
-
-  // --- Cache helpers ---
-
-  private async cacheGet(key: string): Promise<string | null> {
-    if (this.redis) {
-      try {
-        const val = await this.redis.get(key);
-        if (val !== null) return val;
-      } catch (err) {
-        logger.warn("RatingsLeaderboard: Redis get failed", {
-          key,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-    const entry = this.memoryFallback.get(key);
-    if (!entry) return null;
-    if (Date.now() > entry.expiresAt) {
-      this.memoryFallback.delete(key);
-      return null;
-    }
-    return entry.value;
-  }
-
-  private async cacheSet(key: string, value: string, ttlSeconds: number): Promise<void> {
-    if (this.redis) {
-      try {
-        await this.redis.setex(key, ttlSeconds, value);
-      } catch (err) {
-        logger.warn("RatingsLeaderboard: Redis set failed, storing in memory", {
-          key,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-    this.memoryFallback.set(key, {
-      value,
-      expiresAt: Date.now() + ttlSeconds * 1000,
-    });
   }
 }
 

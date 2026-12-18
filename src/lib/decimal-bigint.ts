@@ -27,3 +27,22 @@ export function scaledBigIntToDecimalString(value: bigint): string {
 
   return `${isNegative ? "-" : ""}${whole}.${fraction}`;
 }
+
+/**
+ * Recursively walks a JSON-compatible value and converts every `bigint` into
+ * its decimal string representation so the value survives `JSON.stringify`
+ * without loss. Objects and arrays are traversed deeply; all other types are
+ * returned unchanged.
+ */
+export function normalizeForJson(value: unknown): unknown {
+  if (typeof value === "bigint") return String(value);
+  if (Array.isArray(value)) return value.map(normalizeForJson);
+  if (value !== null && typeof value === "object") {
+    const result: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      result[key] = normalizeForJson(child);
+    }
+    return result;
+  }
+  return value;
+}

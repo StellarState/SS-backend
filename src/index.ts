@@ -237,9 +237,7 @@ export async function bootstrap(): Promise<{
   }
 
   // ---- Feature: Ratings Leaderboard ----
-  const ratingsLeaderboardService = createRatingsLeaderboardService(dataSource, {
-    redisUrl: config.cache.redisUrl,
-  });
+  const ratingsLeaderboardService = createRatingsLeaderboardService(dataSource);
 
   // ---- Feature: Dividend Cycle Config ----
   const dividendCycleService = createDividendCycleService(dataSource);

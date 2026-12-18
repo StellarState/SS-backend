@@ -11,7 +11,7 @@ import { InvestmentStatus, InvoiceStatus } from "../../types/enums";
 import type { DecodedSorobanEvent } from "../../types/soroban.types";
 import type { ContractEventBus } from "../contract-event-bus.service";
 import type { SettlementService } from "../settlement.service";
-import { scaledBigIntToDecimalString } from "../../lib/decimal-bigint";
+import { scaledBigIntToDecimalString, normalizeForJson } from "../../lib/decimal-bigint";
 import type { InvestorInsightsService } from "../investor-insights.service";
 import {
   parseLedgerTime,
@@ -209,7 +209,7 @@ export class EventIndexerService {
             typeof topicXdr === "string"
               ? xdr.ScVal.fromXDR(topicXdr, "base64")
               : (topicXdr as unknown as xdr.ScVal);
-          decodedTopics.push(scValToNative(scVal));
+          decodedTopics.push(normalizeForJson(scValToNative(scVal)));
         } catch {
           decodedTopics.push(topicXdr);
         }
@@ -223,7 +223,7 @@ export class EventIndexerService {
           typeof rawEvent.value === "string"
             ? xdr.ScVal.fromXDR(rawEvent.value, "base64")
             : (rawEvent.value as unknown as xdr.ScVal);
-        decodedData = scValToNative(scVal);
+        decodedData = normalizeForJson(scValToNative(scVal));
       } catch {
         decodedData = rawEvent.value;
       }
@@ -422,8 +422,8 @@ export class EventIndexerService {
               topic: incoming.topic,
               txHash: incoming.txHash,
               payload: {
-                topics: incoming.topics,
-                data: incoming.data,
+                topics: normalizeForJson(incoming.topics),
+                data: normalizeForJson(incoming.data),
                 ledgerClosedAt: incoming.ledgerClosedAt,
                 inSuccessfulContractCall: false,
               },
@@ -472,8 +472,8 @@ export class EventIndexerService {
               topic: event.topic,
               txHash: event.txHash,
               payload: {
-                topics: event.topics,
-                data: event.data,
+                topics: normalizeForJson(event.topics),
+                data: normalizeForJson(event.data),
                 // The raw value as received, kept for audit.
                 ledgerClosedAt: incoming.ledgerClosedAt,
               },
@@ -602,8 +602,8 @@ export class EventIndexerService {
         topic: event.topic,
         txHash: event.txHash,
         payload: {
-          topics: event.topics,
-          data: event.data,
+          topics: normalizeForJson(event.topics),
+          data: normalizeForJson(event.data),
           ledgerClosedAt: event.ledgerClosedAt ?? null,
         },
         ledgerClosedAt: null,
