@@ -74,6 +74,8 @@ export interface AclServiceDependencies {
  * what admins read here matches what the chain enforces.
  */
 export class AclService implements ContractEventHandler {
+  readonly id = "contract-acl";
+
   private readonly aclRepository: AclRepositoryContract;
   private readonly cache: TtlCache;
   private readonly cacheTtlSeconds: number;

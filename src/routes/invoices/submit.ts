@@ -8,6 +8,7 @@ import type { AuthenticatedRequest } from "@/types/auth";
 import type { InvoiceService } from "@/services/invoice.service";
 import type { AppConfig } from "@/config/env";
 import { ServiceError } from "@/utils/service-error";
+import { parseInvoiceDueDate } from "@/utils/date.utils";
 
 export async function submitInvoice(
   req: Request | AuthenticatedRequest,
@@ -97,7 +98,7 @@ export async function submitInvoice(
       description,
       amount: faceValue.toString(),
       discountRate: (yieldBps / 100).toFixed(2),
-      dueDate: fundingDeadline,
+      dueDate: parseInvoiceDueDate(fundingDeadline),
       ipfsHash: ipfsDocumentUrl,
       sellerWallet,
       title,

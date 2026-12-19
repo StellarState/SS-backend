@@ -1,4 +1,5 @@
 import { Decimal } from "decimal.js";
+import { parseInvoiceDueDate } from "./date.utils";
 
 export interface InvoiceTermsInput {
   faceValue: string | number | Decimal;
@@ -27,7 +28,7 @@ export function calculateTenureDays(
   dueDateInput: Date | string,
   referenceDateInput?: Date | string
 ): number {
-  const due = typeof dueDateInput === "string" ? new Date(dueDateInput) : dueDateInput;
+  const due = parseInvoiceDueDate(dueDateInput);
   const ref = referenceDateInput
     ? typeof referenceDateInput === "string"
       ? new Date(referenceDateInput)

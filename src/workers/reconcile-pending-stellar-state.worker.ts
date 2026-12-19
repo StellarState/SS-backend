@@ -203,10 +203,7 @@ export class ReconcilePendingStellarStateWorker {
 
       if (this.eventIndexer) {
         try {
-          const events = await this.eventIndexer.pollContractEvents();
-          if (events.length > 0) {
-            await this.eventIndexer.ingestEvents(events);
-          }
+          await this.eventIndexer.processContractEvents();
         } catch (indexerErr) {
           this.logger.warn("Failed to poll or ingest contract events during reconciliation tick", {
             err: indexerErr,

@@ -55,6 +55,8 @@ export interface CreatorKeyServiceDependencies {
  * fresh from `KeyConfigUpdated` contract events.
  */
 export class CreatorKeyService implements ContractEventHandler {
+  readonly id = "creator-key";
+
   private readonly creatorKeyRepository: CreatorKeyRepositoryContract;
   private readonly cache: TtlCache;
   private readonly cacheTtlSeconds: number;

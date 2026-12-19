@@ -12,12 +12,18 @@ import {
   VersionColumn,
   BeforeInsert,
   BeforeUpdate,
+  type ValueTransformer,
 } from "typeorm";
 import Decimal from "decimal.js";
 import { InvoiceStatus } from "../types/enums";
 import { logger } from "../observability/logger";
 import { AppError } from "../utils/http-error";
-import { isPastDueDate } from "../utils/date.utils";
+import { isPastDueDate, parseInvoiceDueDate } from "../utils/date.utils";
+
+const invoiceDueDateTransformer: ValueTransformer = {
+  to: (value: Date | string) => parseInvoiceDueDate(value).toISOString().slice(0, 10),
+  from: (value: Date | string) => parseInvoiceDueDate(value),
+};
 
 /**
  * Frozen state transition map optimized for performance.
@@ -138,7 +144,7 @@ export class Invoice {
   @Column({ name: "settlement_remainder", type: "decimal", precision: 18, scale: 4, default: 0 })
   settlementRemainder?: string;
 
-  @Column({ name: "due_date", type: "date" })
+  @Column({ name: "due_date", type: "date", transformer: invoiceDueDateTransformer })
   @Index("idx_invoices_due_date")
   dueDate!: Date;
 
@@ -805,7 +811,7 @@ export class Invoice {
         amount: invoice.amount,
         discountRate: invoice.discountRate,
         netAmount: invoice.netAmount,
-        dueDate: invoice.dueDate,
+        dueDate: parseInvoiceDueDate(invoice.dueDate),
         ipfsHash: invoice.ipfsHash,
         riskScore: invoice.riskScore,
         status: invoice.status,
