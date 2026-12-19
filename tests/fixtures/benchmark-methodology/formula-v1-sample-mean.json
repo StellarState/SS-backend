@@ -1,0 +1,87 @@
+{
+  "description": "Formula 1: values are rounded half-up to two decimals, provenance is recorded, and a late event with an older dataset cutoff is kept as superseded without being published.",
+  "events": [
+    {
+      "sector": "logistics",
+      "avgYield": "6.125",
+      "avgDaysToSettle": "38.5",
+      "defaultRate": "1.25",
+      "formulaVersion": "1",
+      "method": "sample_mean",
+      "datasetCutoff": "2026-11-30T23:59:59.000Z",
+      "inputCount": 40,
+      "eventId": "evt-v1-1"
+    },
+    {
+      "sector": "logistics",
+      "avgYield": "6.2",
+      "avgDaysToSettle": "37",
+      "defaultRate": "1.136",
+      "formulaVersion": 1,
+      "datasetCutoff": "2026-12-31T23:59:59.000Z",
+      "inputCount": 44,
+      "eventId": "evt-v1-2"
+    },
+    {
+      "sector": "logistics",
+      "avgYield": "9.99",
+      "avgDaysToSettle": "99",
+      "defaultRate": "9.99",
+      "formulaVersion": "1",
+      "datasetCutoff": "2026-12-15T00:00:00.000Z",
+      "inputCount": 42,
+      "eventId": "evt-v1-late"
+    }
+  ],
+  "expect": {
+    "published": {
+      "avgYield": "6.20",
+      "avgDaysToSettle": "37.00",
+      "defaultRate": "1.14",
+      "sampleCount": 44,
+      "methodology": {
+        "method": "sample_mean",
+        "formulaVersion": "1",
+        "datasetCutoff": "2026-12-31T23:59:59.000Z",
+        "inputCount": 44,
+        "daysToSettleBasis": "realized"
+      }
+    },
+    "byVersion": {},
+    "snapshots": [
+      {
+        "sourceEventId": "evt-v1-1",
+        "formulaVersion": "1",
+        "avgYield": "6.13",
+        "avgDaysToSettle": "38.50",
+        "defaultRate": "1.25",
+        "inputCount": 40,
+        "previousFormulaVersion": null,
+        "superseded": false,
+        "contentHash": "db32fbb1d31b982c39838f3cc735513ed1c5a7a0b7fedb37c5ed32c58e279397"
+      },
+      {
+        "sourceEventId": "evt-v1-2",
+        "formulaVersion": "1",
+        "avgYield": "6.20",
+        "avgDaysToSettle": "37.00",
+        "defaultRate": "1.14",
+        "inputCount": 44,
+        "previousFormulaVersion": null,
+        "superseded": false,
+        "contentHash": "8109fac180219cb475b43976d811af62ff4aa1cdff56e45be9820d4d0b59764a"
+      },
+      {
+        "sourceEventId": "evt-v1-late",
+        "formulaVersion": "1",
+        "avgYield": "9.99",
+        "avgDaysToSettle": "99.00",
+        "defaultRate": "9.99",
+        "inputCount": 42,
+        "previousFormulaVersion": null,
+        "superseded": true,
+        "contentHash": "94de859c19ee5194d1216ebca4911e27d9dddaff29f9a01c947e801ddca2c74f"
+      }
+    ]
+  }
+}

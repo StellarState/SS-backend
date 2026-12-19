@@ -10,6 +10,9 @@ import { InvoiceStatus } from "../src/types/enums";
 describe("Invoice Routes", () => {
   let app: express.Application;
   let mockInvoiceService: any;
+  const mockDownloadCapabilityService = {
+    createLink: jest.fn(),
+  };
 
   const mockConfig = {
     ipfs: {
@@ -28,10 +31,7 @@ describe("Invoice Routes", () => {
   };
 
   const sellerId = "seller-123";
-  const validToken = jwt.sign(
-    { sub: sellerId, stellarAddress: "GTEST123" },
-    "test-secret",
-  );
+  const validToken = jwt.sign({ sub: sellerId, stellarAddress: "GTEST123" }, "test-secret");
 
   const mockInvoice = {
     id: "invoice-123",
@@ -59,7 +59,14 @@ describe("Invoice Routes", () => {
       deleteInvoice: jest.fn(),
       publishInvoice: jest.fn(),
       uploadDocument: jest.fn(),
+      getDocumentHash: jest.fn(),
     };
+    mockDownloadCapabilityService.createLink.mockResolvedValue({
+      jobId: "job-123",
+      url: "/api/v1/downloads/redeem?token=signed-token",
+      expiresAt: "2026-01-01T00:05:00.000Z",
+      maxDownloads: 1,
+    });
 
     process.env.JWT_SECRET = "test-secret";
 
@@ -70,13 +77,38 @@ describe("Invoice Routes", () => {
       createInvoiceRouter({
         invoiceService: mockInvoiceService,
         config: mockConfig as any,
-      }),
+        downloadCapabilityService: mockDownloadCapabilityService as any,
+      })
     );
     app.use(createErrorMiddleware(logger));
   });
 
   afterEach(() => {
     delete process.env.JWT_SECRET;
+  });
+
+  it("issues a subject-bound document link instead of exposing the provider URL", async () => {
+    mockInvoiceService.getDocumentHash.mockResolvedValue("QmInvoiceDocument");
+
+    const response = await request(app)
+      .get("/api/v1/invoices/invoice-123/document")
+      .set("Authorization", `Bearer ${validToken}`)
+      .expect(200);
+
+    expect(mockInvoiceService.getDocumentHash).toHaveBeenCalledWith(
+      expect.objectContaining({ invoiceId: "invoice-123", requesterId: sellerId })
+    );
+    expect(mockDownloadCapabilityService.createLink).toHaveBeenCalledWith({
+      subjectId: sellerId,
+      audience: "invoice-document",
+      resourceId: "QmInvoiceDocument",
+    });
+    expect(response.body.data).toMatchObject({
+      jobId: "job-123",
+      url: "/api/v1/downloads/redeem?token=signed-token",
+      maxDownloads: 1,
+    });
+    expect(response.body.data.url).not.toContain("pinata");
   });
 
   // ============ CREATE INVOICE TESTS ============
@@ -166,7 +198,7 @@ describe("Invoice Routes", () => {
         createInvoiceRouter({
           invoiceService: mockInvoiceService,
           config: kycConfig as any,
-        }),
+        })
       );
       kycApp.use(createErrorMiddleware(logger));
 
@@ -198,7 +230,7 @@ describe("Invoice Routes", () => {
 
     it("should handle duplicate invoice number", async () => {
       mockInvoiceService.createInvoice.mockRejectedValue(
-        new ServiceError("invoice_number_exists", "Invoice number must be unique", 409),
+        new ServiceError("invoice_number_exists", "Invoice number must be unique", 409)
       );
 
       await request(app)
@@ -285,16 +317,14 @@ describe("Invoice Routes", () => {
     });
 
     it("should reject unauthenticated requests", async () => {
-      await request(app)
-        .get("/api/v1/invoices")
-        .expect(401);
+      await request(app).get("/api/v1/invoices").expect(401);
     });
 
     it("should validate pagination parameters", async () => {
       await request(app)
         .get("/api/v1/invoices?page=0&limit=20")
         .set("Authorization", `Bearer ${validToken}`)
-        .expect(400);
+        .expect(422);
     });
   });
 
@@ -313,10 +343,7 @@ describe("Invoice Routes", () => {
         data: mockInvoice,
       });
 
-      expect(mockInvoiceService.getInvoiceById).toHaveBeenCalledWith(
-        "invoice-123",
-        sellerId,
-      );
+      expect(mockInvoiceService.getInvoiceById).toHaveBeenCalledWith("invoice-123", sellerId);
     });
 
     it("should return 404 when invoice not found", async () => {
@@ -333,8 +360,8 @@ describe("Invoice Routes", () => {
         new ServiceError(
           "unauthorized_invoice_access",
           "You do not have access to this invoice",
-          403,
-        ),
+          403
+        )
       );
 
       await request(app)
@@ -344,9 +371,7 @@ describe("Invoice Routes", () => {
     });
 
     it("should reject unauthenticated requests", async () => {
-      await request(app)
-        .get("/api/v1/invoices/invoice-123")
-        .expect(401);
+      await request(app).get("/api/v1/invoices/invoice-123").expect(401);
     });
   });
 
@@ -400,8 +425,8 @@ describe("Invoice Routes", () => {
         new ServiceError(
           "invalid_invoice_status",
           "Cannot update invoice in published status. Only draft invoices can be updated.",
-          400,
-        ),
+          400
+        )
       );
 
       await request(app)
@@ -418,8 +443,8 @@ describe("Invoice Routes", () => {
         new ServiceError(
           "unauthorized_invoice_access",
           "You can only update your own invoices",
-          403,
-        ),
+          403
+        )
       );
 
       await request(app)
@@ -450,19 +475,12 @@ describe("Invoice Routes", () => {
         .set("Authorization", `Bearer ${validToken}`)
         .expect(204);
 
-      expect(mockInvoiceService.deleteInvoice).toHaveBeenCalledWith(
-        "invoice-123",
-        sellerId,
-      );
+      expect(mockInvoiceService.deleteInvoice).toHaveBeenCalledWith("invoice-123", sellerId);
     });
 
     it("should reject deletion of published invoice", async () => {
       mockInvoiceService.deleteInvoice.mockRejectedValue(
-        new ServiceError(
-          "invalid_invoice_status",
-          "Cannot delete invoice in published status",
-          400,
-        ),
+        new ServiceError("invalid_invoice_status", "Cannot delete invoice in published status", 400)
       );
 
       await request(app)
@@ -476,8 +494,8 @@ describe("Invoice Routes", () => {
         new ServiceError(
           "unauthorized_invoice_access",
           "You can only delete your own invoices",
-          403,
-        ),
+          403
+        )
       );
 
       await request(app)
@@ -487,9 +505,7 @@ describe("Invoice Routes", () => {
     });
 
     it("should reject unauthenticated requests", async () => {
-      await request(app)
-        .delete("/api/v1/invoices/invoice-123")
-        .expect(401);
+      await request(app).delete("/api/v1/invoices/invoice-123").expect(401);
     });
   });
 
@@ -523,8 +539,8 @@ describe("Invoice Routes", () => {
         new ServiceError(
           "invalid_status_transition",
           "Cannot transition from settled to published",
-          400,
-        ),
+          400
+        )
       );
 
       await request(app)
@@ -538,8 +554,8 @@ describe("Invoice Routes", () => {
         new ServiceError(
           "unauthorized_invoice_access",
           "You can only publish your own invoices",
-          403,
-        ),
+          403
+        )
       );
 
       await request(app)
@@ -549,9 +565,7 @@ describe("Invoice Routes", () => {
     });
 
     it("should reject unauthenticated requests", async () => {
-      await request(app)
-        .post("/api/v1/invoices/invoice-123/publish")
-        .expect(401);
+      await request(app).post("/api/v1/invoices/invoice-123/publish").expect(401);
     });
   });
 
@@ -587,6 +601,7 @@ describe("Invoice Routes", () => {
         fileBuffer: expect.any(Buffer),
         filename: "test.pdf",
         mimeType: "application/pdf",
+        contentChecksum: undefined,
       });
     });
 
@@ -606,7 +621,7 @@ describe("Invoice Routes", () => {
 
     it("should handle service errors", async () => {
       mockInvoiceService.uploadDocument.mockRejectedValue(
-        new ServiceError("invoice_not_found", "Invoice not found", 404),
+        new ServiceError("invoice_not_found", "Invoice not found", 404)
       );
 
       await request(app)
@@ -621,8 +636,8 @@ describe("Invoice Routes", () => {
         new ServiceError(
           "unauthorized_invoice_access",
           "You can only upload documents to your own invoices",
-          403,
-        ),
+          403
+        )
       );
 
       await request(app)

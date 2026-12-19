@@ -6,6 +6,7 @@ import { User } from "../models/User.model";
 import { InvoiceStatus, InvestmentStatus } from "../types/enums";
 import { ServiceError } from "../utils/service-error";
 import { TtlCache } from "../lib/ttl-cache";
+import { percentageNumber } from "../utils/percentage.utils";
 
 export type AnalyticsRange = "30d" | "90d" | "all";
 
@@ -40,7 +41,7 @@ export interface IssuerAnalytics {
   generatedAt: string;
 }
 
-const CACHE_TTL_MS = 5 * 60 * 1000;
+const CACHE_TTL_SECONDS = 5 * 60;
 
 function cacheKey(issuerId: string, range: AnalyticsRange): string {
   return `${issuerId}:${range}`;
@@ -99,7 +100,11 @@ function daysBetween(from: Date, to: Date): number {
  *   column would remove the ambiguity; out of scope here.
  */
 export class IssuerAnalyticsService {
-  private readonly cache = new TtlCache<IssuerAnalytics>(CACHE_TTL_MS);
+  private readonly cache = new TtlCache({
+    ttlSeconds: CACHE_TTL_SECONDS,
+    namespace: "issuer-analytics",
+    enabled: true,
+  });
 
   constructor(private readonly dataSource: DataSource) {}
 
@@ -126,11 +131,11 @@ export class IssuerAnalyticsService {
     }
 
     const key = cacheKey(issuerId, range);
-    const cached = this.cache.get(key);
+    const cached = await this.cache.get<IssuerAnalytics>(key);
     if (cached) return cached;
 
     const value = await this.computeAnalytics(issuerId, range, now);
-    this.cache.set(key, value);
+    await this.cache.set(key, value);
     return value;
   }
 
@@ -223,7 +228,10 @@ export class IssuerAnalyticsService {
         const dueDate = new Date(invoice.dueDate);
         return invoice.updatedAt.getTime() <= dueDate.getTime() + 24 * 60 * 60 * 1000 - 1;
       }).length;
-      onTimeRepaymentRate = Number(((onTime / settledInvoices.length) * 100).toFixed(2));
+      onTimeRepaymentRate = percentageNumber(
+        BigInt(onTime),
+        BigInt(settledInvoices.length)
+      );
     }
 
     const reputationScore = onTimeRepaymentRate ?? 0;

@@ -1,0 +1,5051 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "StellarSettle API",
+    "version": "1.0.0",
+    "description": "API specification for StellarSettle backend including Soroban contract interactions."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "Local development server"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "adminApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-admin-key"
+      }
+    },
+    "schemas": {
+      "SecondaryListingRevision": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version returned by the last listing read"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "pricePerFraction": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SecondaryListingConflictDetails": {
+        "type": "object",
+        "properties": {
+          "listing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version returned by the last listing read"
+          },
+          "current_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version returned by the last listing read"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "sold",
+              "cancelled",
+              "expired"
+            ]
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "SecondaryDepthSnapshot": {
+        "type": "object",
+        "required": [
+          "id",
+          "invoiceId",
+          "levels",
+          "capturedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "price",
+                "quantity",
+                "listing_count"
+              ],
+              "properties": {
+                "price": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "string"
+                },
+                "listing_count": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      "InvoiceUploadRequest": {
+        "type": "object",
+        "required": [
+          "filename",
+          "mime_type",
+          "file_size_bytes"
+        ],
+        "properties": {
+          "upload_session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "filename": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "mime_type": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "file_size_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "content_checksum": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{64}$",
+            "description": "SHA256 hex digest of the complete document bytes"
+          }
+        }
+      },
+      "InvoiceUploadSession": {
+        "type": "object",
+        "required": [
+          "upload_session_id",
+          "invoice_id",
+          "received_bytes",
+          "state",
+          "upload_complete"
+        ],
+        "properties": {
+          "upload_session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "filename": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "mime_type": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "file_size_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "content_checksum": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{64}$",
+            "description": "SHA256 hex digest of the complete document bytes"
+          },
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "received_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "upload_complete": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "complete",
+              "restarted"
+            ]
+          },
+          "cid": {
+            "type": "string",
+            "nullable": true
+          },
+          "max_chunk_bytes": {
+            "type": "integer",
+            "example": 1048576
+          }
+        }
+      },
+      "ReliabilityError": {
+        "type": "object",
+        "required": [
+          "success",
+          "error"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      },
+      "EscrowStatusResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "escrowed"
+          },
+          "contractId": {
+            "type": "string",
+            "description": "The Soroban contract ID managing the escrow",
+            "example": "CA3D..."
+          },
+          "transactionXdr": {
+            "type": "string",
+            "description": "The base64 encoded transaction XDR",
+            "example": "AAAA..."
+          }
+        },
+        "required": ["status", "contractId"]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "MaintenanceModeStatus": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "message",
+          "changedAt",
+          "changedBy"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "changedBy": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "BatchPublishRequest": {
+        "type": "object",
+        "required": ["invoiceIds"],
+        "properties": {
+          "invoiceIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Ids of the draft invoices to publish."
+          }
+        }
+      },
+      "BatchPublishResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "published": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                },
+                "description": "The invoices that were published."
+              },
+              "count": {
+                "type": "integer",
+                "example": 3
+              }
+            }
+          }
+        }
+      },
+      "RevokeKYCRequest": {
+        "type": "object",
+        "required": ["userId", "reviewerId"],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "description": "User whose approval is being withdrawn."
+          },
+          "reviewerId": {
+            "type": "string",
+            "description": "Admin performing the revocation."
+          },
+          "revocationReason": {
+            "type": "string",
+            "description": "Recorded in the KYC audit log."
+          }
+        }
+      },
+      "BuyLimitResponse": {
+        "type": "object",
+        "properties": {
+          "keyId": {
+            "type": "string"
+          },
+          "maxBuyPerTx": {
+            "type": "string",
+            "description": "Maximum amount purchasable in a single buy transaction, in base units"
+          },
+          "maxBuyPerDay": {
+            "type": "string",
+            "description": "Maximum amount purchasable per wallet per day, in base units"
+          },
+          "currentSupply": {
+            "type": "string",
+            "description": "Current key supply, in base units"
+          },
+          "curveType": {
+            "type": "string"
+          },
+          "configVersion": {
+            "type": "integer"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "contractAddress": {
+            "type": "string"
+          },
+          "cachedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreatorKeyDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BuyLimitResponse"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "creatorId": {
+                "type": "string"
+              },
+              "creatorWallet": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        ]
+      },
+      "CurveMigration": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "migrationId": {
+            "type": "string",
+            "description": "On-chain proposal id"
+          },
+          "keyId": {
+            "type": "string"
+          },
+          "proposalId": {
+            "type": "string"
+          },
+          "contractAddress": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "executed", "expired"]
+          },
+          "proposedParams": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "appliedParams": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "timelockExpiry": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "timelockExpired": {
+            "type": "boolean"
+          },
+          "executable": {
+            "type": "boolean"
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "executedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "proposalTxHash": {
+            "type": "string",
+            "nullable": true
+          },
+          "executionTxHash": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "CurveMigrationList": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurveMigration"
+            }
+          },
+          "executed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurveMigration"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurveMigration"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "AclEntry": {
+        "type": "object",
+        "properties": {
+          "contractAddress": {
+            "type": "string"
+          },
+          "permittedFunctions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "removed"]
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "removedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastLedger": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastTxHash": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "AclLogEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "contractAddress": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": ["add", "remove"]
+          },
+          "permittedFunctions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ledgerSequence": {
+            "type": "string",
+            "nullable": true
+          },
+          "txHash": {
+            "type": "string",
+            "nullable": true
+          },
+          "actor": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AtomicSwap": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "swapId": {
+            "type": "string",
+            "description": "On-chain swap id"
+          },
+          "buyer": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "invoiceId": {
+                "type": "string",
+                "nullable": true
+              },
+              "amount": {
+                "type": "string"
+              }
+            }
+          },
+          "seller": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "invoiceId": {
+                "type": "string",
+                "nullable": true
+              },
+              "amount": {
+                "type": "string"
+              }
+            }
+          },
+          "fee": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "string"
+              },
+              "recipient": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
+          "feeAmount": {
+            "type": "string"
+          },
+          "txHash": {
+            "type": "string",
+            "nullable": true
+          },
+          "ledgerSequence": {
+            "type": "string",
+            "nullable": true
+          },
+          "executedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RoyaltyTransfer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "keyAddress": {
+            "type": "string",
+            "description": "Creator key contract that split the royalty."
+          },
+          "buyerWallet": {
+            "type": "string",
+            "nullable": true,
+            "description": "Buyer that paid the transfer, when the event carried it."
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Royalty amount credited in token units."
+          },
+          "txHash": {
+            "type": "string",
+            "nullable": true,
+            "description": "Transaction that paid the royalty."
+          },
+          "ledgerSequence": {
+            "type": "string",
+            "nullable": true,
+            "description": "Ledger the royalty was paid in."
+          },
+          "paidAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "RFC 3339 payment time."
+          }
+        },
+        "required": ["id", "keyAddress", "amount"]
+      },
+      "RoyaltyClaim": {
+        "type": "object",
+        "properties": {
+          "claimId": {
+            "type": "string",
+            "description": "On-chain claim identifier."
+          },
+          "keyAddress": {
+            "type": "string",
+            "nullable": true,
+            "description": "Creator key the royalty was accrued under."
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Royalty amount claimed."
+          },
+          "txHash": {
+            "type": "string",
+            "nullable": true,
+            "description": "Transaction that claimed the royalty."
+          },
+          "ledgerSequence": {
+            "type": "string",
+            "nullable": true,
+            "description": "Ledger the claim settled in."
+          },
+          "claimedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "RFC 3339 claim time."
+          }
+        },
+        "required": ["claimId", "amount"]
+      },
+      "RoyaltyEarnings": {
+        "type": "object",
+        "properties": {
+          "creatorWallet": {
+            "type": "string"
+          },
+          "totalEarned": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Lifetime royalty accruals."
+          },
+          "totalClaimed": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Lifetime royalties claimed."
+          },
+          "pending": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "totalEarned - totalClaimed, floored at zero."
+          },
+          "transferCount": {
+            "type": "integer"
+          },
+          "claimCount": {
+            "type": "integer"
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoyaltyTransfer"
+            }
+          },
+          "computedAt": {
+            "type": "string",
+            "description": "RFC 3339 computation time."
+          }
+        },
+        "required": [
+          "creatorWallet",
+          "totalEarned",
+          "totalClaimed",
+          "pending",
+          "transfers",
+          "computedAt"
+        ]
+      },
+      "DividendCycleClaimable": {
+        "type": "object",
+        "properties": {
+          "cycleId": {
+            "type": "string"
+          },
+          "cycleFrequency": {
+            "type": "string",
+            "nullable": true,
+            "description": "Configured distribution frequency for the cycle."
+          },
+          "distributedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "RFC 3339 distribution time."
+          },
+          "txHash": {
+            "type": "string",
+            "nullable": true,
+            "description": "Transaction that distributed the cycle."
+          },
+          "earned": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Amount allocated to the wallet for the cycle."
+          },
+          "claimed": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Amount of the allocation already claimed."
+          },
+          "claimable": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "earned - claimed, floored at zero."
+          }
+        },
+        "required": ["cycleId", "earned", "claimed", "claimable"]
+      },
+      "DividendClaimable": {
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "string"
+          },
+          "cycles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DividendCycleClaimable"
+            }
+          },
+          "totalEarned": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Sum of every cycle's allocation."
+          },
+          "totalClaimed": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Sum of every claim by the wallet."
+          },
+          "totalClaimable": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "totalEarned - totalClaimed, floored at zero."
+          },
+          "computedAt": {
+            "type": "string",
+            "description": "RFC 3339 computation time."
+          }
+        },
+        "required": [
+          "wallet",
+          "cycles",
+          "totalEarned",
+          "totalClaimed",
+          "totalClaimable",
+          "computedAt"
+        ]
+      },
+      "DividendClaim": {
+        "type": "object",
+        "properties": {
+          "claimId": {
+            "type": "string",
+            "description": "On-chain claim identifier."
+          },
+          "distributionId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Distribution cycle the claim came from."
+          },
+          "issuerWallet": {
+            "type": "string",
+            "nullable": true,
+            "description": "Issuer that distributed the cycle."
+          },
+          "cycleFrequency": {
+            "type": "string",
+            "nullable": true,
+            "description": "Configured distribution frequency for the cycle."
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Amount claimed."
+          },
+          "txHash": {
+            "type": "string",
+            "nullable": true,
+            "description": "Transaction that claimed the dividend."
+          },
+          "ledgerSequence": {
+            "type": "string",
+            "nullable": true,
+            "description": "Ledger the claim settled in."
+          },
+          "claimedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "RFC 3339 claim time."
+          }
+        },
+        "required": ["claimId", "amount"]
+      },
+      "DividendSummary": {
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "string"
+          },
+          "totalEarned": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Lifetime dividend allocations."
+          },
+          "totalClaimed": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Lifetime dividends claimed."
+          },
+          "totalPending": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "totalEarned - totalClaimed, floored at zero."
+          },
+          "cycleCount": {
+            "type": "integer",
+            "description": "Number of cycles the wallet was allocated in."
+          },
+          "computedAt": {
+            "type": "string",
+            "description": "RFC 3339 computation time."
+          }
+        },
+        "required": [
+          "wallet",
+          "totalEarned",
+          "totalClaimed",
+          "totalPending",
+          "cycleCount",
+          "computedAt"
+        ]
+      },
+      "SubscriptionStatus": {
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "string"
+          },
+          "keyId": {
+            "type": "string",
+            "description": "Contract id or key identifier the status was checked against."
+          },
+          "subscribed": {
+            "type": "boolean",
+            "description": "True when the balance meets the minimum and the subscription is active or in its grace period."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["active", "grace", "expired", "insufficient_holding"],
+            "description": "Access state (issue #896). 'grace' keeps access for the configured grace period after the subscription lapses; 'expired' is terminal until renewal; 'insufficient_holding' means the balance is below the minimum, which no grace period covers."
+          },
+          "graceEndsAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "RFC 3339 time grace ends (or ended); null unless the subscription has lapsed."
+          },
+          "balance": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Current on-chain key balance."
+          },
+          "minBalance": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "description": "Minimum balance required for access."
+          },
+          "expiryLedger": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Ledger the current subscription lapses after."
+          },
+          "daysRemaining": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Whole days until expiry; 0 once expired."
+          },
+          "ledger": {
+            "type": "integer",
+            "description": "Ledger the answer was read at."
+          },
+          "checkedAt": {
+            "type": "string",
+            "description": "RFC 3339 check time."
+          }
+        },
+        "required": [
+          "wallet",
+          "keyId",
+          "subscribed",
+          "state",
+          "graceEndsAt",
+          "balance",
+          "minBalance",
+          "daysRemaining",
+          "ledger",
+          "checkedAt"
+        ]
+      },
+      "SubscriptionGracePolicy": {
+        "type": "object",
+        "properties": {
+          "states": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["active", "grace", "expired"] }
+          },
+          "defaultType": {
+            "type": "string",
+            "description": "Type used for subscriptions without a configured type."
+          },
+          "defaultGraceHours": { "type": "number", "minimum": 0 },
+          "graceHoursByType": {
+            "type": "object",
+            "additionalProperties": { "type": "number", "minimum": 0 },
+            "description": "Grace period in hours per subscription type."
+          },
+          "bounds": {
+            "type": "object",
+            "properties": {
+              "minGraceHours": { "type": "number" },
+              "maxGraceHours": { "type": "number" },
+              "absoluteMaxGraceHours": { "type": "number" }
+            },
+            "required": ["minGraceHours", "maxGraceHours", "absoluteMaxGraceHours"]
+          }
+        },
+        "required": ["states", "defaultType", "defaultGraceHours", "graceHoursByType", "bounds"]
+      },
+      "OnboardingStatus": {
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "string"
+          },
+          "tourCompleted": {
+            "type": "boolean"
+          },
+          "completedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "RFC 3339 completion time, preserved across repeat calls."
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "RFC 3339 time of the last write."
+          }
+        },
+        "required": ["wallet", "tourCompleted"]
+      }
+    }
+  },
+  "paths": {
+    "/api/v1/admin/acl": {
+      "get": {
+        "summary": "Get the contract integration ACL",
+        "description": "Returns the whitelisted contract integrations and the functions each may call, projected from ACLUpdated contract events. Cached for five minutes and invalidated whenever a new ACLUpdated event is indexed. Admin only.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "contracts": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AclEntry"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "cachedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "Admin access required": {
+            "description": "Admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "Authentication required": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/acl/log": {
+      "get": {
+        "summary": "Get the ACL add/remove history",
+        "description": "Returns the append-only audit trail of ACL changes derived from ACLUpdated events, newest first. Admin only.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AclLogEntry"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "Admin access required": {
+            "description": "Admin access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "Authentication required": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "Bad Request": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/revoke-kyc": {
+      "post": {
+        "summary": "Revoke a user's KYC approval",
+        "description": "Withdraws a previously granted KYC approval, returning the user to the pending state so they can be reviewed again. Only an approved user can be revoked. Requires the admin API key and an allow-listed source IP.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeKYCRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "KYC revoked"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "User is not currently approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dividends/claimable": {
+      "get": {
+        "summary": "Claimable dividends per cycle",
+        "description": "Claimable dividend amounts per distribution cycle for the authenticated holder wallet, derived from synced DividendDistributed / DividendClaimed events. Cached for 30 seconds and invalidated by dividend events.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DividendClaimable"
+                    }
+                  },
+                  "required": ["success", "data"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dividends/claims": {
+      "post": {
+        "summary": "Reserve an idempotent cycle claim",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Original pending reservation"
+          },
+          "200": {
+            "description": "Original terminal outcome"
+          },
+          "400": {
+            "description": "Invalid claim"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "409": {
+            "description": "Locked or recalculated cycle or no entitlement"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "snapshotId",
+                  "revision"
+                ],
+                "properties": {
+                  "snapshotId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Dividend claim history",
+        "description": "Dividends the authenticated holder wallet has claimed, newest first, with amounts and the on-chain transaction that paid them. Cursor paginated.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size (1-100).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque cursor from the previous page's meta.nextCursor.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "success": {
+                    "type": "boolean"
+                  },
+                  "data": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/DividendClaim"
+                    }
+                  },
+                  "meta": {
+                    "type": "object",
+                    "properties": {
+                      "hasMore": {
+                        "type": "boolean"
+                      },
+                      "nextCursor": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Opaque cursor for the next page."
+                      },
+                      "limit": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dividends/summary": {
+      "get": {
+        "summary": "Dividend totals across every cycle",
+        "description": "Lifetime earned, claimed and pending dividend totals for the authenticated holder wallet, aggregated across every distribution cycle the wallet was allocated in.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DividendSummary"
+                    }
+                  },
+                  "required": ["success", "data"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/investors": {
+      "post": {
+        "summary": "Acknowledge investor accreditation terms",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Acknowledge investor accreditation terms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      },
+      "get": {
+        "summary": "List the authenticated investor's portfolios and payouts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List the authenticated investor's portfolios and payouts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/investors/acknowledge": {
+      "post": {
+        "summary": "Acknowledge investor accreditation terms",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Acknowledge investor accreditation terms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/investors/acknowledgement-status": {
+      "get": {
+        "summary": "Read the accreditation acknowledgement status",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the accreditation acknowledgement status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/investors/payouts/export/csv": {
+      "get": {
+        "summary": "Export the investor's payout history as CSV",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV export",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/investors/payouts/history": {
+      "get": {
+        "summary": "List the investor's payout history",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List the investor's payout history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/investors/risk-profile": {
+      "post": {
+        "summary": "Create the investor's risk profile",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Risk profile created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      },
+      "get": {
+        "summary": "Read the investor's risk profile",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Risk profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete the investor's risk profile",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/invoices/batch-publish": {
+      "post": {
+        "summary": "Batch publish draft invoices",
+        "description": "Publishes several of the authenticated seller's draft invoices to the marketplace in a single atomic transaction. Every invoice is validated first; if any one of them cannot be published the whole batch is rejected and no invoice changes state. The 400 response lists every rejected invoice and why.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchPublishRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "All invoices published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchPublishResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Batch rejected; no invoice was changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "KYC approval required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invoices/{id}/escrow-status": {
+      "get": {
+        "summary": "Get Soroban Escrow Status",
+        "description": "Retrieves the on-chain escrow status for a specific invoice via Soroban smart contracts.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Invoice ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EscrowStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/keys/{id}": {
+      "get": {
+        "summary": "Get creator key detail",
+        "description": "Returns the creator key configuration, including the per-transaction buy limit. Public read; the limit is enforced on-chain.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Creator key id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CreatorKeyDetail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "Creator key not found": {
+            "description": "Creator key not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "Bad Request": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/keys/{id}/buy-limit": {
+      "get": {
+        "summary": "Get per-transaction buy limit for a creator key",
+        "description": "Pre-trade check: returns the per-transaction buy cap (max_buy_per_tx) and the current key supply so the frontend can clamp the buy input before submitting a transaction. Public read, cached for 60 seconds and invalidated when a key configuration update event is indexed.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Creator key id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BuyLimitResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "Creator key not found": {
+            "description": "Creator key not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "Bad Request": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/keys/{id}/curve-migrations": {
+      "get": {
+        "summary": "List bonding curve migrations for a creator key",
+        "description": "Returns the migration proposals indexed from CurveMigrationProposed / CurveMigrationExecuted events, each with the proposed parameters, timelock expiry and status. Executed migrations are visible to any authenticated user; migrations still behind the timelock are creator-only.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Creator key id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter by status; `pending` requires creator access",
+            "schema": {
+              "type": "string",
+              "enum": ["all", "pending", "executed"],
+              "default": "all"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CurveMigrationList"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "Creator access required": {
+            "description": "Creator access required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "Authentication required": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "Bad Request": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kyc/submit": {
+      "post": {
+        "summary": "Submit KYC verification",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Verification submitted"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/kyc/webhook": {
+      "post": {
+        "summary": "Process a KYC provider webhook",
+        "description": "Updates verification and user KYC state after validating the provider HMAC signature.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Webhook processed"
+          },
+          "401": {
+            "description": "Invalid webhook signature"
+          }
+        }
+      }
+    },
+    "/api/v1/marketplace": {
+      "get": {
+        "summary": "List invoices available on the secondary marketplace",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List invoices available on the secondary marketplace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/marketplace/invoices": {
+      "get": {
+        "summary": "List invoices available on the secondary marketplace",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List invoices available on the secondary marketplace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/complete": {
+      "post": {
+        "summary": "Record onboarding tour completion",
+        "description": "Records that the authenticated wallet finished the onboarding tour. Idempotent: re-completing keeps the original completedAt timestamp.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/OnboardingStatus"
+                    }
+                  },
+                  "required": ["success", "data"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/status": {
+      "get": {
+        "summary": "Onboarding tour status",
+        "description": "Whether the authenticated wallet has completed the onboarding tour, and when. Called on every app load, so it is a single indexed row lookup.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/OnboardingStatus"
+                    }
+                  },
+                  "required": ["success", "data"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portfolio": {
+      "get": {
+        "summary": "Read the authenticated investor's portfolio",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the authenticated investor's portfolio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/royalties/earnings": {
+      "get": {
+        "summary": "Creator royalty earnings",
+        "description": "Lifetime royalty accruals, claims and the outstanding balance for the authenticated creator, with a per-transfer breakdown. Creator-only (seller or both) and scoped to the token's wallet. Figures are cached for 30 seconds and invalidated by royalty events.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "transfer_limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum number of royalty transfers to return (1-200).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RoyaltyEarnings"
+                    }
+                  },
+                  "required": ["success", "data"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated wallet is not a creator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin": {
+      "description": "Administrative routes are defined under this prefix."
+    },
+    "/api/v1/investors/{wallet}/onboarding-bonus": {
+      "get": {
+        "summary": "Get investor onboarding bonus status",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "wallet", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Claim status; unclaimed wallets return is_claimed false" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Wallet does not match the authenticated user" }
+        }
+      }
+    },
+    "/api/v1/investors/{wallet}/alert-preferences": {
+      "get": {
+        "summary": "Get investor alert preferences",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "wallet", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Current preferences; missing preference records default to enabled. Includes `channels`: the delivery channels per event, defaulting to in_app" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Wallet does not match the authenticated user" }
+        }
+      },
+      "put": {
+        "summary": "Update investor alert preferences",
+        "description": "Partial update: events omitted from `preferences` are unchanged. Each (event, channel) pair is validated against the notification template registry; any unsupported or malformed selection rejects the whole request with per-field errors and nothing is written. See docs/NOTIFICATION_PREFERENCES.md for supported pairs.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "wallet", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["preferences"],
+                "properties": {
+                  "preferences": {
+                    "type": "object",
+                    "description": "Keyed by event: settlement, kyc_expiry, watchlist_change, auto_invest, maturity",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": { "type": "boolean" },
+                        "channels": {
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "items": { "type": "string", "enum": ["in_app", "email"] }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated preferences, same shape as GET" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Wallet does not match the authenticated user" },
+          "422": { "description": "VALIDATION_ERROR; `error.details` lists `{ field, code, message }` per invalid field, e.g. `preferences.watchlist_change.channels[0]` with code UNSUPPORTED_COMBINATION" }
+        }
+      }
+    },
+    "/api/v1/investors/{wallet}/alert-preferences/preview": {
+      "post": {
+        "summary": "Preview an investor alert",
+        "description": "Renders one (event, channel) pair through the same renderer delivery uses, with contract sample values overridden by any supplied `variables`. Render-only: nothing is stored or sent.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "wallet", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["event", "channel"],
+                "properties": {
+                  "event": { "type": "string", "enum": ["settlement", "kyc_expiry", "watchlist_change", "auto_invest", "maturity"] },
+                  "channel": { "type": "string", "enum": ["in_app", "email"] },
+                  "variables": { "type": "object", "additionalProperties": { "type": "string" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Rendered `{ event, channel, title, body, variables, preview: true }`" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Wallet does not match the authenticated user" },
+          "422": { "description": "VALIDATION_ERROR with per-field details, including UNSUPPORTED_COMBINATION and UNKNOWN_VARIABLE" }
+        }
+      }
+    },
+    "/api/v1/invoices/{invoice_id}/yield-adjustment": {
+      "get": {
+        "summary": "Get the latest invoice yield adjustment",
+        "parameters": [
+          { "name": "invoice_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Latest settlement yield adjustment by ledger time. `settled_at` is the settlement event's ledger time; `processed_at` and `processing_lag_ms` report when it was first projected (null for legacy rows)" } }
+      }
+    },
+    "/api/v1/invoices/{invoice_id}/yield-adjustment/history": {
+      "get": {
+        "summary": "Get invoice yield adjustment history",
+        "parameters": [
+          { "name": "invoice_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Per-settlement yield adjustment history, ordered by `settled_at` (ledger time) descending, then settlement event id descending. Each entry includes `processed_at` and `processing_lag_ms`" } }
+      }
+    },
+    "/api/v1/admin/onboarding-bonus/pool-balance": {
+      "get": {
+        "summary": "Get onboarding bonus pool balance",
+        "description": "Reads the configured pool balance storage key from the bonus contract. Requires an allow-listed admin IP.",
+        "responses": {
+          "200": { "description": "On-chain pool balance" },
+          "403": { "description": "Client IP is not allow-listed" },
+          "503": { "description": "Pool contract is not configured" }
+        }
+      }
+    },
+    "/api/v1/admin/pools/{poolId}/rebalances/dry-run": {
+      "get": {
+        "summary": "Dry-run the pending pool rebalance",
+        "description": "Read-only report for the latest pending rebalance proposal of a pool (issue #900): the transfers it implies (source, target, amount in the pool's smallest unit), each checked against POOL_REBALANCE_MAX_TRANSFER_AMOUNT and POOL_REBALANCE_MAX_TOTAL_TRANSFER_AMOUNT, the validation outcome, and a snapshot_id that execution must present. Has no side effects. Admin only.",
+        "security": [{ "bearerAuth": [] }, { "adminApiKey": [] }],
+        "parameters": [
+          { "name": "poolId", "in": "path", "required": true, "schema": { "type": "string" } },
+          {
+            "name": "total_value",
+            "in": "query",
+            "required": true,
+            "description": "Current pool value as a non-negative integer in the pool's smallest unit.",
+            "schema": { "type": "string", "pattern": "^\\d+$" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Dry-run report: transfers, limits, validation { valid, executable_now, errors, warnings } and snapshot_id" },
+          "400": { "description": "INVALID_TOTAL_VALUE" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Admin access required" },
+          "404": { "description": "REBALANCE_NOT_FOUND: no pending rebalance for this pool" }
+        }
+      }
+    },
+    "/api/v1/admin/pools/{poolId}/rebalances/{rebalanceId}/execute": {
+      "post": {
+        "summary": "Execute a reviewed pool rebalance",
+        "description": "Submits the rebalance only if the plan recomputed from live data still matches the reviewed snapshot_id, passes the transfer limits and its timelock has elapsed. Concurrent requests race on an atomic pending -> executing transition, so only one is submitted. Admin only.",
+        "security": [{ "bearerAuth": [] }, { "adminApiKey": [] }],
+        "parameters": [
+          { "name": "poolId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "rebalanceId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["snapshot_id", "total_value"],
+                "properties": {
+                  "snapshot_id": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                  "total_value": { "type": "string", "pattern": "^\\d+$" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": { "description": "Submitted; the proposal is now executing until its PoolRebalanceExecuted event is indexed" },
+          "400": { "description": "INVALID_SNAPSHOT_ID or INVALID_TOTAL_VALUE" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Admin access required" },
+          "404": { "description": "REBALANCE_NOT_FOUND" },
+          "409": { "description": "REBALANCE_STALE (details.reason: not_pending, superseded, snapshot_mismatch, concurrent_execution) or REBALANCE_ETA_NOT_REACHED" },
+          "422": { "description": "REBALANCE_VALIDATION_FAILED, e.g. a transfer exceeds the configured limit" },
+          "502": { "description": "REBALANCE_EXECUTION_FAILED; the proposal stays pending" },
+          "503": { "description": "REBALANCE_EXECUTOR_UNAVAILABLE" }
+        }
+      }
+    },
+    "/api/v1/royalties/history": {
+      "get": {
+        "summary": "Creator royalty claim history",
+        "description": "Royalties the authenticated creator has claimed, newest first, with the on-chain transaction that paid them. Cursor paginated and creator-only.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size (1-100).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque cursor from the previous page's meta.nextCursor.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "success": {
+                    "type": "boolean"
+                  },
+                  "data": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/RoyaltyClaim"
+                    }
+                  },
+                  "meta": {
+                    "type": "object",
+                    "properties": {
+                      "hasMore": {
+                        "type": "boolean"
+                      },
+                      "nextCursor": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Opaque cursor for the next page."
+                      },
+                      "limit": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated wallet is not a creator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/seller": {
+      "get": {
+        "summary": "Read the authenticated seller's dashboard",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the authenticated seller's dashboard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/seller/dashboard": {
+      "get": {
+        "summary": "Read the authenticated seller's dashboard",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the authenticated seller's dashboard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/subscriptions/status": {
+      "get": {
+        "summary": "Gated-content subscription status",
+        "description": "Whether a wallet holds the minimum key balance required to access gated content, with the expiry ledger, whole days remaining and the access state (active, grace, expired or insufficient_holding; see /subscriptions/grace-policy). Public by design: a content gate has to answer before the visitor is known to the platform, and the response only reflects public on-chain holdings. Cached for 30 seconds and evicted when a holding-change event is observed.",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "query",
+            "required": false,
+            "description": "Stellar account (strkey) public key to check.",
+            "schema": {
+              "type": "string",
+              "pattern": "^G[A-Z2-7]{55}$"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "query",
+            "required": false,
+            "description": "Soroban contract id, or the key identifier the contract uses.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SubscriptionStatus"
+                    }
+                  },
+                  "required": ["success", "data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "'wallet' is missing or malformed, or 'key_id' is missing or malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscriptions/grace-policy": {
+      "get": {
+        "summary": "Subscription grace-period policy",
+        "description": "Grace period per subscription type and its configured bounds (issue #896). A lapsed subscription keeps access for its type's grace period, then expires; renewal during grace cancels the expiration.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "data": { "$ref": "#/components/schemas/SubscriptionGracePolicy" }
+                  },
+                  "required": ["success", "data"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/swaps/history": {
+      "get": {
+        "summary": "List atomic swaps for the authenticated wallet",
+        "description": "Returns every atomic swap where the authenticated wallet is either the buyer or the seller, keyset-paginated on (executed_at, id).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque cursor from the previous page's meta.nextCursor",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AtomicSwap"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "Authentication required": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "Bad Request": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/swaps/{id}": {
+      "get": {
+        "summary": "Get a single atomic swap",
+        "description": "Public lookup of one atomic swap by its id or on-chain swap id.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Swap id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AtomicSwap"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "Swap not found": {
+            "description": "Swap not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "Bad Request": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/watchlist": {
+      "get": {
+        "summary": "List the authenticated user's watchlist",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Watchlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      },
+      "post": {
+        "summary": "Add an invoice to the watchlist",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/v1/watchlist/{invoiceId}": {
+      "post": {
+        "summary": "Add an invoice to the watchlist",
+        "description": "Idempotent. Repeating the request never creates a duplicate entry or returns a uniqueness error. Returns 201 when this request created the entry and 200 when it already existed; both carry the final entry and meta.created. Existing notes are not overwritten.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Already in the watchlist; returns the existing entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invoiceId is not a valid UUID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Invoice not found"
+          },
+          "409": {
+            "description": "A concurrent remove deleted the entry mid-request; safe to retry"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove an invoice from the watchlist",
+        "description": "Idempotent. Returns 204 whether or not the entry existed, since the final state (absent) is the same.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed, or was already absent"
+          },
+          "400": {
+            "description": "invoiceId is not a valid UUID"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "summary": "Liveness probe",
+        "description": "Reports that the process is running. Does not check dependencies; use /ready for that.",
+        "responses": {
+          "200": {
+            "description": "Process is alive; returns status, timestamp and uptimeSeconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "summary": "Readiness probe",
+        "responses": {
+          "200": {
+            "description": "Service is ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service is not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invoices/{id}/uploads": {
+      "post": {
+        "summary": "Start or resume a durable document upload",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Upload metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceUploadSession"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata or chunk"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Invoice ownership required"
+          },
+          "404": {
+            "description": "Invoice or upload session not found"
+          },
+          "409": {
+            "description": "Checksum mismatch, stale session, incomplete upload, or offset conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReliabilityError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceUploadRequest"
+              }
+            }
+          }
+        },
+        "description": "One pending upload per draft. Reuse a session UUID with identical metadata to resume. Size and MIME type follow IPFS configuration."
+      }
+    },
+    "/api/v1/invoices/{id}/uploads/{sessionId}": {
+      "get": {
+        "summary": "Read upload progress",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Upload metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceUploadSession"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata or chunk"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Invoice ownership required"
+          },
+          "404": {
+            "description": "Invoice or upload session not found"
+          },
+          "409": {
+            "description": "Checksum mismatch, stale session, incomplete upload, or offset conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReliabilityError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Append a sequential chunk",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Upload-Offset",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Upload metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceUploadSession"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata or chunk"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Invoice ownership required"
+          },
+          "404": {
+            "description": "Invoice or upload session not found"
+          },
+          "409": {
+            "description": "Checksum mismatch, stale session, incomplete upload, or offset conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReliabilityError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "maxLength": 1048576
+              }
+            }
+          }
+        },
+        "description": "Replay of the same offset and bytes is idempotent. Gaps and altered retries return 409."
+      }
+    },
+    "/api/v1/invoices/{id}/uploads/{sessionId}/complete": {
+      "post": {
+        "summary": "Verify checksum and complete upload",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Upload metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceUploadSession"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata or chunk"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Invoice ownership required"
+          },
+          "404": {
+            "description": "Invoice or upload session not found"
+          },
+          "409": {
+            "description": "Checksum mismatch, stale session, incomplete upload, or offset conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReliabilityError"
+                }
+              }
+            }
+          }
+        },
+        "description": "All bytes must be present. SHA256 is verified before pinning and publish validation. Completion retries return the stored result; failures retain chunks."
+      }
+    },
+    "/api/v1/invoices/{id}/uploads/{sessionId}/restart": {
+      "post": {
+        "summary": "Restart pending upload from zero",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Upload metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceUploadSession"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata or chunk"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Invoice ownership required"
+          },
+          "404": {
+            "description": "Invoice or upload session not found"
+          },
+          "409": {
+            "description": "Checksum mismatch, stale session, incomplete upload, or offset conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReliabilityError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Discard chunks, optionally replace file metadata, and return a new UUID at offset zero. Requests using the old UUID conflict.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "upload_session_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "filename": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "mime_type": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "file_size_bytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "content_checksum": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{64}$",
+                    "description": "SHA256 hex digest of the complete document bytes",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invoices/{id}/document": {
+      "post": {
+        "summary": "Upload a document with optional SHA256",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pinned document metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "invoiceId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "ipfsHash": {
+                          "type": "string"
+                        },
+                        "fileSize": {
+                          "type": "integer"
+                        },
+                        "uploadedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "contentChecksum": {
+                          "type": "string",
+                          "pattern": "^[a-fA-F0-9]{64}$",
+                          "description": "SHA256 hex digest of the complete document bytes"
+                        },
+                        "uploadComplete": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata or chunk"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Invoice ownership required"
+          },
+          "404": {
+            "description": "Invoice or upload session not found"
+          },
+          "409": {
+            "description": "Checksum mismatch, stale session, incomplete upload, or offset conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReliabilityError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "document"
+                ],
+                "properties": {
+                  "document": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "content_checksum": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{64}$",
+                    "description": "SHA256 hex digest of the complete document bytes"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secondary/listings/{id}": {
+      "get": {
+        "summary": "Read listing and version",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "The version returned by the last listing read"
+                        },
+                        "quantity": {
+                          "type": "string"
+                        },
+                        "pricePerFraction": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Cancel a listing at the observed revision",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expected_version"
+                ],
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The version returned by the last listing read"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SecondaryListingRevision"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid version or quantity"
+          },
+          "403": {
+            "description": "Listing owner required"
+          },
+          "404": {
+            "description": "Listing not found"
+          },
+          "428": {
+            "description": "expected_version is required"
+          },
+          "409": {
+            "description": "Stale revision, purchased listing, or invalid trade state. error.details follows SecondaryListingConflictDetails.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ReliabilityError"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "details": {
+                              "$ref": "#/components/schemas/SecondaryListingConflictDetails"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Only the owner of an active listing without purchases can cancel. Repeating the original successful version and reason is idempotent."
+      },
+      "patch": {
+        "summary": "Relist an active ask at the observed revision",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expected_version",
+                  "quantity",
+                  "price_per_fraction"
+                ],
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The version returned by the last listing read"
+                  },
+                  "quantity": {
+                    "type": "string"
+                  },
+                  "price_per_fraction": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SecondaryListingRevision"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid version or quantity"
+          },
+          "403": {
+            "description": "Listing owner required"
+          },
+          "404": {
+            "description": "Listing not found"
+          },
+          "428": {
+            "description": "expected_version is required"
+          },
+          "409": {
+            "description": "Stale revision, purchased listing, or invalid trade state. error.details follows SecondaryListingConflictDetails.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ReliabilityError"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "details": {
+                              "$ref": "#/components/schemas/SecondaryListingConflictDetails"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Updates quantity and price after checking holdings and settlement state. Terminal or purchased listings return a conflict."
+      }
+    },
+    "/api/v1/secondary/listings/{id}/cancel": {
+      "post": {
+        "summary": "Cancel a listing at the observed revision",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expected_version"
+                ],
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The version returned by the last listing read"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SecondaryListingRevision"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid version or quantity"
+          },
+          "403": {
+            "description": "Listing owner required"
+          },
+          "404": {
+            "description": "Listing not found"
+          },
+          "428": {
+            "description": "expected_version is required"
+          },
+          "409": {
+            "description": "Stale revision, purchased listing, or invalid trade state. error.details follows SecondaryListingConflictDetails.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ReliabilityError"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "details": {
+                              "$ref": "#/components/schemas/SecondaryListingConflictDetails"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Only the owner of an active listing without purchases can cancel. Repeating the original successful version and reason is idempotent."
+      }
+    },
+    "/api/v1/secondary/invoices/{invoiceId}/depth": {
+      "get": {
+        "summary": "Read current committed ask depth",
+        "description": "Updated transactionally on every market change. Expired snapshots refresh before serving. A background expiry sweep runs every 30 seconds.",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SecondaryDepthSnapshot"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invoice not found"
+          }
+        }
+      }
+    },
+    "/api/v1/secondary/invoices/{invoiceId}/depth/history": {
+      "get": {
+        "summary": "Read immutable cursorable depth history",
+        "description": "Newest first; 90 day retention. Cursors bind the invoice and first-page high-water mark.",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Snapshot page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SecondaryDepthSnapshot"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "next_cursor": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "has_more": {
+                          "type": "boolean"
+                        },
+                        "retention_days": {
+                          "type": "integer",
+                          "enum": [
+                            90
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or limit"
+          },
+          "404": {
+            "description": "Invoice not found"
+          }
+        }
+      }
+    },
+    "/api/v1/invoices/{id}": {
+      "delete": {
+        "summary": "Delete a draft without dependents",
+        "description": "Locks and rechecks investment, market and document linkage. Records cancellation and soft deletion atomically. Historical linkage prevents deletion.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Draft deleted"
+          },
+          "404": {
+            "description": "Invoice not found"
+          },
+          "409": {
+            "description": "Invalid lifecycle state or dependent records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReliabilityError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secondary-market/listings/{id}": {
+      "$ref": "#/paths/~1api~1v1~1secondary~1listings~1{id}"
+    },
+    "/secondary-market/listings/{id}": {
+      "$ref": "#/paths/~1api~1v1~1secondary~1listings~1{id}"
+    },
+    "/api/v1/secondary-market/listings/{id}/cancel": {
+      "$ref": "#/paths/~1api~1v1~1secondary~1listings~1{id}~1cancel"
+    },
+    "/secondary-market/listings/{id}/cancel": {
+      "$ref": "#/paths/~1api~1v1~1secondary~1listings~1{id}~1cancel"
+    },
+    "/api/v1/secondary-market/invoices/{invoiceId}/depth": {
+      "$ref": "#/paths/~1api~1v1~1secondary~1invoices~1{invoiceId}~1depth"
+    },
+    "/api/v1/secondary-market/invoices/{invoiceId}/depth/history": {
+      "$ref": "#/paths/~1api~1v1~1secondary~1invoices~1{invoiceId}~1depth~1history"
+    },
+    "/kyc/submit": {
+      "$ref": "#/paths/~1api~1v1~1kyc~1submit"
+    },
+    "/api/v1/fx/rates": {
+      "get": {
+        "summary": "Read current FX rates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read current FX rates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fx/rates": {
+      "get": {
+        "summary": "Read current FX rates (alias)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read current FX rates (alias)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/benchmarks/methodologies": {
+      "get": {
+        "summary": "List benchmark methodologies",
+        "description": "Registered benchmark formula versions with their method, description and days-to-settle basis (issue #893).",
+        "responses": {
+          "200": { "description": "Formula versions, oldest first" }
+        }
+      }
+    },
+    "/api/v1/benchmarks/{sector}/snapshots": {
+      "get": {
+        "summary": "Benchmark snapshot history",
+        "description": "Append-only audit trail of every value published for the sector, newest first. Each snapshot carries its method, formula version, dataset cutoff, input count, content hash and integrityVerified; previousFormulaVersion marks methodology changes and superseded marks late events that were recorded but not published (issue #893).",
+        "parameters": [
+          { "name": "sector", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "{ entries, total, page, limit }" }
+        }
+      }
+    },
+    "/api/v1/benchmarks/{sector}/snapshots/{snapshotId}": {
+      "get": {
+        "summary": "Read one benchmark snapshot",
+        "description": "A historical benchmark exactly as published, with its methodology and an integrity check of its content hash (issue #893).",
+        "parameters": [
+          { "name": "sector", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "snapshotId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Snapshot" },
+          "404": { "description": "BENCHMARK_SNAPSHOT_NOT_FOUND" }
+        }
+      }
+    },
+    "/api/v1/benchmarks/{sector}": {
+      "get": {
+        "summary": "Read sector benchmarks",
+        "description": "Current benchmark for the sector from the highest registered formula version, or from formula_version when given. The methodology object identifies the method, formula version, dataset cutoff, input count and source snapshot (issue #893).",
+        "parameters": [
+          {
+            "name": "sector",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "formula_version",
+            "in": "query",
+            "required": false,
+            "description": "Read the values of a specific registered formula version.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read sector benchmarks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/referrals/{wallet}/tier": {
+      "get": {
+        "summary": "Read referral tier",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read referral tier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auctions/{auctionId}": {
+      "get": {
+        "summary": "Read auction status",
+        "parameters": [
+          {
+            "name": "auctionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read auction status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dividends/claims/{key}/transaction": {
+      "post": {
+        "summary": "Bind one prepared transaction hash to a reserved claim",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Original claim with immutable transaction binding"
+          },
+          "400": {
+            "description": "Invalid transaction hash"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Claim not owned by caller"
+          },
+          "409": {
+            "description": "Claim is already bound to another transaction"
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "txHash"
+                ],
+                "properties": {
+                  "txHash": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/royalties/claims": {
+      "post": {
+        "summary": "Reserve an idempotent cycle claim",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Original pending reservation"
+          },
+          "200": {
+            "description": "Original terminal outcome"
+          },
+          "400": {
+            "description": "Invalid claim"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "409": {
+            "description": "Locked or recalculated cycle or no entitlement"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "cycleId",
+                  "revision"
+                ],
+                "properties": {
+                  "cycleId": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/royalties/claims/{key}/transaction": {
+      "post": {
+        "summary": "Bind one prepared transaction hash to a reserved claim",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Original claim with immutable transaction binding"
+          },
+          "400": {
+            "description": "Invalid transaction hash"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Claim not owned by caller"
+          },
+          "409": {
+            "description": "Claim is already bound to another transaction"
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "txHash"
+                ],
+                "properties": {
+                  "txHash": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dividends/cycles/{snapshotId}/lock": {
+      "post": {
+        "summary": "Lock cycle",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cycle locked"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Cycle not owned by caller"
+          }
+        },
+        "parameters": [
+          {
+            "name": "snapshotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/dividends/cycles/{snapshotId}/reconcile": {
+      "post": {
+        "summary": "Reconcile cycle totals and report discrepancies",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Persisted reconciliation report"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Cycle not owned by caller"
+          }
+        },
+        "parameters": [
+          {
+            "name": "snapshotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/royalties/statements": {
+      "get": {
+        "summary": "Cursor paginated creator royalty statements with exact page totals",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Creator access required"
+          }
+        },
+        "parameters": [
+          {
+            "name": "cycle_from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cycle_to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "key_address",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/royalties/statements/export": {
+      "get": {
+        "summary": "Export creator statement rows and reconciled totals as JSON or CSV",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered statement rows and totals; CSV totals are provided in response headers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filters, format or cursor"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Creator access required"
+          },
+          "413": {
+            "description": "More than 10000 rows; narrow cycle filters"
+          }
+        },
+        "parameters": [
+          {
+            "name": "cycle_from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cycle_to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "key_address",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/invoices/{id}/history": {
+      "get": {
+        "summary": "Invoice lifecycle history, oldest first, cursor-paginated (issue #795)",
+        "description": "Visible to the invoice's seller and to admins; anyone else gets the same 404 as for a missing invoice. Ordered by (createdAt, id). Sellers see actorId only for their own actions; admin and system actors are redacted to null.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "meta.nextCursor from the previous page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of transitions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "fromStatus": {
+                            "type": "string"
+                          },
+                          "toStatus": {
+                            "type": "string"
+                          },
+                          "actorRole": {
+                            "type": "string",
+                            "enum": [
+                              "seller",
+                              "admin",
+                              "system"
+                            ]
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "trigger": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_limit or invalid_cursor"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "invoice_not_found (also returned when the caller may not see the invoice)"
+          }
+        }
+      }
+    },
+    "/api/v1/investors/{wallet}/settlements": {
+      "get": {
+        "summary": "Settlement history with pro-rata returns, newest first (issue #782)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must be the caller's own wallet"
+          },
+          {
+            "name": "from_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Inclusive. YYYY-MM-DD (start of the UTC day) or a timestamp with a timezone"
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Inclusive. YYYY-MM-DD covers the whole UTC day"
+          },
+          {
+            "name": "invoice_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Invoice category, case-insensitive"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of settlements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "invoice_id": {
+                            "type": "string"
+                          },
+                          "invoice_number": {
+                            "type": "string"
+                          },
+                          "settled_at": {
+                            "type": "string"
+                          },
+                          "fractions_held": {
+                            "type": "string"
+                          },
+                          "invested_amount": {
+                            "type": "string"
+                          },
+                          "payout_amount": {
+                            "type": "string"
+                          },
+                          "principal_returned": {
+                            "type": "string"
+                          },
+                          "yield_earned": {
+                            "type": "string"
+                          },
+                          "fees": {
+                            "type": "string"
+                          },
+                          "net_return_usd": {
+                            "type": "string"
+                          },
+                          "net_return_pct": {
+                            "type": "string"
+                          },
+                          "invoice_type": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "fee_data_available": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_LIMIT, INVALID_CURSOR, INVALID_DATE, INVALID_DATE_RANGE or INVALID_INVOICE_TYPE"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not the caller's wallet"
+          }
+        }
+      }
+    },
+    "/api/v1/investors/{wallet}/settlements/export": {
+      "get": {
+        "summary": "CSV export of the settlement history (issue #782)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must be the caller's own wallet"
+          },
+          {
+            "name": "from_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Inclusive. YYYY-MM-DD (start of the UTC day) or a timestamp with a timezone"
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Inclusive. YYYY-MM-DD covers the whole UTC day"
+          },
+          {
+            "name": "invoice_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Invoice category, case-insensitive"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/csv, one row per settlement, same fields as the JSON",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not the caller's wallet"
+          },
+          "422": {
+            "description": "EXPORT_TOO_LARGE: more than 10000 rows; narrow the date range"
+          }
+        }
+      }
+    }
+  }
+}

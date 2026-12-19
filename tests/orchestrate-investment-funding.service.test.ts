@@ -1,11 +1,10 @@
 import crypto from "crypto";
 import { Investment } from "../src/models/Investment.model";
 import { Transaction } from "../src/models/Transaction.model";
-import {
-  OrchestrateInvestmentFundingService,
-} from "../src/services/stellar/orchestrate-investment-funding.service";
+import { OrchestrateInvestmentFundingService } from "../src/services/stellar/orchestrate-investment-funding.service";
 import { InvestmentStatus, TransactionStatus, TransactionType } from "../src/types/enums";
 import { ServiceError } from "../src/utils/service-error";
+import { createInvestmentFundingMemo } from "../src/utils/stellar-memo";
 
 function createInvestment(overrides: Partial<Investment> = {}): Investment {
   return {
@@ -18,13 +17,15 @@ function createInvestment(overrides: Partial<Investment> = {}): Investment {
     status: overrides.status ?? InvestmentStatus.PENDING,
     transactionHash: overrides.transactionHash ?? null,
     stellarOperationIndex: overrides.stellarOperationIndex ?? null,
+    stellarMemoType: overrides.stellarMemoType ?? null,
+    stellarMemo: overrides.stellarMemo ?? null,
     createdAt: overrides.createdAt ?? new Date(),
     updatedAt: overrides.updatedAt ?? new Date(),
     deletedAt: overrides.deletedAt ?? null,
     invoice: overrides.invoice as Investment["invoice"],
     investor: overrides.investor as Investment["investor"],
     transactions: overrides.transactions ?? [],
-  };
+  } as unknown as Investment;
 }
 
 function createTransaction(overrides: Partial<Transaction> = {}): Transaction {
@@ -37,12 +38,14 @@ function createTransaction(overrides: Partial<Transaction> = {}): Transaction {
     amount: overrides.amount ?? "100.0000",
     stellarTxHash: overrides.stellarTxHash ?? null,
     stellarOperationIndex: overrides.stellarOperationIndex ?? null,
+    stellarMemoType: overrides.stellarMemoType ?? null,
+    stellarMemo: overrides.stellarMemo ?? null,
     status: overrides.status ?? TransactionStatus.PENDING,
     timestamp: overrides.timestamp ?? new Date(),
     user: overrides.user as Transaction["user"],
     invoice: overrides.invoice as Transaction["invoice"],
     investment: overrides.investment as Transaction["investment"],
-  };
+  } as unknown as Transaction;
 }
 
 describe("OrchestrateInvestmentFundingService", () => {
@@ -91,6 +94,7 @@ describe("OrchestrateInvestmentFundingService", () => {
             findInvestmentByIdForUpdate: async () => investment,
             findTransactionByInvestmentIdForUpdate: async () =>
               transactions.get(investment.id) ?? null,
+            saveInvestment: async (value) => value,
             saveTransaction: async (transaction) => {
               transactions.set(investment.id, transaction);
               return transaction;
@@ -110,11 +114,13 @@ describe("OrchestrateInvestmentFundingService", () => {
 
     const result = await service.orchestrateFunding(investment.id);
 
+    const memo = createInvestmentFundingMemo(investment.invoiceId, investment.id);
     expect(prepareInvestmentFunding).toHaveBeenCalledWith({
       investmentId: investment.id,
       invoiceId: investment.invoiceId,
       investorId: investment.investorId,
       amount: investment.investmentAmount,
+      memo,
     });
     expect(result).toMatchObject({
       mode: "wallet_xdr",
@@ -122,7 +128,12 @@ describe("OrchestrateInvestmentFundingService", () => {
       invoiceId: investment.invoiceId,
       contractId: "CESCROW123",
       xdr: "AAAA-wallet-xdr",
+      memo,
       requiresReconciliation: true,
+    });
+    expect(investment).toMatchObject({
+      stellarMemoType: memo.type,
+      stellarMemo: memo.value,
     });
     expect(transactions.get(investment.id)).toMatchObject({
       userId: investment.investorId,
@@ -130,6 +141,8 @@ describe("OrchestrateInvestmentFundingService", () => {
       investmentId: investment.id,
       status: TransactionStatus.PENDING,
       type: TransactionType.INVESTMENT,
+      stellarMemoType: memo.type,
+      stellarMemo: memo.value,
     });
   });
 
@@ -145,15 +158,16 @@ describe("OrchestrateInvestmentFundingService", () => {
           callback({
             findInvestmentByIdForUpdate: async () => investment,
             findTransactionByInvestmentIdForUpdate: async () => null,
+            saveInvestment: async (value) => value,
             saveTransaction,
             createTransaction: (input) => createTransaction(input),
-          }),
+          })
         ),
       },
       sorobanEscrowClient: {
-        prepareInvestmentFunding: jest.fn().mockRejectedValue(
-          new ServiceError("soroban_unavailable", "RPC unavailable", 503),
-        ),
+        prepareInvestmentFunding: jest
+          .fn()
+          .mockRejectedValue(new ServiceError("soroban_unavailable", "RPC unavailable", 503)),
       },
       config: {
         enabled: true,

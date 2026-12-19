@@ -5,6 +5,9 @@ import { Invoice } from "../../src/models/Invoice.model";
 import { User } from "../../src/models/User.model";
 import { KYCVerification } from "../../src/models/KYCVerification.model";
 import { Notification } from "../../src/models/Notification.model";
+import { KycHistory } from "../../src/models/KycHistory.model";
+import { SecondaryListing } from "../../src/models/SecondaryListing.model";
+import { Watchlist } from "../../src/models/Watchlist.model";
 import { AuthChallenge } from "../../src/models/AuthChallenge.model";
 import {
   InvestmentStatus,
@@ -17,6 +20,7 @@ import {
 import { ReconcilePendingStellarStateWorker } from "../../src/workers/reconcile-pending-stellar-state.worker";
 import { VerifyPaymentService } from "../../src/services/stellar/verify-payment.service";
 import { logger } from "../../src/observability/logger";
+import { createInvestmentFundingMemo } from "../../src/utils/stellar-memo";
 
 describe("Horizon Reconciliation Worker Integration Test", () => {
   let dataSource: DataSource;
@@ -45,6 +49,11 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
     },
   };
 
+  const horizonSuccess = (fundingInvestment: Investment) => {
+    const memo = createInvestmentFundingMemo(fundingInvestment.invoiceId, fundingInvestment.id);
+    return { successful: true, memo_type: memo.type, memo: memo.value };
+  };
+
   beforeAll(async () => {
     // Set up test database - use PostgreSQL if DATABASE_URL is set (CI), otherwise skip
     const databaseUrl = process.env.DATABASE_URL;
@@ -64,6 +73,9 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
         Transaction,
         KYCVerification,
         Notification,
+        KycHistory,
+        SecondaryListing,
+        Watchlist,
         AuthChallenge,
       ],
       synchronize: true,
@@ -192,6 +204,7 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
         investmentRepository.create({
           invoiceId: invoice.id,
           investorId: investor.id,
+          investorWallet: investor.stellarAddress,
           investmentAmount: "500.0000",
           expectedReturn: "526.3158",
           status: InvestmentStatus.PENDING,
@@ -206,7 +219,7 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
-          json: async () => ({ successful: true }),
+          json: async () => horizonSuccess(investment),
         })
         .mockResolvedValueOnce({
           ok: true,
@@ -221,6 +234,7 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
                   asset_issuer: "GUSDC123",
                   amount: "500.0000",
                   to: "GESCROW123",
+                  source_account: "GINVESTOR123",
                 },
               ],
             },
@@ -252,7 +266,7 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
       expect(transaction?.status).toBe(TransactionStatus.COMPLETED);
       expect(transaction?.type).toBe(TransactionType.INVESTMENT);
       expect(transaction?.amount).toBe("500.0000");
-      expect(transaction?.stellarTxHash).toBe("test-tx-hash-123");
+      expect(transaction?.stellarTxHash?.toLowerCase()).toBe("test-tx-hash-123");
     });
 
     it("should not re-process confirmed transaction on second reconciliation cycle", async () => {
@@ -266,6 +280,7 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
         investmentRepository.create({
           invoiceId: invoice.id,
           investorId: investor.id,
+          investorWallet: investor.stellarAddress,
           investmentAmount: "300.0000",
           expectedReturn: "315.7895",
           status: InvestmentStatus.CONFIRMED,
@@ -313,6 +328,7 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
         investmentRepository.create({
           invoiceId: invoice.id,
           investorId: investor.id,
+          investorWallet: investor.stellarAddress,
           investmentAmount: "400.0000",
           expectedReturn: "421.0526",
           status: InvestmentStatus.PENDING,
@@ -326,7 +342,11 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: async () => ({ successful: false }),
+        json: async () => ({
+          successful: false,
+          memo_type: "hash",
+          memo: createInvestmentFundingMemo(invoice.id, investment.id).value,
+        }),
       });
 
       // Run reconciliation cycle
@@ -361,6 +381,7 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
         investmentRepository.create({
           invoiceId: invoice.id,
           investorId: investor.id,
+          investorWallet: investor.stellarAddress,
           investmentAmount: "250.0000",
           expectedReturn: "263.1579",
           status: InvestmentStatus.PENDING,
@@ -375,7 +396,7 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
-          json: async () => ({ successful: true }),
+          json: async () => horizonSuccess(_investment),
         })
         .mockResolvedValueOnce({
           ok: true,
@@ -390,6 +411,7 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
                   asset_issuer: "GUSDC123",
                   amount: "250.0000",
                   to: "GESCROW123",
+                  source_account: "GINVESTOR123",
                 },
               ],
             },

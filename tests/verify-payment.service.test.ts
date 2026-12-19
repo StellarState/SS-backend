@@ -4,6 +4,7 @@ import { Transaction } from "../src/models/Transaction.model";
 import { VerifyPaymentService } from "../src/services/stellar/verify-payment.service";
 import { InvestmentStatus, TransactionStatus, TransactionType } from "../src/types/enums";
 import { ServiceError } from "../src/utils/service-error";
+import { createInvestmentFundingMemo } from "../src/utils/stellar-memo";
 
 interface MockResponseInit {
   ok: boolean;
@@ -12,11 +13,29 @@ interface MockResponseInit {
 }
 
 function createMockResponse({ ok, status, body }: MockResponseInit): Response {
+  const horizonBody = body as {
+    _embedded?: { records?: Array<Record<string, unknown>> };
+  };
+  if (horizonBody?._embedded?.records) {
+    horizonBody._embedded.records = horizonBody._embedded.records.map((record) => ({
+      ...record,
+      source_account: record.source_account ?? "GINVESTOR123",
+    }));
+  }
   return {
     ok,
     status,
-    json: async () => body,
+    json: async () => horizonBody,
   } as Response;
+}
+
+function successfulTransactionResponse(investment: Investment): Response {
+  const memo = createInvestmentFundingMemo(investment.invoiceId, investment.id);
+  return createMockResponse({
+    ok: true,
+    status: 200,
+    body: { successful: true, memo_type: memo.type, memo: memo.value },
+  });
 }
 
 function createInvestment(overrides: Partial<Investment> = {}): Investment {
@@ -30,13 +49,14 @@ function createInvestment(overrides: Partial<Investment> = {}): Investment {
     status: overrides.status ?? InvestmentStatus.PENDING,
     transactionHash: overrides.transactionHash ?? null,
     stellarOperationIndex: overrides.stellarOperationIndex ?? null,
+    investorWallet: overrides.investorWallet ?? "GINVESTOR123",
     createdAt: overrides.createdAt ?? new Date(),
     updatedAt: overrides.updatedAt ?? new Date(),
     deletedAt: overrides.deletedAt ?? null,
     invoice: overrides.invoice as Investment["invoice"],
     investor: overrides.investor as Investment["investor"],
     transactions: overrides.transactions ?? [],
-  };
+  } as unknown as Investment;
 }
 
 function createTransaction(overrides: Partial<Transaction> = {}): Transaction {
@@ -58,7 +78,7 @@ function createTransaction(overrides: Partial<Transaction> = {}): Transaction {
     invoice: overrides.invoice as Transaction["invoice"],
 
     investment: overrides.investment as Transaction["investment"],
-  };
+  } as unknown as Transaction;
 }
 
 function createServiceContext() {
@@ -123,13 +143,7 @@ describe("VerifyPaymentService", () => {
     const stellarTxHash = "abc123";
 
     context.fetchImplementation
-      .mockResolvedValueOnce(
-        createMockResponse({
-          ok: true,
-          status: 200,
-          body: { successful: true },
-        }),
-      )
+      .mockResolvedValueOnce(successfulTransactionResponse(context.investment))
       .mockResolvedValueOnce(
         createMockResponse({
           ok: true,
@@ -140,15 +154,14 @@ describe("VerifyPaymentService", () => {
                 {
                   type: "payment",
                   asset_code: "USDC",
-                  asset_issuer:
-                    "GDUKMGUGDZQK6YHZZ7KQJX2BQPJYVY5W7C2D4GMXQ3MNK4V2ZXN5R4OT",
+                  asset_issuer: "GDUKMGUGDZQK6YHZZ7KQJX2BQPJYVY5W7C2D4GMXQ3MNK4V2ZXN5R4OT",
                   amount: "100.0000",
                   to: "GCFXROWPUBKEYEXAMPLE7KQJX2BQPJYVY5W7C2D4GMXQ3MNK4V2ZXNOPE",
                 },
               ],
             },
           },
-        }),
+        })
       );
 
     const result = await context.service.verifyPayment({
@@ -158,9 +171,7 @@ describe("VerifyPaymentService", () => {
 
     expect(result.outcome).toBe("verified");
     expect(result.status).toBe(InvestmentStatus.CONFIRMED);
-    expect(context.investmentStore.get(context.investment.id)?.transactionHash).toBe(
-      stellarTxHash,
-    );
+    expect(context.investmentStore.get(context.investment.id)?.transactionHash).toBe(stellarTxHash);
 
     const savedTransactions = context.transactions.get(context.investment.id) ?? [];
     expect(savedTransactions).toHaveLength(1);
@@ -168,7 +179,6 @@ describe("VerifyPaymentService", () => {
     expect(savedTransactions[0].stellarTxHash).toBe(stellarTxHash);
 
     expect(savedTransactions[0].invoiceId).toBe(context.investment.invoiceId);
-
 
     const secondResult = await context.service.verifyPayment({
       investmentId: context.investment.id,
@@ -189,15 +199,9 @@ describe("VerifyPaymentService", () => {
           ok: false,
           status: 503,
           body: {},
-        }),
+        })
       )
-      .mockResolvedValueOnce(
-        createMockResponse({
-          ok: true,
-          status: 200,
-          body: { successful: true },
-        }),
-      )
+      .mockResolvedValueOnce(successfulTransactionResponse(context.investment))
       .mockResolvedValueOnce(
         createMockResponse({
           ok: true,
@@ -208,15 +212,14 @@ describe("VerifyPaymentService", () => {
                 {
                   type: "payment",
                   asset_code: "USDC",
-                  asset_issuer:
-                    "GDUKMGUGDZQK6YHZZ7KQJX2BQPJYVY5W7C2D4GMXQ3MNK4V2ZXN5R4OT",
+                  asset_issuer: "GDUKMGUGDZQK6YHZZ7KQJX2BQPJYVY5W7C2D4GMXQ3MNK4V2ZXN5R4OT",
                   amount: "100.0000",
                   to: "GCFXROWPUBKEYEXAMPLE7KQJX2BQPJYVY5W7C2D4GMXQ3MNK4V2ZXNOPE",
                 },
               ],
             },
           },
-        }),
+        })
       );
 
     const result = await context.service.verifyPayment({
@@ -238,14 +241,14 @@ describe("VerifyPaymentService", () => {
         ok: false,
         status: 404,
         body: {},
-      }),
+      })
     );
 
     await expect(
       context.service.verifyPayment({
         investmentId: context.investment.id,
         stellarTxHash: "missing-hash",
-      }),
+      })
     ).rejects.toMatchObject({
       code: "transaction_not_found",
       statusCode: 404,
@@ -256,13 +259,7 @@ describe("VerifyPaymentService", () => {
     const context = createServiceContext();
 
     context.fetchImplementation
-      .mockResolvedValueOnce(
-        createMockResponse({
-          ok: true,
-          status: 200,
-          body: { successful: true },
-        }),
-      )
+      .mockResolvedValueOnce(successfulTransactionResponse(context.investment))
       .mockResolvedValueOnce(
         createMockResponse({
           ok: true,
@@ -279,14 +276,14 @@ describe("VerifyPaymentService", () => {
               ],
             },
           },
-        }),
+        })
       );
 
     await expect(
       context.service.verifyPayment({
         investmentId: context.investment.id,
         stellarTxHash: "bad-payment",
-      }),
+      })
     ).rejects.toMatchObject({
       code: "invalid_payment",
       statusCode: 422,

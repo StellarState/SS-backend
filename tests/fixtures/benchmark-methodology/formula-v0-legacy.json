@@ -1,0 +1,42 @@
+{
+  "description": "Formula 0: an event without methodology metadata is published as legacy_unversioned and keeps its sample count.",
+  "events": [
+    {
+      "sector": "Logistics",
+      "avgYield": "6.50",
+      "avgDaysToSettle": "45",
+      "defaultRate": "2.1",
+      "sampleCount": 12,
+      "eventId": "evt-legacy-1"
+    }
+  ],
+  "expect": {
+    "published": {
+      "avgYield": "6.50",
+      "avgDaysToSettle": "45.00",
+      "defaultRate": "2.10",
+      "sampleCount": 12,
+      "methodology": {
+        "method": "legacy_unversioned",
+        "formulaVersion": "0",
+        "datasetCutoff": null,
+        "inputCount": 12,
+        "daysToSettleBasis": "unspecified"
+      }
+    },
+    "byVersion": {},
+    "snapshots": [
+      {
+        "sourceEventId": "evt-legacy-1",
+        "formulaVersion": "0",
+        "avgYield": "6.50",
+        "avgDaysToSettle": "45.00",
+        "defaultRate": "2.10",
+        "inputCount": 12,
+        "previousFormulaVersion": null,
+        "superseded": false,
+        "contentHash": "783fbccb8e48ed39b4bf4d1b97c7b855215cb4aa4670ed87423b30ce17c740f5"
+      }
+    ]
+  }
+}

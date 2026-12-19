@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { DataSource, LessThanOrEqual, Not, IsNull, Repository } from "typeorm";
 import type { AppConfig } from "../config/env";
 import type {
@@ -7,9 +8,12 @@ import type {
 } from "../services/stellar/verify-payment.service";
 import { Investment } from "../models/Investment.model";
 import { Transaction } from "../models/Transaction.model";
+import { PendingStellarTransaction } from "../models/PendingStellarTransaction.model";
 import { InvestmentStatus, TransactionStatus, TransactionType } from "../types/enums";
 import { ServiceError } from "../utils/service-error";
+import { classifyReconciliationError } from "../services/stellar/reconciliation-retry";
 import type { AppLogger } from "../observability/logger";
+import type { ConfirmationStatus } from "../services/stellar/invoice-escrow-contract.service";
 
 type YieldControl = () => Promise<void>;
 type IntervalHandle = ReturnType<typeof setInterval>;
@@ -40,9 +44,12 @@ export interface ReconciliationTickResult {
   durationMs: number;
 }
 
-interface ReconcilePendingStellarStateWorkerDependencies {
+import type { EventIndexerService } from "../services/stellar/event-indexer.service";
+
+export interface ReconcilePendingStellarStateWorkerDependencies {
   repository: ReconciliationCandidateRepository;
   paymentVerifier: PaymentVerifier;
+  eventIndexer?: EventIndexerService;
   config: AppConfig["reconciliation"];
   logger: AppLogger;
   now?: () => Date;
@@ -64,6 +71,7 @@ const EMPTY_TICK_RESULT: ReconciliationTickResult = {
 export class ReconcilePendingStellarStateWorker {
   private readonly repository: ReconciliationCandidateRepository;
   private readonly paymentVerifier: PaymentVerifier;
+  private readonly eventIndexer?: EventIndexerService;
   private readonly config: AppConfig["reconciliation"];
   private readonly logger: AppLogger;
   private readonly now: () => Date;
@@ -72,18 +80,19 @@ export class ReconcilePendingStellarStateWorker {
   private readonly clearIntervalFn: typeof clearInterval;
   private intervalHandle: IntervalHandle | null = null;
   private inFlightTick: Promise<ReconciliationTickResult> | null = null;
+  private readonly attemptTracker = new Map<string, number>();
 
   constructor(dependencies: ReconcilePendingStellarStateWorkerDependencies) {
     this.repository = dependencies.repository;
     this.paymentVerifier = dependencies.paymentVerifier;
+    this.eventIndexer = dependencies.eventIndexer;
     this.config = dependencies.config;
     this.logger = dependencies.logger.child({
       component: "stellar-reconciliation-worker",
     });
     this.now = dependencies.now ?? (() => new Date());
     this.yieldControl =
-      dependencies.yieldControl ??
-      (() => new Promise((resolve) => setImmediate(resolve)));
+      dependencies.yieldControl ?? (() => new Promise((resolve) => setImmediate(resolve)));
     this.setIntervalFn = dependencies.setIntervalFn ?? setInterval;
     this.clearIntervalFn = dependencies.clearIntervalFn ?? clearInterval;
   }
@@ -126,10 +135,17 @@ export class ReconcilePendingStellarStateWorker {
     const deadline = startedAt.getTime() + this.config.maxRuntimeMs;
 
     try {
-      const candidates = await this.repository.findPendingCandidates(
-        cutoff,
-        this.config.batchSize,
-      );
+      const candidates = await this.repository.findPendingCandidates(cutoff, this.config.batchSize);
+
+      this.attemptTracker.clear();
+
+      const cycleId = randomUUID();
+      this.logger.info("Started Stellar reconciliation tick.", {
+        cycle_id: cycleId,
+        pending_count: candidates.length,
+        started_at: startedAt.toISOString(),
+      });
+
       const result: ReconciliationTickResult = {
         ...EMPTY_TICK_RESULT,
         candidatesFetched: candidates.length,
@@ -142,6 +158,7 @@ export class ReconcilePendingStellarStateWorker {
         }
 
         const candidate = candidates[index];
+        const candidateKey = this.candidateKey(candidate);
 
         try {
           const verificationResult = await this.paymentVerifier.verifyPayment({
@@ -151,6 +168,7 @@ export class ReconcilePendingStellarStateWorker {
           });
 
           result.processed += 1;
+          this.attemptTracker.delete(candidateKey);
 
           if (verificationResult.outcome === "verified") {
             result.verified += 1;
@@ -160,12 +178,22 @@ export class ReconcilePendingStellarStateWorker {
         } catch (error) {
           result.processed += 1;
           result.failed += 1;
+
+          const attempt = (this.attemptTracker.get(candidateKey) ?? 0) + 1;
+          this.attemptTracker.set(candidateKey, attempt);
+
+          const classification = classifyReconciliationError(error, attempt);
+
           this.logger.warn("Failed to reconcile pending Stellar state.", {
-            investmentId: candidate.investmentId,
-            stellarTxHash: candidate.stellarTxHash,
-            operationIndex: candidate.operationIndex,
+            event: "investment_funding_failed",
+            investment_id: candidate.investmentId,
+            stellar_tx_hash: candidate.stellarTxHash,
+            operation_index: candidate.operationIndex,
             source: candidate.source,
             errorCode: error instanceof ServiceError ? error.code : undefined,
+            retryable: classification.retryable,
+            failureKind: classification.kind,
+            attempt: classification.attempt,
             error: error instanceof Error ? error.message : "Unknown error",
           });
         }
@@ -173,10 +201,27 @@ export class ReconcilePendingStellarStateWorker {
         await this.yieldControl();
       }
 
+      if (this.eventIndexer) {
+        try {
+          const events = await this.eventIndexer.pollContractEvents();
+          if (events.length > 0) {
+            await this.eventIndexer.ingestEvents(events);
+          }
+        } catch (indexerErr) {
+          this.logger.warn("Failed to poll or ingest contract events during reconciliation tick", {
+            err: indexerErr,
+          });
+        }
+      }
+
       result.durationMs = this.now().getTime() - startedAt.getTime();
 
-      this.logger.info("Completed Stellar reconciliation tick.", {
-        ...result,
+      this.logger.debug("Completed Stellar reconciliation tick.", {
+        cycle_id: cycleId,
+        confirmed_count: result.verified,
+        failed_count: result.failed,
+        skipped_count: result.alreadyVerified,
+        duration_ms: result.durationMs,
       });
 
       return result;
@@ -207,14 +252,16 @@ export class ReconcilePendingStellarStateWorker {
 
     await this.inFlightTick;
   }
+
+  private candidateKey(candidate: ReconciliationCandidate): string {
+    return `${candidate.source}:${candidate.investmentId}:${candidate.stellarTxHash}`;
+  }
 }
 
-class TypeOrmReconciliationCandidateRepository
-  implements ReconciliationCandidateRepository
-{
+class TypeOrmReconciliationCandidateRepository implements ReconciliationCandidateRepository {
   constructor(
     private readonly investmentRepository: Repository<Investment>,
-    private readonly transactionRepository: Repository<Transaction>,
+    private readonly transactionRepository: Repository<Transaction>
   ) {}
 
   async findPendingCandidates(olderThan: Date, limit: number): Promise<ReconciliationCandidate[]> {
@@ -287,15 +334,120 @@ export function createReconcilePendingStellarStateWorker(
   dataSource: DataSource,
   paymentVerifier: VerifyPaymentService,
   config: AppConfig["reconciliation"],
-  logger: AppLogger,
+  logger: AppLogger
 ): ReconcilePendingStellarStateWorker {
   return new ReconcilePendingStellarStateWorker({
     repository: new TypeOrmReconciliationCandidateRepository(
       dataSource.getRepository(Investment),
-      dataSource.getRepository(Transaction),
+      dataSource.getRepository(Transaction)
     ),
     paymentVerifier,
     config,
     logger,
   });
+}
+
+export interface PendingTransactionStatusReader {
+  getTransactionStatus(
+    txHash: string
+  ): Promise<{ status: ConfirmationStatus; ledger: number | null }>;
+}
+
+export class PendingStellarConfirmationWorker {
+  private readonly repository: Repository<PendingStellarTransaction>;
+  private readonly statusReader: PendingTransactionStatusReader;
+  private readonly logger: AppLogger;
+  private readonly intervalMs: number;
+  private readonly batchSize: number;
+  private intervalHandle: ReturnType<typeof setInterval> | null = null;
+  private inFlightTick: Promise<void> | null = null;
+
+  constructor(
+    dataSource: DataSource,
+    statusReader: PendingTransactionStatusReader,
+    logger: AppLogger,
+    intervalMs: number,
+    batchSize: number
+  ) {
+    this.repository = dataSource.getRepository(PendingStellarTransaction);
+    this.statusReader = statusReader;
+    this.logger = logger.child({ component: "pending-stellar-confirmation-worker" });
+    this.intervalMs = intervalMs;
+    this.batchSize = batchSize;
+  }
+
+  start(): void {
+    if (this.intervalHandle) return;
+    void this.scheduleTick();
+    this.intervalHandle = setInterval(() => void this.scheduleTick(), this.intervalMs);
+    this.logger.info("Started pending Soroban transaction confirmation worker.", {
+      intervalMs: this.intervalMs,
+      batchSize: this.batchSize,
+    });
+  }
+
+  async stop(): Promise<void> {
+    if (this.intervalHandle) {
+      clearInterval(this.intervalHandle);
+      this.intervalHandle = null;
+    }
+    if (this.inFlightTick) {
+      await this.inFlightTick;
+    }
+    this.logger.info("Stopped pending Soroban transaction confirmation worker.");
+  }
+
+  private async scheduleTick(): Promise<void> {
+    if (this.inFlightTick) return;
+    this.inFlightTick = this.runTick().finally(() => {
+      this.inFlightTick = null;
+    });
+    await this.inFlightTick;
+  }
+
+  private async runTick(): Promise<void> {
+    let pending: PendingStellarTransaction[];
+    try {
+      pending = await this.repository.find({
+        where: { status: "PENDING_CONFIRMATION" },
+        order: { createdAt: "ASC" },
+        take: this.batchSize,
+      });
+    } catch (error) {
+      this.logger.error("Failed to load pending Soroban transactions.", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+
+    for (const transaction of pending) {
+      try {
+        const confirmation = await this.statusReader.getTransactionStatus(
+          transaction.stellarTxHash
+        );
+        const update: Partial<PendingStellarTransaction> = {
+          lastCheckedAt: new Date(),
+        };
+
+        if (confirmation.status === "SUCCESS") {
+          update.status = "COMPLETED";
+          update.confirmedLedger =
+            confirmation.ledger === null ? null : String(confirmation.ledger);
+        } else if (confirmation.status === "FAILED") {
+          update.status = "FAILED";
+          update.failureReason = "Soroban RPC reported that the transaction failed.";
+        }
+
+        await this.repository.update(
+          { stellarTxHash: transaction.stellarTxHash, status: "PENDING_CONFIRMATION" },
+          update
+        );
+      } catch (error) {
+        this.logger.warn("Could not reconcile pending Soroban transaction.", {
+          txHash: transaction.stellarTxHash,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  }
 }
