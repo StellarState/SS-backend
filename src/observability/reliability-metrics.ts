@@ -10,3 +10,13 @@ export function recordReliabilityMetric(name: string, count = 1): void {
   if (!registry) return;
   registry.addCounter(`stellarsettle_${name}`, count);
 }
+
+/** `operation` must be a fixed name chosen by the caller, never an entity id. */
+export function recordDbTransactionDuration(operation: string, seconds: number): void {
+  registry?.observeDbTransactionDuration(operation, seconds);
+}
+
+/** `operation` must be a fixed name chosen by the caller, never an entity id. */
+export function recordDbTransactionQueueWait(operation: string, seconds: number): void {
+  registry?.observeDbTransactionQueueWait(operation, seconds);
+}

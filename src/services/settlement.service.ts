@@ -23,6 +23,8 @@ import {
   logSettlementFailure,
   logSettlementSuccess,
 } from "../lib/settlement-observability";
+import { instrumentedTransaction } from "../utils/db-transaction-metrics";
+import { withTransientRetry } from "../utils/db-transient-retry";
 import type { InvoiceTransitionReason } from "../lib/invoice-lifecycle-log";
 import {
   settlementEventEmitter,
@@ -770,7 +772,7 @@ export class SettlementService {
       );
     }
 
-    return this.dataSource.transaction(async (manager: EntityManager) => {
+    return instrumentedTransaction(this.dataSource, "settlement_prepare_intent", async (manager: EntityManager) => {
       let invoice: Invoice | null;
       try {
         invoice = await manager
@@ -903,25 +905,35 @@ export class SettlementService {
   }
 
   private async claimSettlementIntent(intentId: string): Promise<SettlementIntent> {
-    return this.dataSource.transaction(async (manager: EntityManager) => {
-      const intent = await manager.findOne(SettlementIntent, {
-        where: { id: intentId },
-        lock: { mode: "pessimistic_write" },
-      });
-      if (!intent) {
-        throw new ServiceError("SETTLEMENT_INTENT_NOT_FOUND", "Settlement intent not found", 404);
-      }
-      if (intent.status !== SettlementIntentStatus.PREPARED) {
-        throw new ServiceError(
-          "SETTLEMENT_RECONCILIATION_REQUIRED",
-          "Settlement payout has already been claimed; reconcile it before retrying",
-          409,
-          { invoiceId: intent.invoiceId }
-        );
-      }
-      intent.status = SettlementIntentStatus.SUBMITTING;
-      return manager.save(SettlementIntent, intent);
-    });
+    // Pure read-modify-write with no external calls, so a transient
+    // serialization/deadlock failure (nothing committed) is safe to retry.
+    return withTransientRetry(
+      () =>
+        instrumentedTransaction(this.dataSource, "settlement_claim_intent", async (manager: EntityManager) => {
+          const intent = await manager.findOne(SettlementIntent, {
+            where: { id: intentId },
+            lock: { mode: "pessimistic_write" },
+          });
+          if (!intent) {
+            throw new ServiceError(
+              "SETTLEMENT_INTENT_NOT_FOUND",
+              "Settlement intent not found",
+              404
+            );
+          }
+          if (intent.status !== SettlementIntentStatus.PREPARED) {
+            throw new ServiceError(
+              "SETTLEMENT_RECONCILIATION_REQUIRED",
+              "Settlement payout has already been claimed; reconcile it before retrying",
+              409,
+              { invoiceId: intent.invoiceId }
+            );
+          }
+          intent.status = SettlementIntentStatus.SUBMITTING;
+          return manager.save(SettlementIntent, intent);
+        }),
+      { operation: "settlement_claim_intent" }
+    );
   }
 
   private async markSettlementDistributed(
