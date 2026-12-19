@@ -25,6 +25,7 @@ import { logger } from "../observability/logger";
 import type { IPFSService, IPFSUploadResult } from "./ipfs.service";
 import { decodeInvoiceCursor, encodeInvoiceCursor } from "../utils/invoice-cursor.utils";
 import { percentageString } from "../utils/percentage.utils";
+import { parseInvoiceDueDate } from "../utils/date.utils";
 import { parseContentChecksum, verifyDocumentChecksum } from "../lib/document-checksum";
 import {
   decodeLifecycleHistoryCursor,
@@ -342,7 +343,7 @@ export class InvoiceService {
         amount: input.amount,
         discountRate: input.discountRate,
         netAmount,
-        dueDate: input.dueDate,
+        dueDate: parseInvoiceDueDate(input.dueDate),
         ipfsHash: input.ipfsHash?.trim() || null,
         riskScore: input.riskScore?.trim() || null,
         status: InvoiceStatus.DRAFT,
@@ -629,7 +630,7 @@ export class InvoiceService {
         invoice.netAmount = this.calculateNetAmount(invoice.amount, invoice.discountRate);
       }
       if (input.dueDate) {
-        invoice.dueDate = input.dueDate;
+        invoice.dueDate = parseInvoiceDueDate(input.dueDate);
       }
       if (input.riskScore) {
         invoice.riskScore = input.riskScore;
@@ -1441,7 +1442,7 @@ export class InvoiceService {
       amount: invoice.amount,
       discountRate: invoice.discountRate,
       netAmount: invoice.netAmount,
-      dueDate: invoice.dueDate,
+      dueDate: parseInvoiceDueDate(invoice.dueDate),
       status: invoice.status,
       ipfsHash: invoice.ipfsHash,
       riskScore: invoice.riskScore,

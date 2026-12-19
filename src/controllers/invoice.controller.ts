@@ -25,7 +25,7 @@ export interface CreateInvoiceRequest extends AuthenticatedRequest {
     description?: string;
     amount: string;
     discountRate: string;
-    dueDate: string;
+    dueDate: Date;
     ipfsHash?: string;
     riskScore?: string;
   };
@@ -41,7 +41,7 @@ export interface UpdateInvoiceRequest extends AuthenticatedRequest {
     description?: string;
     amount?: string;
     discountRate?: string;
-    dueDate?: string;
+    dueDate?: Date;
     riskScore?: string;
   };
 }
@@ -119,7 +119,7 @@ export function createInvoiceController(
           description,
           amount,
           discountRate,
-          dueDate: new Date(dueDate),
+          dueDate,
           ipfsHash,
           riskScore,
         });
@@ -326,7 +326,7 @@ export function createInvoiceController(
           description,
           amount,
           discountRate,
-          dueDate: dueDate ? new Date(dueDate) : undefined,
+          dueDate,
           riskScore,
         });
 
