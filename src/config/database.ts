@@ -15,6 +15,70 @@ const POOL_LOG_COOLDOWN_MS = 30_000; // 30 seconds
 let lastPoolWarnLog = 0;
 let lastPoolErrorLog = 0;
 
+export interface PoolSnapshot {
+  totalCount: number;
+  idleCount: number;
+  waitingCount: number;
+  activeCount: number;
+  utilisation: number;
+  max: number;
+  acquireFailures: number;
+}
+
+let poolAcquireFailures = 0;
+let poolErrorListenerAttached = false;
+
+interface RawPgPool {
+  totalCount: number;
+  idleCount: number;
+  waitingCount: number;
+  on?: (event: string, listener: (...args: unknown[]) => void) => void;
+}
+
+function getRawPool(): RawPgPool | null {
+  try {
+    // TypeORM exposes the underlying pg pool via driver.master/slave
+    const pool = (dataSource.driver as unknown as { master?: RawPgPool })?.master;
+    if (pool && typeof pool.totalCount === "number") {
+      return pool;
+    }
+  } catch {
+    // Ignore — pool not yet initialised
+  }
+  return null;
+}
+
+/**
+ * Returns a point-in-time snapshot of the database connection pool for
+ * observability purposes. Distinguishes pool saturation (connections in use
+ * vs. the configured max) from query latency, which is tracked separately.
+ * Returns null when the pool is not yet initialised (e.g. sqlite in dev,
+ * or before the first connection).
+ */
+export function getPoolSnapshot(): PoolSnapshot | null {
+  const pool = getRawPool();
+  if (!pool) return null;
+
+  if (!poolErrorListenerAttached && typeof pool.on === "function") {
+    poolErrorListenerAttached = true;
+    pool.on("error", () => {
+      poolAcquireFailures += 1;
+    });
+  }
+
+  const activeCount = pool.totalCount - pool.idleCount;
+
+  return {
+    totalCount: pool.totalCount,
+    idleCount: pool.idleCount,
+    waitingCount: pool.waitingCount,
+    activeCount,
+    utilisation: POOL_MAX > 0 ? activeCount / POOL_MAX : 0,
+    max: POOL_MAX,
+    acquireFailures: poolAcquireFailures,
+  };
+}
+
 /**
  * Start monitoring the database connection pool for exhaustion warnings.
  * Logs a warn when utilisation exceeds 80% and error at 100%.
@@ -82,18 +146,7 @@ export const dataSource = isDevelopment
 
 // Start pool monitor for production (postgres) connections
 if (!isDevelopment) {
-  startPoolMonitor(() => {
-    try {
-      // TypeORM exposes the underlying pg pool via driver.master/slave
-      const pool = (dataSource.driver as any)?.master;
-      if (pool && typeof pool.totalCount === "number") {
-        return { totalCount: pool.totalCount, idleCount: pool.idleCount, waitingCount: pool.waitingCount };
-      }
-    } catch {
-      // Ignore — pool not yet initialised
-    }
-    return null;
-  });
+  startPoolMonitor(getRawPool);
 }
 
 export default dataSource;

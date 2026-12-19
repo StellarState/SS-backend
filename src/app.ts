@@ -23,7 +23,7 @@ import type { InvestmentService } from "./services/investment.service";
 import type { SettlementService } from "./services/settlement.service";
 import type { MarketplaceService } from "./services/marketplace.service";
 
-import dataSource from "./config/database";
+import dataSource, { getPoolSnapshot } from "./config/database";
 
 //  REQUIRED
 export function createRequestLifecycleTracker() {
@@ -162,6 +162,17 @@ export function createApp({
 
   if (metricsEnabled) {
     app.get("/metrics", (_req, res) => {
+      const poolSnapshot = getPoolSnapshot();
+      metricsRegistry.recordPoolSample(
+        poolSnapshot && {
+          activeCount: poolSnapshot.activeCount,
+          idleCount: poolSnapshot.idleCount,
+          waitingCount: poolSnapshot.waitingCount,
+          utilisation: poolSnapshot.utilisation,
+          max: poolSnapshot.max,
+          acquireFailures: poolSnapshot.acquireFailures,
+        },
+      );
       res.setHeader("Content-Type", getMetricsContentType());
       res.send(metricsRegistry.renderPrometheusMetrics());
     });

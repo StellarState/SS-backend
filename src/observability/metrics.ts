@@ -19,6 +19,15 @@ interface CounterMetric {
   value: number;
 }
 
+export interface PoolMetricSample {
+  activeCount: number;
+  idleCount: number;
+  waitingCount: number;
+  utilisation: number;
+  max: number;
+  acquireFailures: number;
+}
+
 function escapeLabelValue(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/"/g, '\\"');
 }
@@ -36,6 +45,16 @@ function buildMetricKey(labels: RequestMetricLabels): string {
 export class MetricsRegistry {
   private readonly requestCounters = new Map<string, CounterMetric>();
   private readonly requestDurationHistograms = new Map<string, HistogramMetric>();
+  private poolSample: PoolMetricSample | null = null;
+
+  /**
+   * Records the latest database connection-pool snapshot. No wallet,
+   * invoice, or other unbounded identifiers are accepted here by design —
+   * only bounded numeric gauges.
+   */
+  recordPoolSample(sample: PoolMetricSample | null): void {
+    this.poolSample = sample;
+  }
 
   recordHttpRequest(input: RequestMetricLabels & { durationMs: number }): void {
     const labels: RequestMetricLabels = {
@@ -115,6 +134,29 @@ export class MetricsRegistry {
       "# TYPE stellarsettle_process_uptime_seconds gauge",
       `stellarsettle_process_uptime_seconds ${process.uptime()}`,
     );
+
+    if (this.poolSample) {
+      lines.push(
+        "# HELP stellarsettle_db_pool_active_connections Database connections currently in use.",
+        "# TYPE stellarsettle_db_pool_active_connections gauge",
+        `stellarsettle_db_pool_active_connections ${this.poolSample.activeCount}`,
+        "# HELP stellarsettle_db_pool_idle_connections Database connections currently idle.",
+        "# TYPE stellarsettle_db_pool_idle_connections gauge",
+        `stellarsettle_db_pool_idle_connections ${this.poolSample.idleCount}`,
+        "# HELP stellarsettle_db_pool_waiting_requests Requests currently waiting for a pooled connection.",
+        "# TYPE stellarsettle_db_pool_waiting_requests gauge",
+        `stellarsettle_db_pool_waiting_requests ${this.poolSample.waitingCount}`,
+        "# HELP stellarsettle_db_pool_utilisation_ratio Fraction of the pool's max connections currently active (0-1). Saturation, not query latency.",
+        "# TYPE stellarsettle_db_pool_utilisation_ratio gauge",
+        `stellarsettle_db_pool_utilisation_ratio ${this.poolSample.utilisation}`,
+        "# HELP stellarsettle_db_pool_max_connections Configured maximum pool size.",
+        "# TYPE stellarsettle_db_pool_max_connections gauge",
+        `stellarsettle_db_pool_max_connections ${this.poolSample.max}`,
+        "# HELP stellarsettle_db_pool_acquire_failures_total Total connection-acquisition failures reported by the pool.",
+        "# TYPE stellarsettle_db_pool_acquire_failures_total counter",
+        `stellarsettle_db_pool_acquire_failures_total ${this.poolSample.acquireFailures}`,
+      );
+    }
 
     return `${lines.join("\n")}\n`;
   }
