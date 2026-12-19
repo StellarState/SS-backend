@@ -1,4 +1,5 @@
 import { cacheContextPrefix, defaultCacheNetwork } from "./cache-key";
+import type { StellarNetworkName } from "../types/network";
 /**
  * Minimal TTL cache used by the read-only on-chain projection endpoints
  * (creator key buy limits, contract ACL, curve migrations, swap history).
@@ -128,9 +129,9 @@ export class TtlCache {
     return this.memory.size;
   }
 
-  async get<T>(key: string): Promise<T | null> {
+  async get<T>(key: string, network?: StellarNetworkName): Promise<T | null> {
     if (!this.enabled) return null;
-    const namespaced = this.buildKey(key);
+    const namespaced = this.buildKey(key, network);
 
     if (this.redis) {
       try {
@@ -162,9 +163,14 @@ export class TtlCache {
     }
   }
 
-  async set<T>(key: string, value: T, ttlSeconds?: number): Promise<void> {
+  async set<T>(
+    key: string,
+    value: T,
+    ttlSeconds?: number,
+    network?: StellarNetworkName
+  ): Promise<void> {
     if (!this.enabled) return;
-    const namespaced = this.buildKey(key);
+    const namespaced = this.buildKey(key, network);
     const ttl = ttlSeconds ?? this.ttlSeconds;
     const serialized = JSON.stringify(value);
 
@@ -184,9 +190,9 @@ export class TtlCache {
   }
 
   /** Drops a single entry from both the in-process map and Redis. */
-  async delete(key: string): Promise<void> {
+  async delete(key: string, network?: StellarNetworkName): Promise<void> {
     if (!this.enabled) return;
-    const namespaced = this.buildKey(key);
+    const namespaced = this.buildKey(key, network);
     this.memory.delete(namespaced);
 
     if (this.redis) {
@@ -199,8 +205,8 @@ export class TtlCache {
   }
 
   /** Drops every in-process entry whose key starts with `prefix`. */
-  invalidatePrefix(prefix: string): void {
-    const namespaced = this.buildKey(prefix);
+  invalidatePrefix(prefix: string, network?: StellarNetworkName): void {
+    const namespaced = this.buildKey(prefix, network);
     for (const key of this.memory.keys()) {
       if (key.startsWith(namespaced)) {
         this.memory.delete(key);
@@ -288,8 +294,13 @@ export class TtlCache {
     this.ensureSweeper();
   }
 
-  private buildKey(key: string): string {
-    return `${cacheContextPrefix(this.namespace, { network: defaultCacheNetwork(), tenantId: "default", walletScope: "public" })}:${encodeURIComponent(key)}`;
+  private buildKey(key: string, network = defaultCacheNetwork()): string {
+    const prefix = cacheContextPrefix(this.namespace, {
+      network,
+      tenantId: "default",
+      walletScope: "public",
+    });
+    return `${prefix}:${encodeURIComponent(key)}`;
   }
 }
 

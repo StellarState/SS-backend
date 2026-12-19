@@ -1,5 +1,10 @@
 import { DataSource } from "typeorm";
+import { defaultCacheNetwork } from "../lib/cache-key";
 import { TtlCache } from "../lib/ttl-cache";
+import type { StellarNetworkName } from "../types/network";
+
+export const ISSUER_BLACKLIST_CACHE_TTL_SECONDS = 60;
+export const ISSUER_BLACKLIST_CACHE_MAX_ENTRIES = 5_000;
 
 export interface BlacklistStatus {
   isBlacklisted: boolean;
@@ -20,6 +25,12 @@ export interface BlacklistPage {
   pageSize: number;
 }
 
+export interface BlacklistCacheStats {
+  entries: number;
+  maxEntries: number;
+  ttlSeconds: number;
+}
+
 interface BlacklistStatusRow {
   is_blacklisted: boolean;
   reason: string | null;
@@ -38,24 +49,33 @@ interface BlacklistCountRow {
 
 /**
  * #685 — Issuer blacklist indexer and status REST API.
- * Indexes IssuerBlacklisted and IssuerRestored events.
+ * The cache is advisory: cache misses/outages fall through to the database,
+ * while database errors propagate and are never cached as a clear status.
  */
 export class IssuerBlacklistService {
-  private cache: TtlCache;
+  private readonly cache: TtlCache;
 
   constructor(private readonly dataSource: DataSource) {
-    this.cache = new TtlCache({ ttlSeconds: 60, namespace: "issuer-blacklist" });
+    this.cache = new TtlCache({
+      ttlSeconds: ISSUER_BLACKLIST_CACHE_TTL_SECONDS,
+      maxEntries: ISSUER_BLACKLIST_CACHE_MAX_ENTRIES,
+      namespace: "issuer-blacklist",
+    });
   }
 
-  async getBlacklistStatus(wallet: string): Promise<BlacklistStatus> {
-    const cacheKey = `status:${wallet}`;
-    const cached = await this.cache.get<BlacklistStatus>(cacheKey);
+  async getBlacklistStatus(
+    wallet: string,
+    network: StellarNetworkName = defaultCacheNetwork()
+  ): Promise<BlacklistStatus> {
+    const canonicalWallet = canonicalizeWallet(wallet);
+    const cacheKey = `status:${network}:${canonicalWallet}`;
+    const cached = await this.cache.get<BlacklistStatus>(cacheKey, network);
     if (cached) return cached;
 
     const rows = (await this.dataSource.query(
       `SELECT is_blacklisted, reason, blacklisted_at
        FROM issuer_blacklist WHERE wallet = $1`,
-      [wallet],
+      [canonicalWallet],
     )) as BlacklistStatusRow[];
 
     let status: BlacklistStatus;
@@ -69,13 +89,17 @@ export class IssuerBlacklistService {
       status = { isBlacklisted: false, reason: null, blacklistedAt: null };
     }
 
-    await this.cache.set(cacheKey, status);
+    await this.cache.set(cacheKey, status, undefined, network);
     return status;
   }
 
-  async getBlacklistedIssuers(page: number = 1, pageSize: number = 20): Promise<BlacklistPage> {
-    const cacheKey = `list:${page}:${pageSize}`;
-    const cached = await this.cache.get<BlacklistPage>(cacheKey);
+  async getBlacklistedIssuers(
+    page: number = 1,
+    pageSize: number = 20,
+    network: StellarNetworkName = defaultCacheNetwork()
+  ): Promise<BlacklistPage> {
+    const cacheKey = `list:${network}:${page}:${pageSize}`;
+    const cached = await this.cache.get<BlacklistPage>(cacheKey, network);
     if (cached) return cached;
 
     const offset = (page - 1) * pageSize;
@@ -102,13 +126,30 @@ export class IssuerBlacklistService {
       pageSize,
     };
 
-    await this.cache.set(cacheKey, result);
+    await this.cache.set(cacheKey, result, undefined, network);
     return result;
   }
 
-  /** Invalidate cache for a wallet when a blacklist event occurs. */
-  async invalidate(wallet: string): Promise<void> {
-    await this.cache.delete(`status:${wallet}`);
-    this.cache.invalidatePrefix("list:");
+  /** Current bounded cache usage, suitable for health and metrics reporting. */
+  getCacheStats(): BlacklistCacheStats {
+    return {
+      entries: this.cache.size,
+      maxEntries: this.cache.maxEntries,
+      ttlSeconds: this.cache.ttlSeconds,
+    };
   }
+
+  /** Invalidate cache entries for a wallet/network when a blacklist change occurs. */
+  async invalidate(
+    wallet: string,
+    network: StellarNetworkName = defaultCacheNetwork()
+  ): Promise<void> {
+    const canonicalWallet = canonicalizeWallet(wallet);
+    await this.cache.delete(`status:${network}:${canonicalWallet}`, network);
+    this.cache.invalidatePrefix(`list:${network}:`, network);
+  }
+}
+
+function canonicalizeWallet(wallet: string): string {
+  return wallet.trim().toUpperCase();
 }
