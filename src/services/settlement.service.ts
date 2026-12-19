@@ -944,6 +944,12 @@ export class SettlementService {
       intent.transactionHash = transactionHash;
       return manager.save(SettlementIntent, intent);
     });
+      recordSettlementCompleted();
+      return result;
+    } catch (error) {
+      recordSettlementFailed();
+      throw error;
+    }
   }
 }
 
