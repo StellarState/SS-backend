@@ -10,8 +10,6 @@ import { InvoiceStatus } from "../src/types/enums";
 const NOW = new Date("2026-03-01T12:00:00.000Z");
 
 const HOUR_MS = 60 * 60 * 1000;
-const MINUTE_MS = 60 * 1000;
-
 function offsetFromNow(ms: number): Date {
   return new Date(NOW.getTime() + ms);
 }
@@ -45,61 +43,23 @@ describe("validateFundingDeadline", () => {
     expect(MIN_LEAD_TIME_MS).toBe(24 * HOUR_MS);
   });
 
-  describe("boundary around the 24 hour cutoff", () => {
-    it("accepts a deadline exactly 24 hours away", () => {
-      expect(validateFundingDeadline(offsetFromNow(MIN_LEAD_TIME_MS), NOW)).toBeNull();
-    });
-
-    it("rejects a deadline 23 hours 59 minutes away as too soon", () => {
-      const deadline = offsetFromNow(23 * HOUR_MS + 59 * MINUTE_MS);
-      expect(validateFundingDeadline(deadline, NOW)).toMatchObject({
+  describe("UTC business-date maturity cutoff", () => {
+    it("uses the end of the UTC due date for the minimum runway", () => {
+      expect(validateFundingDeadline("2026-03-02", NOW)).toBeNull();
+      expect(validateFundingDeadline("2026-03-01", NOW)).toMatchObject({
         field: "dueDate",
         code: "DUE_DATE_TOO_SOON",
       });
     });
 
-    it("rejects a deadline one millisecond inside the window", () => {
-      const deadline = offsetFromNow(MIN_LEAD_TIME_MS - 1);
-      expect(validateFundingDeadline(deadline, NOW)).toMatchObject({
-        code: "DUE_DATE_TOO_SOON",
+    it("rejects a due date whose UTC business day has passed", () => {
+      expect(validateFundingDeadline("2026-02-28", NOW)).toMatchObject({
+        code: "DUE_DATE_IN_PAST",
       });
     });
 
-    it("accepts a deadline one millisecond outside the window", () => {
-      expect(validateFundingDeadline(offsetFromNow(MIN_LEAD_TIME_MS + 1), NOW)).toBeNull();
-    });
-
-    it("accepts a deadline 7 days away", () => {
+    it("accepts a date seven days away", () => {
       expect(validateFundingDeadline(offsetFromNow(7 * 24 * HOUR_MS), NOW)).toBeNull();
-    });
-  });
-
-  describe("deadlines at or before now", () => {
-    it("rejects a deadline one hour in the past", () => {
-      expect(validateFundingDeadline(offsetFromNow(-HOUR_MS), NOW)).toMatchObject({
-        field: "dueDate",
-        code: "DUE_DATE_IN_PAST",
-      });
-    });
-
-    it("rejects a deadline exactly at now", () => {
-      expect(validateFundingDeadline(new Date(NOW), NOW)).toMatchObject({
-        code: "DUE_DATE_IN_PAST",
-      });
-    });
-
-    it("rejects a deadline one millisecond in the past", () => {
-      expect(validateFundingDeadline(offsetFromNow(-1), NOW)).toMatchObject({
-        code: "DUE_DATE_IN_PAST",
-      });
-    });
-
-    it("distinguishes a past deadline from a merely tight one", () => {
-      const past = validateFundingDeadline(offsetFromNow(-HOUR_MS), NOW);
-      const tight = validateFundingDeadline(offsetFromNow(HOUR_MS), NOW);
-      expect(past?.code).toBe("DUE_DATE_IN_PAST");
-      expect(tight?.code).toBe("DUE_DATE_TOO_SOON");
-      expect(past?.code).not.toBe(tight?.code);
     });
   });
 
@@ -132,30 +92,20 @@ describe("validateFundingDeadline", () => {
       expect(validateFundingDeadline(offsetString, NOW)).toBeNull();
     });
 
-    it("rejects equivalent past deadlines across timezones", () => {
+    it("treats equivalent timestamps as the same UTC business date", () => {
       const utcString = "2026-03-01T11:00:00.000Z";
       const offsetString = "2026-03-01T06:00:00.000-05:00";
+      expect(validateFundingDeadline(utcString, NOW)).toEqual(
+        validateFundingDeadline(offsetString, NOW)
+      );
       expect(validateFundingDeadline(utcString, NOW)).toMatchObject({
-        code: "DUE_DATE_IN_PAST",
-      });
-      expect(validateFundingDeadline(offsetString, NOW)).toMatchObject({
-        code: "DUE_DATE_IN_PAST",
+        code: "DUE_DATE_TOO_SOON",
       });
     });
 
-    it("enforces the exact boundary consistently across timezones", () => {
-      const utcBoundary = "2026-03-02T12:00:00.000Z";
-      const offsetBoundary = "2026-03-02T17:30:00.000+05:30";
-      expect(validateFundingDeadline(utcBoundary, NOW)).toBeNull();
-      expect(validateFundingDeadline(offsetBoundary, NOW)).toBeNull();
-
-      const utcTooSoon = "2026-03-02T11:59:59.999Z";
-      const offsetTooSoon = "2026-03-02T17:29:59.999+05:30";
-      expect(validateFundingDeadline(utcTooSoon, NOW)).toMatchObject({
-        code: "DUE_DATE_TOO_SOON",
-      });
-      expect(validateFundingDeadline(offsetTooSoon, NOW)).toMatchObject({
-        code: "DUE_DATE_TOO_SOON",
+    it("rejects timestamps with invalid timezone offsets", () => {
+      expect(validateFundingDeadline("2026-03-02T12:00:00+14:01", NOW)).toMatchObject({
+        code: "DUE_DATE_IN_PAST",
       });
     });
   });
@@ -168,13 +118,13 @@ describe("validateFundingDeadline", () => {
     it("reads the server clock when no reference time is supplied", () => {
       jest.useFakeTimers().setSystemTime(NOW);
 
-      // 25 hours past NOW: comfortably valid against the server clock.
-      const deadline = offsetFromNow(25 * HOUR_MS);
-      expect(validateFundingDeadline(deadline)).toBeNull();
+      const deadline = new Date("2026-03-01T12:00:00.000Z");
+      expect(validateFundingDeadline(deadline)).toMatchObject({
+        code: "DUE_DATE_TOO_SOON",
+      });
 
-      // Advance the server clock past the deadline; the same deadline is now
-      // in the past. Nothing about the input changed, only the clock.
-      jest.setSystemTime(offsetFromNow(26 * HOUR_MS));
+      // The business day has elapsed; only the server clock changed.
+      jest.setSystemTime(new Date("2026-03-02T00:00:00.000Z"));
       expect(validateFundingDeadline(deadline)).toMatchObject({
         code: "DUE_DATE_IN_PAST",
       });
@@ -185,7 +135,7 @@ describe("validateFundingDeadline", () => {
 
       // A seller backdating "now" on the payload must not make an expired
       // deadline publishable — the validator never reads request fields.
-      const expiredDeadline = offsetFromNow(-HOUR_MS);
+      const expiredDeadline = new Date("2026-02-28T12:00:00.000Z");
       const payload = {
         dueDate: expiredDeadline,
         now: offsetFromNow(-48 * HOUR_MS).toISOString(),
@@ -209,7 +159,7 @@ describe("validateInvoiceForPublish deadline reporting", () => {
   });
 
   it("reports DUE_DATE_IN_PAST for an expired deadline", () => {
-    const invoice = createInvoice({ dueDate: offsetFromNow(-HOUR_MS) });
+    const invoice = createInvoice({ dueDate: new Date("2026-02-28T12:00:00.000Z") });
     const errors = validateInvoiceForPublish(invoice, NOW);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatchObject({ field: "dueDate", code: "DUE_DATE_IN_PAST" });
@@ -225,7 +175,7 @@ describe("validateInvoiceForPublish deadline reporting", () => {
   it("still reports the deadline alongside other field failures", () => {
     const invoice = createInvoice({
       amount: "1.0000",
-      dueDate: offsetFromNow(-HOUR_MS),
+      dueDate: new Date("2026-02-28T12:00:00.000Z"),
       ipfsHash: null,
     });
     const codes = validateInvoiceForPublish(invoice, NOW).map((e) => e.code);

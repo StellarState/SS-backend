@@ -21,11 +21,13 @@ graph TD
 The indexer filters and listens to specific topics from various smart contracts.
 
 The background indexer is started when `SOROBAN_INDEXER_CONTRACT_IDS` is set to
-a comma-separated list of contract IDs. It paginates each RPC response and
-stores each RPC event ID in `soroban_event_logs` and the RPC high-water ledger
-in `soroban_indexer_checkpoints`, including ledgers without matching events.
-Failed state updates remain unprocessed and are retried from their ledger on the next poll. Configure the
-RPC endpoint with `STELLAR_RPC_URL` (or `SOROBAN_RPC_URL`).
+a comma-separated list of contract IDs. It fetches and ingests one bounded RPC
+page at a time, storing each RPC event ID in `soroban_event_logs`. The
+checkpoint records the last fully completed ledger and any continuation cursor,
+so a restart resumes within a partially processed ledger without skipping its
+remaining events. Ledgers without matching events are checkpointed after the
+RPC page chain is complete. Configure the RPC endpoint with `STELLAR_RPC_URL`
+(or `SOROBAN_RPC_URL`).
 
 ### Investor events
 
@@ -115,10 +117,10 @@ cannot create duplicate rows.
 
 To ensure no events are missed and to prevent processing duplicate events, the indexer relies on a checkpointing mechanism:
 
-1. **Polling**: The indexer queries the Soroban RPC `getEvents` endpoint with configured contract IDs and follows its cursor through full pages.
+1. **Polling**: The indexer queries the Soroban RPC `getEvents` endpoint with configured contract IDs, limits each response to the configured batch size, and ingests each page before requesting the next one.
 2. **Event log**: Each event is retained in `soroban_event_logs`, keyed by contract and RPC event ID. Successfully processed entries are marked processed; failed entries remain retryable.
-3. **Checkpointing**: After every returned page has been handled, the indexer stores the latest observed ledger in `soroban_indexer_checkpoints`, including when a ledger contains no matching events. Workers acquire a renewable lease for the stream; each claim increments its fencing token, and checkpoint writes are accepted only from the current token owner. An expired lease can be reclaimed by another worker without allowing the former owner to advance the checkpoint.
-4. **Resume**: On restart, polling resumes at `last_synced_ledger + 1`. Duplicate event delivery is skipped using the unique contract/event key.
+3. **Checkpointing**: After projections for a page finish, the indexer stores its continuation cursor. It advances the completed-ledger watermark and clears the cursor only after the page chain finishes, including when a ledger contains no matching events. Workers acquire a renewable lease for the stream; each claim increments its fencing token, and checkpoint writes are accepted only from the current token owner. An expired lease can be reclaimed by another worker without allowing the former owner to advance the checkpoint.
+4. **Resume**: On restart, polling resumes from the saved cursor when one exists, otherwise from `last_synced_ledger + 1`. Duplicate event delivery is skipped using the unique contract/event key.
 
 ### Checkpoint Identity and Backfill Policy
 
@@ -138,6 +140,7 @@ Each indexer stream derives a deterministic, order-independent checkpoint key fr
 
 - `SOROBAN_EVENT_INDEXER_ENABLED`: enable the background poller (default `false`).
 - `SOROBAN_EVENT_INDEXER_INTERVAL_MS`: poll interval in milliseconds (default `10000`).
+- `SOROBAN_EVENT_INDEXER_BATCH_SIZE`: maximum decoded events retained per RPC page (default `100`).
 - `SOROBAN_EVENT_INDEXER_LAG_THRESHOLD_LEDGERS`: log a warning at or above this ledger lag (default `1000`).
 - `SOROBAN_ESCROW_CONTRACT_ID` and `SOROBAN_RPC_URL`: contract and Soroban RPC endpoint; both are required to start the poller.
 

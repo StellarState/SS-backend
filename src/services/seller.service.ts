@@ -4,6 +4,7 @@ import { Invoice } from "../models/Invoice.model";
 import { SettlementRemainder } from "../models/SettlementRemainder.model";
 import { InvoiceStatus } from "../types/enums";
 import { percentageNumber } from "../utils/percentage.utils";
+import { parseInvoiceDueDate } from "../utils/date.utils";
 
 export interface SellerDashboardSummary {
   totalInvoices: number;
@@ -109,8 +110,8 @@ export class SellerService {
         fundingTarget: inv.netAmount || inv.amount,
         fundingPercentage: percentage,
         // Fall back to dueDate only for legacy rows where fundingDeadline is null.
-        fundingDeadline: inv.fundingDeadline ?? inv.dueDate,
-        dueDate: inv.dueDate,
+        fundingDeadline: inv.fundingDeadline ?? parseInvoiceDueDate(inv.dueDate),
+        dueDate: parseInvoiceDueDate(inv.dueDate),
         createdAt: inv.createdAt,
       };
     });

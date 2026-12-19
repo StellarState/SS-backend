@@ -528,6 +528,7 @@ export async function bootstrap(): Promise<{
           rpcUrl: config.sorobanEscrow.rpcUrl,
           dataSource,
           logger,
+          batchSize: parsePositiveIntegerEnv("SOROBAN_EVENT_INDEXER_BATCH_SIZE", 100),
           lagAlertThresholdLedgers: config.sorobanIndexer.lagAlertThresholdLedgers,
           eventBus: projections.eventBus,
           settlementService,

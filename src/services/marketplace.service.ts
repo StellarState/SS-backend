@@ -3,6 +3,7 @@ import { Invoice } from "../models/Invoice.model";
 import { InvoiceStatus } from "../types/enums";
 import { paginateQuery } from "../utils/query-pagination.utils";
 import { percentageNumber, percentageToBasisPoints } from "../utils/percentage.utils";
+import { parseInvoiceDueDate } from "../utils/date.utils";
 
 export interface MarketplaceFilters {
   status?: InvoiceStatus[];
@@ -202,9 +203,9 @@ export class MarketplaceService {
       yieldBps,
       fundingPercentage,
       netAmount: invoice.netAmount,
-      dueDate: invoice.dueDate,
+      dueDate: parseInvoiceDueDate(invoice.dueDate),
       // Fall back to dueDate only for legacy rows where fundingDeadline is null.
-      fundingDeadline: invoice.fundingDeadline ?? invoice.dueDate,
+      fundingDeadline: invoice.fundingDeadline ?? parseInvoiceDueDate(invoice.dueDate),
       status: invoice.status,
       createdAt: invoice.createdAt,
     };

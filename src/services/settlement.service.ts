@@ -10,6 +10,7 @@ import { InvoiceStatus, InvestmentStatus, NotificationType } from "../types/enum
 import { TransactionStatus, TransactionType } from "../types/enums";
 import { Transaction } from "../models/Transaction.model";
 import { ServiceError } from "../utils/service-error";
+import { endOfDayUTC } from "../utils/date.utils";
 import { allocateSettlementProceeds } from "../lib/investor-return";
 import { decimalStringToScaledBigInt, scaledBigIntToDecimalString } from "../lib/decimal-bigint";
 import {
@@ -673,7 +674,7 @@ export class SettlementService {
               .getRepository(Invoice)
               .findOne({ where: { id: result.invoiceId } });
             if (invoice) {
-              const dueDate = new Date(invoice.dueDate);
+              const dueDate = endOfDayUTC(invoice.dueDate);
               const settledDate = new Date();
               const wasOnTime = settledDate <= dueDate;
 

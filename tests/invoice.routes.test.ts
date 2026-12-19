@@ -143,6 +143,44 @@ describe("Invoice Routes", () => {
       });
     });
 
+    it("normalizes timestamp due dates to the UTC business date", async () => {
+      mockInvoiceService.createInvoice.mockResolvedValue(mockInvoice);
+
+      await request(app)
+        .post("/api/v1/invoices")
+        .set("Authorization", `Bearer ${validToken}`)
+        .send({
+          invoiceNumber: "INV-002",
+          customerName: "Test Customer",
+          amount: "1000.00",
+          discountRate: "10.00",
+          dueDate: "2024-12-31T23:30:00-02:00",
+        })
+        .expect(201);
+
+      expect(mockInvoiceService.createInvoice).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dueDate: new Date("2025-01-01T00:00:00.000Z"),
+        })
+      );
+    });
+
+    it("rejects due dates with an invalid timezone offset", async () => {
+      await request(app)
+        .post("/api/v1/invoices")
+        .set("Authorization", `Bearer ${validToken}`)
+        .send({
+          invoiceNumber: "INV-003",
+          customerName: "Test Customer",
+          amount: "1000.00",
+          discountRate: "10.00",
+          dueDate: "2024-12-31T12:00:00+14:01",
+        })
+        .expect(400);
+
+      expect(mockInvoiceService.createInvoice).not.toHaveBeenCalled();
+    });
+
     it("should validate required fields", async () => {
       await request(app)
         .post("/api/v1/invoices")

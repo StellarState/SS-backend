@@ -240,6 +240,19 @@ describe("POST /invoices - Invoice Submission for Admin Review (Issue #448)", ()
     expect(res.body.error.details.some((d: any) => d.field === "fundingDeadline")).toBe(true);
   });
 
+  it("should return 422 when fundingDeadline has an invalid timezone offset", async () => {
+    const res = await request(app)
+      .post("/invoices")
+      .set("Authorization", `Bearer ${sellerToken}`)
+      .send({
+        ...validPayload,
+        fundingDeadline: "2030-01-01T10:00:00+14:01",
+      })
+      .expect(422);
+
+    expect(res.body.error.details.some((d: any) => d.field === "fundingDeadline")).toBe(true);
+  });
+
   it("should return 422 when faceValue or fundingTarget is not positive", async () => {
     const res = await request(app)
       .post("/invoices")
