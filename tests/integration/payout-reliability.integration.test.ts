@@ -491,16 +491,14 @@ pgDescribe("Payout reliability against PostgreSQL (845, 846, 847, 848)", () => {
   });
 
   it("adopts legacy dividend and royalty projections during replay without double counting", async () => {
-    const d = await ds
-      .getRepository(DividendDistribution)
-      .save({
-        issuerWallet: issuer,
-        totalAmount: "100.0000",
-        recipientCount: 2,
-        txHash: distribution().txHash,
-        distributedAt: now,
-        cycleFrequency: "monthly",
-      });
+    const d = await ds.getRepository(DividendDistribution).save({
+      issuerWallet: issuer,
+      totalAmount: "100.0000",
+      recipientCount: 2,
+      txHash: distribution().txHash,
+      distributedAt: now,
+      cycleFrequency: "monthly",
+    });
     for (const a of allocations())
       await ds.getRepository(DividendAllocation).save({ ...a, distributionId: null });
     const s = await cycle();
@@ -511,17 +509,15 @@ pgDescribe("Payout reliability against PostgreSQL (845, 846, 847, 848)", () => {
       allocated: "100.0000",
       status: "reconciled",
     });
-    await ds
-      .getRepository(RoyaltyEvent)
-      .save({
-        keyAddress: "key",
-        creatorWallet: wallet,
-        buyerWallet: issuer,
-        amount: "10.0000",
-        txHash: "e".repeat(64),
-        ledgerSequence: "10",
-        paidAt: now,
-      });
+    await ds.getRepository(RoyaltyEvent).save({
+      keyAddress: "key",
+      creatorWallet: wallet,
+      buyerWallet: issuer,
+      amount: "10.0000",
+      txHash: "e".repeat(64),
+      ledgerSequence: "10",
+      paidAt: now,
+    });
     await royalty();
     await royalty();
     expect(await ds.getRepository(RoyaltyEvent).count()).toBe(1);

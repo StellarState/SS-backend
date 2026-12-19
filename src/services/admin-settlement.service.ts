@@ -56,7 +56,11 @@ export class AdminSettlementService {
 
     const repaymentAmount = new Decimal(repaymentAmountInput);
     if (repaymentAmount.isNegative() || repaymentAmount.isZero()) {
-      throw new ServiceError("INVALID_REPAYMENT_AMOUNT", "Repayment amount must be greater than zero", 400);
+      throw new ServiceError(
+        "INVALID_REPAYMENT_AMOUNT",
+        "Repayment amount must be greater than zero",
+        400
+      );
     }
 
     const startedAt = Date.now();
@@ -277,5 +281,10 @@ export function createAdminSettlementService(
   notificationService: NotificationService,
   stateMachine?: InvoiceStateMachine
 ): AdminSettlementService {
-  return new AdminSettlementService(dataSource, invoiceEscrowContract, notificationService, stateMachine);
+  return new AdminSettlementService(
+    dataSource,
+    invoiceEscrowContract,
+    notificationService,
+    stateMachine
+  );
 }

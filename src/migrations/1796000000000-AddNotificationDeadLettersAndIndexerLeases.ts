@@ -1,8 +1,6 @@
 import type { MigrationInterface, QueryRunner } from "typeorm";
 
-export class AddNotificationDeadLettersAndIndexerLeases1796000000000
-  implements MigrationInterface
-{
+export class AddNotificationDeadLettersAndIndexerLeases1796000000000 implements MigrationInterface {
   name = "AddNotificationDeadLettersAndIndexerLeases1796000000000";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
@@ -41,8 +39,12 @@ export class AddNotificationDeadLettersAndIndexerLeases1796000000000
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`ALTER TABLE "soroban_indexer_checkpoints" DROP COLUMN "fencing_token"`);
-    await queryRunner.query(`ALTER TABLE "soroban_indexer_checkpoints" DROP COLUMN "lease_expires_at"`);
+    await queryRunner.query(
+      `ALTER TABLE "soroban_indexer_checkpoints" DROP COLUMN "fencing_token"`
+    );
+    await queryRunner.query(
+      `ALTER TABLE "soroban_indexer_checkpoints" DROP COLUMN "lease_expires_at"`
+    );
     await queryRunner.query(`ALTER TABLE "soroban_indexer_checkpoints" DROP COLUMN "lease_owner"`);
     await queryRunner.query(`DROP TABLE IF EXISTS "notification_dead_letter_audits"`);
     await queryRunner.query(

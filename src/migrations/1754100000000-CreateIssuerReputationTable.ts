@@ -18,7 +18,11 @@ export class CreateIssuerReputationTable1754100000000 implements MigrationInterf
       logger.info("migration.start", { name: MIGRATION_NAME, direction: "up" });
 
       await this.ensureTable(queryRunner, "issuer_reputations", this.createIssuerReputationsTable);
-      await this.ensureTable(queryRunner, "issuer_reputation_history", this.createIssuerReputationHistoryTable);
+      await this.ensureTable(
+        queryRunner,
+        "issuer_reputation_history",
+        this.createIssuerReputationHistoryTable
+      );
 
       logger.info("migration.complete", { name: MIGRATION_NAME, direction: "up" });
     } catch (error) {
@@ -28,9 +32,14 @@ export class CreateIssuerReputationTable1754100000000 implements MigrationInterf
         error,
       });
       const message = error instanceof Error ? error.message : String(error);
-      throw new AppError(500, `Migration "${MIGRATION_NAME}" failed: ${message}`, "MIGRATION_FAILED", {
-        name: MIGRATION_NAME,
-      });
+      throw new AppError(
+        500,
+        `Migration "${MIGRATION_NAME}" failed: ${message}`,
+        "MIGRATION_FAILED",
+        {
+          name: MIGRATION_NAME,
+        }
+      );
     }
   }
 

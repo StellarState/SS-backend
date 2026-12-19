@@ -84,10 +84,10 @@ export class InvoiceDraftService {
       expectedRevision !== undefined && expectedRevision !== null
         ? expectedRevision
         : draftData.expectedRevision !== undefined && draftData.expectedRevision !== null
-        ? draftData.expectedRevision
-        : draftData.revision !== undefined && draftData.revision !== null
-        ? draftData.revision
-        : undefined;
+          ? draftData.expectedRevision
+          : draftData.revision !== undefined && draftData.revision !== null
+            ? draftData.revision
+            : undefined;
 
     const parsedExpectedRevision =
       rawExpectedRevision !== undefined && rawExpectedRevision !== null

@@ -44,6 +44,15 @@ module.exports = {
       files: ["tests/**/*.ts"],
       rules: {
         "@typescript-eslint/no-explicit-any": "off",
+        "@typescript-eslint/no-unused-vars": "off",
+        "@typescript-eslint/no-this-alias": "off",
+        "prefer-const": "off",
+      },
+    },
+    {
+      files: ["scripts/**/*.ts"],
+      rules: {
+        "@typescript-eslint/no-unused-vars": "off",
       },
     },
   ],

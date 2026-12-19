@@ -106,13 +106,14 @@ export class InvoiceSearchService {
 
     if (params.cursor) {
       const cursor = decodeSearchCursor(params.cursor, ranked);
-      const after = "(invoice.createdAt < :cursorCreatedAt OR (invoice.createdAt = :cursorCreatedAt AND invoice.id < :cursorId))";
+      const after =
+        "(invoice.createdAt < :cursorCreatedAt OR (invoice.createdAt = :cursorCreatedAt AND invoice.id < :cursorId))";
       const cursorParams = { cursorCreatedAt: new Date(cursor.c), cursorId: cursor.i };
       if (ranked) {
-        query.andWhere(
-          `(${RANK_SQL} < :cursorRank OR (${RANK_SQL} = :cursorRank AND ${after}))`,
-          { ...cursorParams, cursorRank: cursor.r }
-        );
+        query.andWhere(`(${RANK_SQL} < :cursorRank OR (${RANK_SQL} = :cursorRank AND ${after}))`, {
+          ...cursorParams,
+          cursorRank: cursor.r,
+        });
       } else {
         query.andWhere(after, cursorParams);
       }

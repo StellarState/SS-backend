@@ -1,5 +1,8 @@
 import { Request, Response, NextFunction } from "express";
-import { InvestorRiskProfileService, RiskProfileInput } from "../services/investor-risk-profile.service";
+import {
+  InvestorRiskProfileService,
+  RiskProfileInput,
+} from "../services/investor-risk-profile.service";
 import { AppError } from "../utils/http-error";
 import type { AuthenticatedRequest } from "../types/auth";
 
@@ -9,7 +12,11 @@ export class InvestorRiskProfileController {
   /**
    * POST /investors/:wallet/risk-profile - Stores questionnaire responses and computes tier.
    */
-  async saveRiskProfile(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  async saveRiskProfile(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
     try {
       const { wallet } = req.params;
       const walletAddress = Array.isArray(wallet) ? wallet[0] : wallet;
@@ -71,7 +78,11 @@ export class InvestorRiskProfileController {
   /**
    * DELETE /investors/:wallet/risk-profile - Deletes risk profile.
    */
-  async deleteRiskProfile(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  async deleteRiskProfile(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
     try {
       const { wallet } = req.params;
       const walletAddress = Array.isArray(wallet) ? wallet[0] : wallet;

@@ -18,7 +18,11 @@ export class CreateFeeScheduleTables1754000000000 implements MigrationInterface 
       logger.info("migration.start", { name: MIGRATION_NAME, direction: "up" });
 
       await this.ensureTable(queryRunner, "fee_schedules", this.createFeeSchedulesTable);
-      await this.ensureTable(queryRunner, "fee_schedule_history", this.createFeeScheduleHistoryTable);
+      await this.ensureTable(
+        queryRunner,
+        "fee_schedule_history",
+        this.createFeeScheduleHistoryTable
+      );
 
       // Insert default fee schedule
       await this.insertDefaultFeeSchedule(queryRunner);
@@ -31,9 +35,14 @@ export class CreateFeeScheduleTables1754000000000 implements MigrationInterface 
         error,
       });
       const message = error instanceof Error ? error.message : String(error);
-      throw new AppError(500, `Migration "${MIGRATION_NAME}" failed: ${message}`, "MIGRATION_FAILED", {
-        name: MIGRATION_NAME,
-      });
+      throw new AppError(
+        500,
+        `Migration "${MIGRATION_NAME}" failed: ${message}`,
+        "MIGRATION_FAILED",
+        {
+          name: MIGRATION_NAME,
+        }
+      );
     }
   }
 

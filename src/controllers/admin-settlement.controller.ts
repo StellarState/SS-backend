@@ -26,8 +26,7 @@ function normalizeRepaymentAmount(raw: unknown): string | null {
 function resolveHttpStatus(err: unknown): number {
   if (!err || typeof err !== "object") return 500;
   const candidate =
-    (err as { statusCode?: unknown }).statusCode ??
-    (err as { status?: unknown }).status;
+    (err as { statusCode?: unknown }).statusCode ?? (err as { status?: unknown }).status;
   if (typeof candidate === "number" && candidate >= 400 && candidate <= 599) {
     return candidate;
   }
@@ -59,8 +58,7 @@ export class AdminSettlementController {
         });
       }
 
-      const invoiceId =
-        typeof req.params.invoiceId === "string" ? req.params.invoiceId.trim() : "";
+      const invoiceId = typeof req.params.invoiceId === "string" ? req.params.invoiceId.trim() : "";
       if (!invoiceId) {
         return res.status(400).json({
           success: false,

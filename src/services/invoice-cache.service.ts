@@ -19,6 +19,8 @@ export interface InvoiceCacheOptions {
   schemaVersion?: string;
   maxEntries?: number;
   maxInFlight?: number;
+  now?: () => number;
+  sweepIntervalMs?: number;
   maxWaitersPerKey?: number;
   leaseMs?: number;
   waitTimeoutMs?: number;
@@ -52,6 +54,9 @@ interface MemoryCacheEntry {
 export class InvoiceCacheService {
   private readonly redis: Redis | null = null;
   private readonly memoryFallback = new Map<string, MemoryCacheEntry>();
+  private readonly now: () => number;
+  private readonly sweepIntervalMs: number;
+  private sweepTimer: ReturnType<typeof setInterval> | null = null;
   private readonly listTtlSeconds: number;
   private readonly detailTtlSeconds: number;
   private readonly enabled: boolean;
@@ -75,6 +80,8 @@ export class InvoiceCacheService {
     this.loadTimeoutMs = options.loadTimeoutMs ?? 3000;
     this.schemaVersion = options.schemaVersion ?? "2";
     this.maxEntries = options.maxEntries ?? 1000;
+    this.now = options.now ?? (() => Date.now());
+    this.sweepIntervalMs = options.sweepIntervalMs ?? 1000;
     this.listTtlSeconds = options.listTtlSeconds ?? 30;
     this.detailTtlSeconds = options.detailTtlSeconds ?? 60;
     this.enabled = options.enabled !== false;
@@ -141,6 +148,59 @@ export class InvoiceCacheService {
 
   public isEnabled(): boolean {
     return this.enabled;
+  }
+
+  public get memorySize(): number {
+    return this.memoryFallback.size;
+  }
+
+  /** Number of entries currently held in the local fallback. */
+  public get fallbackSize(): number {
+    return this.memoryFallback.size;
+  }
+
+  /** Alias used by diagnostics. */
+  public getFallbackSize(): number {
+    return this.memoryFallback.size;
+  }
+
+  public pruneExpired(): number {
+    let removed = 0;
+    for (const [entryKey, entry] of this.memoryFallback) {
+      if (this.now() >= entry.expiresAt) {
+        this.memoryFallback.delete(entryKey);
+        removed++;
+      }
+    }
+    if (this.memoryFallback.size === 0) this.closeSweeper();
+    return removed;
+  }
+
+  public evictExpired(): number {
+    return this.pruneExpired();
+  }
+
+  public sweepExpired(): number {
+    return this.pruneExpired();
+  }
+
+  public reapExpired(): number {
+    return this.pruneExpired();
+  }
+
+  private ensureSweeper(): void {
+    if (this.sweepTimer || this.sweepIntervalMs === 0 || !this.enabled) return;
+    this.sweepTimer = setInterval(() => {
+      this.pruneExpired();
+    }, this.sweepIntervalMs);
+    if (typeof this.sweepTimer.unref === "function") this.sweepTimer.unref();
+  }
+
+  private closeSweeper(): void {
+    if (this.sweepTimer) {
+      clearInterval(this.sweepTimer);
+      this.sweepTimer = null;
+    }
   }
 
   private context(sellerId: string, context?: CacheContext): CacheContext {
@@ -284,6 +344,54 @@ export class InvoiceCacheService {
       if (this.redis) await this.redis.incr(`${prefix}:generation`);
     }
     this.memoryFallback.clear();
+  }
+
+  /**
+   * Delete cache entries matching a Redis glob pattern without using KEYS.
+   * Uses incremental SCAN and bounded DEL batches.
+   */
+  async delPattern(pattern: string): Promise<number> {
+    if (!this.enabled) return 0;
+    let deleted = 0;
+    // Memory fallback: remove matching entries.
+    const regex = globToRegExp(pattern);
+    for (const key of Array.from(this.memoryFallback.keys())) {
+      if (regex.test(key)) {
+        this.memoryFallback.delete(key);
+        deleted++;
+      }
+    }
+
+    if (!this.redis) return deleted;
+
+    const batchSize = 100;
+    let cursor = "0";
+    try {
+      do {
+        const result = await this.redis.scan(cursor, "MATCH", pattern, "COUNT", batchSize);
+        const nextCursor = Array.isArray(result) ? String(result[0]) : "0";
+        const keys = Array.isArray(result) ? (result[1] as string[]) : [];
+        if (keys.length > 0) {
+          // Bound deletion command size.
+          for (let i = 0; i < keys.length; i += batchSize) {
+            const chunk = keys.slice(i, i + batchSize);
+            const removed = await this.redis.del(...chunk);
+            deleted += typeof removed === "number" ? removed : chunk.length;
+          }
+        }
+        cursor = nextCursor;
+      } while (cursor !== "0");
+    } catch (err) {
+      recordReliabilityMetric("invoice_cache_invalidation_failures");
+      logger.warn("InvoiceCache: delPattern scan failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return deleted;
+  }
+
+  async deletePattern(pattern: string): Promise<number> {
+    return this.delPattern(pattern);
   }
 
   getOrLoadInvoicesList(
@@ -482,6 +590,10 @@ export class InvoiceCacheService {
     }
   }
 
+  close(): void {
+    this.closeSweeper();
+  }
+
   /**
    * Graceful disconnect on shutdown.
    */
@@ -510,7 +622,7 @@ export class InvoiceCacheService {
     }
     const entry = this.memoryFallback.get(key);
     if (!entry) return null;
-    if (Date.now() >= entry.expiresAt) {
+    if (this.now() >= entry.expiresAt) {
       this.memoryFallback.delete(key);
       return null;
     }
@@ -525,16 +637,46 @@ export class InvoiceCacheService {
     }
     if (!Number.isInteger(ttlSeconds) || ttlSeconds <= 0) throw new Error("Invalid cache TTL");
     for (const [entryKey, entry] of this.memoryFallback) {
-      if (Date.now() >= entry.expiresAt) this.memoryFallback.delete(entryKey);
+      if (this.now() >= entry.expiresAt) this.memoryFallback.delete(entryKey);
     }
     this.memoryFallback.delete(key);
     while (this.memoryFallback.size >= this.maxEntries) {
       this.memoryFallback.delete(this.memoryFallback.keys().next().value!);
     }
-    this.memoryFallback.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
+    this.memoryFallback.set(key, { value, expiresAt: this.now() + ttlSeconds * 1000 });
+    this.ensureSweeper();
   }
 }
 
 export function createInvoiceCacheService(options: InvoiceCacheOptions = {}): InvoiceCacheService {
   return new InvoiceCacheService(options);
+}
+
+function globToRegExp(pattern: string): RegExp {
+  let source = "^";
+  let i = 0;
+  while (i < pattern.length) {
+    const char = pattern[i];
+    if (char === "*") {
+      source += ".*";
+      i++;
+    } else if (char === "?") {
+      source += ".";
+      i++;
+    } else if (char === "[") {
+      const end = pattern.indexOf("]", i + 1);
+      if (end === -1) {
+        source += "\\[";
+        i++;
+      } else {
+        source += pattern.slice(i, end + 1);
+        i = end + 1;
+      }
+    } else {
+      source += char.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+      i++;
+    }
+  }
+  source += "$";
+  return new RegExp(source);
 }

@@ -53,7 +53,7 @@ export class ContractRegistryService {
 
     const rows = (await this.dataSource.query(
       `SELECT name, version, address, last_upgraded, registered_at
-       FROM contract_registry ORDER BY name`,
+       FROM contract_registry ORDER BY name`
     )) as ContractRegistryRow[];
 
     const contracts = rows.map((row) => this.mapEntry(row));
@@ -69,7 +69,7 @@ export class ContractRegistryService {
     const rows = (await this.dataSource.query(
       `SELECT name, version, address, last_upgraded, registered_at
        FROM contract_registry WHERE name = $1`,
-      [name],
+      [name]
     )) as ContractRegistryRow[];
 
     if (!rows.length) return null;
@@ -78,7 +78,7 @@ export class ContractRegistryService {
       `SELECT version, address, upgraded_at, upgraded_by
        FROM contract_version_history WHERE contract_name = $1
        ORDER BY upgraded_at DESC`,
-      [name],
+      [name]
     )) as ContractVersionHistoryRow[];
 
     const detail: ContractDetail = {
@@ -95,7 +95,10 @@ export class ContractRegistryService {
     return detail;
   }
 
-  async checkCompatibility(name: string, minVersion: string): Promise<{ compatible: boolean; currentVersion: string }> {
+  async checkCompatibility(
+    name: string,
+    minVersion: string
+  ): Promise<{ compatible: boolean; currentVersion: string }> {
     const detail = await this.getContractDetail(name);
     if (!detail) return { compatible: false, currentVersion: "" };
 

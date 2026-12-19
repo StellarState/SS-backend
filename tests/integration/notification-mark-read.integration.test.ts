@@ -59,8 +59,7 @@ function createFakeNotificationRepository(): NotificationRepositoryContract & {
 
     async findByIdAndUserId(id, userId) {
       return (store.find((n) => n.id === id && n.userId === userId) ?? null) as
-        | import("../../src/models/Notification.model").Notification
-        | null;
+        import("../../src/models/Notification.model").Notification | null;
     },
 
     async markRead(id, userId) {

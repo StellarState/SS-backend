@@ -1,5 +1,9 @@
 import { DataSource, EntityManager } from "typeorm";
-import { IssuerReputation, IssuerReputationHistory, ReputationTier } from "../models/IssuerReputation.model";
+import {
+  IssuerReputation,
+  IssuerReputationHistory,
+  ReputationTier,
+} from "../models/IssuerReputation.model";
 import { Invoice } from "../models/Invoice.model";
 import { logger } from "../observability/logger";
 import Decimal from "decimal.js";
@@ -141,7 +145,9 @@ export class IssuerReputationService {
     for (const invoice of invoices) {
       const dueDate = new Date(invoice.dueDate);
       const settledDate = invoice.updatedAt; // Using updatedAt as approximation of settlement date
-      const daysDiff = Math.floor((settledDate.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
+      const daysDiff = Math.floor(
+        (settledDate.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24)
+      );
 
       if (daysDiff <= 0) {
         onTimeCount++;

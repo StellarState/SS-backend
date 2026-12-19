@@ -31,20 +31,17 @@ export function createIndexerViewsRouter(dataSource: DataSource): Router {
       } catch (err) {
         next(err);
       }
-    },
+    }
   );
 
-  router.get(
-    "/issuers/:wallet/rating",
-    async (req: Request, res: Response, next: NextFunction) => {
-      try {
-        const summary = await ratingService.getIssuerRating(String(req.params.wallet));
-        res.json(summary);
-      } catch (err) {
-        next(err);
-      }
-    },
-  );
+  router.get("/issuers/:wallet/rating", async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const summary = await ratingService.getIssuerRating(String(req.params.wallet));
+      res.json(summary);
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // ── Pool rebalances (#684) ──────────────────────────────────────────────
 
@@ -61,7 +58,7 @@ export function createIndexerViewsRouter(dataSource: DataSource): Router {
       } catch (err) {
         next(err);
       }
-    },
+    }
   );
 
   router.get(
@@ -69,13 +66,16 @@ export function createIndexerViewsRouter(dataSource: DataSource): Router {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10) || 1);
-        const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "20"), 10) || 20));
+        const limit = Math.min(
+          100,
+          Math.max(1, parseInt(String(req.query.limit ?? "20"), 10) || 20)
+        );
         const history = await rebalanceService.getHistory(String(req.params.pool_id), page, limit);
         res.json(history);
       } catch (err) {
         next(err);
       }
-    },
+    }
   );
 
   // ── Bulk-cancelled orders (#688) ────────────────────────────────────────
@@ -85,13 +85,16 @@ export function createIndexerViewsRouter(dataSource: DataSource): Router {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10) || 1);
-        const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "20"), 10) || 20));
+        const limit = Math.min(
+          100,
+          Math.max(1, parseInt(String(req.query.limit ?? "20"), 10) || 20)
+        );
         const result = await bulkService.getCancelledOrders(String(req.params.wallet), page, limit);
         res.json(result);
       } catch (err) {
         next(err);
       }
-    },
+    }
   );
 
   return router;

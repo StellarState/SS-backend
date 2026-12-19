@@ -1,10 +1,4 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  CreateDateColumn,
-  Index,
-} from "typeorm";
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index } from "typeorm";
 import { ReferralTierLevel } from "../types/enums";
 
 /**
@@ -27,7 +21,13 @@ export class ReferralTier {
   @Column({ name: "commission_rate_bps", type: "integer", default: 0 })
   commissionRateBps!: number;
 
-  @Column({ name: "cumulative_referred_volume", type: "decimal", precision: 18, scale: 4, default: 0 })
+  @Column({
+    name: "cumulative_referred_volume",
+    type: "decimal",
+    precision: 18,
+    scale: 4,
+    default: 0,
+  })
   cumulativeReferredVolume!: string;
 
   @Column({ name: "last_event_id", type: "varchar", length: 128, nullable: true })

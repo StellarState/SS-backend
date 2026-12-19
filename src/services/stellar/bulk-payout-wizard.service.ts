@@ -1,4 +1,7 @@
-import { PaymentDistributorContractService, PayoutRecipient } from "./payment-distributor-contract.service";
+import {
+  PaymentDistributorContractService,
+  PayoutRecipient,
+} from "./payment-distributor-contract.service";
 import { AppLogger } from "../../observability/logger";
 import { ServiceError } from "../../utils/service-error";
 
@@ -124,7 +127,10 @@ export class BulkPayoutWizard {
     return 1_000_000_000_000n;
   }
 
-  async executeBulkPayout(invoiceId: string, payouts: AffiliatePayout[]): Promise<BulkPayoutResult> {
+  async executeBulkPayout(
+    invoiceId: string,
+    payouts: AffiliatePayout[]
+  ): Promise<BulkPayoutResult> {
     const aggregated = this.aggregatePayouts(payouts);
     const fee = (aggregated.totalAmount * BigInt(this.feeBps)) / 10_000n;
     const totalRequired = aggregated.totalAmount + fee;

@@ -367,10 +367,7 @@ describe("KYC Document Submission & Verification Workflow (#475)", () => {
     });
 
     it("rejects unauthenticated requests with 401", async () => {
-      await request(app)
-        .post("/kyc/submit")
-        .send(validCidsPayload)
-        .expect(401);
+      await request(app).post("/kyc/submit").send(validCidsPayload).expect(401);
     });
 
     it("rejects requests missing document CIDs with 422", async () => {
@@ -462,7 +459,9 @@ describe("KYC Document Submission & Verification Workflow (#475)", () => {
 
       // Verify old rejected verification was archived to history
       expect(history.length).toBeGreaterThanOrEqual(1);
-      const archived = history.find((h) => h.userId === SELLER_ID && h.status === KYCStatus.REJECTED);
+      const archived = history.find(
+        (h) => h.userId === SELLER_ID && h.status === KYCStatus.REJECTED
+      );
       expect(archived).toBeDefined();
       expect(archived.rejectionReason).toBe("Certificate of incorporation expired");
     });

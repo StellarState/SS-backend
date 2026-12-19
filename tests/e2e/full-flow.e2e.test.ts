@@ -171,9 +171,12 @@ async function withRetry<T>(
 
       if (attempt < maxAttempts) {
         const backoffMs = RETRY_BACKOFF_MS * Math.pow(2, attempt - 1);
-        logger.warn(`${contextName} attempt ${attempt}/${maxAttempts} failed, retrying in ${backoffMs}ms`, {
-          error: lastError.message,
-        });
+        logger.warn(
+          `${contextName} attempt ${attempt}/${maxAttempts} failed, retrying in ${backoffMs}ms`,
+          {
+            error: lastError.message,
+          }
+        );
         await new Promise((resolve) => setTimeout(resolve, backoffMs));
       }
     }
@@ -392,12 +395,12 @@ describe("E2E: Complete Invoice Financing Flow", () => {
           SecondaryListing,
           Watchlist,
           InvoiceStatusHistory,
-            InvestorReturn,
-            SettlementRemainder,
-            InvestorAcknowledgement,
-            // auth/verify records a session per issued token (#919).
-            WalletSession,
-          ],
+          InvestorReturn,
+          SettlementRemainder,
+          InvestorAcknowledgement,
+          // auth/verify records a session per issued token (#919).
+          WalletSession,
+        ],
       });
 
       await dataSource.initialize();

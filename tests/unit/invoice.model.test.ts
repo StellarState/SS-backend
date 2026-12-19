@@ -119,9 +119,13 @@ describe("Invoice Model", () => {
 
     it("correctly identifies valid transitions from PUBLISHED", () => {
       expect(Invoice.isValidTransition(InvoiceStatus.PUBLISHED, InvoiceStatus.FUNDED)).toBe(true);
-      expect(Invoice.isValidTransition(InvoiceStatus.PUBLISHED, InvoiceStatus.CANCELLED)).toBe(true);
+      expect(Invoice.isValidTransition(InvoiceStatus.PUBLISHED, InvoiceStatus.CANCELLED)).toBe(
+        true
+      );
       expect(Invoice.isValidTransition(InvoiceStatus.PUBLISHED, InvoiceStatus.DRAFT)).toBe(false);
-      expect(Invoice.isValidTransition(InvoiceStatus.PUBLISHED, InvoiceStatus.REJECTED)).toBe(false);
+      expect(Invoice.isValidTransition(InvoiceStatus.PUBLISHED, InvoiceStatus.REJECTED)).toBe(
+        false
+      );
     });
 
     it("correctly identifies valid transitions from FUNDED", () => {
@@ -139,10 +143,14 @@ describe("Invoice Model", () => {
 
     it("correctly identifies terminal state for CANCELLED and REJECTED", () => {
       expect(Invoice.isValidTransition(InvoiceStatus.CANCELLED, InvoiceStatus.DRAFT)).toBe(false);
-      expect(Invoice.isValidTransition(InvoiceStatus.CANCELLED, InvoiceStatus.PUBLISHED)).toBe(false);
+      expect(Invoice.isValidTransition(InvoiceStatus.CANCELLED, InvoiceStatus.PUBLISHED)).toBe(
+        false
+      );
 
       expect(Invoice.isValidTransition(InvoiceStatus.REJECTED, InvoiceStatus.DRAFT)).toBe(false);
-      expect(Invoice.isValidTransition(InvoiceStatus.REJECTED, InvoiceStatus.PUBLISHED)).toBe(false);
+      expect(Invoice.isValidTransition(InvoiceStatus.REJECTED, InvoiceStatus.PUBLISHED)).toBe(
+        false
+      );
     });
 
     it("executes Invoice.transitionTo successfully on valid transition", () => {
@@ -157,7 +165,11 @@ describe("Invoice Model", () => {
       const invoice = new Invoice();
       invoice.status = InvoiceStatus.PENDING;
 
-      Invoice.transitionTo(invoice, InvoiceStatus.REJECTED, "Risk score exceeds maximum allowable limit");
+      Invoice.transitionTo(
+        invoice,
+        InvoiceStatus.REJECTED,
+        "Risk score exceeds maximum allowable limit"
+      );
       expect(invoice.status).toBe(InvoiceStatus.REJECTED);
       expect(invoice.rejectionReason).toBe("Risk score exceeds maximum allowable limit");
     });

@@ -127,10 +127,11 @@ export class TypeOrmNotificationJobStore implements NotificationJobStore {
       .createQueryBuilder()
       .delete()
       .from(NotificationDispatchJob)
-      .where(
-        "event_id = :eventId AND claimed_by = :workerId AND status = :processing",
-        { eventId, workerId, processing: "processing" }
-      )
+      .where("event_id = :eventId AND claimed_by = :workerId AND status = :processing", {
+        eventId,
+        workerId,
+        processing: "processing",
+      })
       .execute();
     return (result.affected ?? 0) > 0;
   }
@@ -154,10 +155,11 @@ export class TypeOrmNotificationJobStore implements NotificationJobStore {
         claimedAt: null,
         updatedAt: new Date(),
       })
-      .where(
-        "event_id = :eventId AND claimed_by = :workerId AND status = :processing",
-        { eventId, workerId, processing: "processing" }
-      )
+      .where("event_id = :eventId AND claimed_by = :workerId AND status = :processing", {
+        eventId,
+        workerId,
+        processing: "processing",
+      })
       .execute();
     return (result.affected ?? 0) > 0;
   }
@@ -180,10 +182,11 @@ export class TypeOrmNotificationJobStore implements NotificationJobStore {
         claimedAt: null,
         updatedAt: failedAt,
       })
-      .where(
-        "event_id = :eventId AND claimed_by = :workerId AND status = :processing",
-        { eventId, workerId, processing: "processing" }
-      )
+      .where("event_id = :eventId AND claimed_by = :workerId AND status = :processing", {
+        eventId,
+        workerId,
+        processing: "processing",
+      })
       .execute();
     return (result.affected ?? 0) > 0;
   }

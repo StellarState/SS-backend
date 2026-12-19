@@ -5,11 +5,7 @@
  * sanitized emission path passes through.
  */
 
-import {
-  AppLogger,
-  createLogger,
-  sanitizeLogMetadata,
-} from "../src/observability/logger";
+import { AppLogger, createLogger, sanitizeLogMetadata } from "../src/observability/logger";
 
 function makeBaseLogger(): any {
   return {

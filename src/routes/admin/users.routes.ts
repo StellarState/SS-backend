@@ -43,7 +43,11 @@ function parseListQuery(query: Request["query"]) {
   let parsedLimit: number | undefined;
   if (limit !== undefined) {
     parsedLimit = Number(limit);
-    if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > ADMIN_USER_LIST_MAX_LIMIT) {
+    if (
+      !Number.isInteger(parsedLimit) ||
+      parsedLimit < 1 ||
+      parsedLimit > ADMIN_USER_LIST_MAX_LIMIT
+    ) {
       throw new AppError(
         400,
         `limit must be an integer between 1 and ${ADMIN_USER_LIST_MAX_LIMIT}.`,
@@ -114,7 +118,11 @@ export function createAdminUsersRouter(
   });
 
   router.patch("/:id/suspend", async (req, res) => {
-    const user = await adminUserService.suspend(actorFrom(req), req.params.id, reasonFrom(req.body));
+    const user = await adminUserService.suspend(
+      actorFrom(req),
+      req.params.id,
+      reasonFrom(req.body)
+    );
     res.json({ success: true, data: user });
   });
 

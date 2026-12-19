@@ -40,7 +40,9 @@ export function createAccreditationRouter({
           walletAddress: accreditation.walletAddress,
           tier: accreditation.tier,
           verificationDate: accreditation.verificationDate,
-          investmentLimit: accreditationService.getInvestmentLimit(accreditation.tier as AccreditationTier),
+          investmentLimit: accreditationService.getInvestmentLimit(
+            accreditation.tier as AccreditationTier
+          ),
         });
       } catch (error) {
         next(error);
@@ -71,7 +73,9 @@ export function createAccreditationRouter({
           walletAddress: accreditation.walletAddress,
           tier: accreditation.tier,
           verificationDate: accreditation.verificationDate,
-          investmentLimit: accreditationService.getInvestmentLimit(accreditation.tier as AccreditationTier),
+          investmentLimit: accreditationService.getInvestmentLimit(
+            accreditation.tier as AccreditationTier
+          ),
         });
       } catch (error) {
         next(error);

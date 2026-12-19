@@ -28,7 +28,10 @@ export function createDownloadsRouter({
         const file = await downloadCapabilityService.consume(token, req.user.id);
 
         res.setHeader("Cache-Control", "no-store, private");
-        res.setHeader("Content-Disposition", `attachment; filename="${safeFilename(file.filename)}"`);
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="${safeFilename(file.filename)}"`
+        );
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("X-Download-Job-Id", file.jobId);
         res.type(file.contentType).status(200).send(file.body);
@@ -45,7 +48,9 @@ export function createDownloadsRouter({
       try {
         if (!req.user) throw new HttpError(401, "Authentication required");
         const jobId = Array.isArray(req.params.jobId) ? req.params.jobId[0] : req.params.jobId;
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
+        if (
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)
+        ) {
           throw new HttpError(400, "Invalid download job id");
         }
 

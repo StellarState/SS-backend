@@ -75,10 +75,7 @@ export class AdminMetricsService {
     for (const invoice of invoices) {
       invoiceStatusCounts[invoice.status] = (invoiceStatusCounts[invoice.status] ?? 0) + 1;
 
-      if (
-        invoice.status === InvoiceStatus.FUNDED ||
-        invoice.status === InvoiceStatus.SETTLED
-      ) {
+      if (invoice.status === InvoiceStatus.FUNDED || invoice.status === InvoiceStatus.SETTLED) {
         const funded = new Decimal(invoice.fundedAmount ?? "0");
         totalFundedVolume = totalFundedVolume.plus(funded);
         // Prefer updatedAt - createdAt as a proxy for time-to-fund when no
@@ -103,10 +100,7 @@ export class AdminMetricsService {
 
     const activeInvestorIds = new Set<string>();
     for (const inv of investments) {
-      if (
-        inv.status === InvestmentStatus.PENDING ||
-        inv.status === InvestmentStatus.CONFIRMED
-      ) {
+      if (inv.status === InvestmentStatus.PENDING || inv.status === InvestmentStatus.CONFIRMED) {
         activeInvestorIds.add(inv.investorId);
       }
     }
@@ -115,10 +109,7 @@ export class AdminMetricsService {
       (invoiceStatusCounts[InvoiceStatus.FUNDED] ?? 0) +
       (invoiceStatusCounts[InvoiceStatus.SETTLED] ?? 0);
     const settled = invoiceStatusCounts[InvoiceStatus.SETTLED] ?? 0;
-    const settlementSuccessRatePercent = percentageNumber(
-      BigInt(settled),
-      BigInt(fundedOrSettled)
-    );
+    const settlementSuccessRatePercent = percentageNumber(BigInt(settled), BigInt(fundedOrSettled));
 
     return {
       invoiceStatusCounts,

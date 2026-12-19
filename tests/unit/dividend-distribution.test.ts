@@ -35,7 +35,11 @@ function fakeRepository() {
 
   const repo: DividendRepositoryContract = {
     async recordDistribution(input) {
-      if (distributions.some((row) => row.txHash === input.txHash && row.ledgerSequence === input.ledgerSequence)) {
+      if (
+        distributions.some(
+          (row) => row.txHash === input.txHash && row.ledgerSequence === input.ledgerSequence
+        )
+      ) {
         return;
       }
       distributions.push(input);
@@ -71,7 +75,10 @@ function distributedEvent(overrides: Partial<DecodedSorobanEvent> = {}): Decoded
       distribution_id: "cycle-1",
       recipients: [
         { wallet: HOLDER, amount: "30.0000" },
-        { wallet: "GOTHER00000000000000000000000000000000000000000000000000000AA", amount: "70.0000" },
+        {
+          wallet: "GOTHER00000000000000000000000000000000000000000000000000000AA",
+          amount: "70.0000",
+        },
       ],
     },
     ...overrides,
@@ -139,7 +146,10 @@ describe("DividendDistributionService (issue #538)", () => {
           allocation_id: "batch-7",
           recipients: [
             { wallet: HOLDER, amount: "30.0000" },
-            { wallet: "GOTHER00000000000000000000000000000000000000000000000000AA", amount: "70.0000" },
+            {
+              wallet: "GOTHER00000000000000000000000000000000000000000000000000AA",
+              amount: "70.0000",
+            },
           ],
         },
       })

@@ -53,8 +53,7 @@ export interface AuthMiddlewareOptions {
 }
 
 type BearerTokenResult =
-  | { ok: true; token: string }
-  | { ok: false; reason: AuthFailureReason; token?: string };
+  { ok: true; token: string } | { ok: false; reason: AuthFailureReason; token?: string };
 
 class AuthLookupTimeoutError extends Error {
   constructor(timeoutMs: number) {
@@ -190,8 +189,8 @@ export function createAuthMiddleware(
         return;
       }
 
-      logger.error('Failed to process', { error });
-      next(new AppError(500, 'Processing failed', 'AUTH_PROCESSING_FAILED'));
+      logger.error("Failed to process", { error });
+      next(new AppError(500, "Processing failed", "AUTH_PROCESSING_FAILED"));
     }
   };
 }
@@ -200,7 +199,11 @@ async function processEfficiently(token: string): Promise<jwt.JwtPayload> {
   return verifyWithKeyRing(token, loadJwtKeyRing());
 }
 
-export async function authenticateJWT(req: Request, _res: Response, next: NextFunction): Promise<void> {
+export async function authenticateJWT(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
   const extracted = extractBearerToken(req.headers.authorization);
   if (!extracted.ok) {
     next(missingOrMalformedTokenError(extracted));
@@ -248,8 +251,8 @@ export async function authenticateJWT(req: Request, _res: Response, next: NextFu
       return;
     }
 
-    globalLogger.error('Failed to process', { error });
-    next(new AppError(500, 'Processing failed', 'AUTH_PROCESSING_FAILED'));
+    globalLogger.error("Failed to process", { error });
+    next(new AppError(500, "Processing failed", "AUTH_PROCESSING_FAILED"));
     return;
   }
 
@@ -288,9 +291,7 @@ export async function authenticateJWT(req: Request, _res: Response, next: NextFu
     email: null,
     userType: userType || role || (null as unknown as UserType),
     kycStatus: rawKycStatus ?? (null as unknown as KYCStatus),
-    isKycVerified: Boolean(
-      claimsRecord.isKycVerified || rawKycStatus === KYCStatus.APPROVED
-    ),
+    isKycVerified: Boolean(claimsRecord.isKycVerified || rawKycStatus === KYCStatus.APPROVED),
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -357,10 +358,7 @@ export function requireSeller() {
       return;
     }
 
-    if (
-      authReq.user.userType !== UserType.SELLER &&
-      authReq.user.userType !== UserType.BOTH
-    ) {
+    if (authReq.user.userType !== UserType.SELLER && authReq.user.userType !== UserType.BOTH) {
       next(new HttpError(403, "Seller access required."));
       return;
     }
@@ -398,10 +396,7 @@ export function requireInvestor() {
       return;
     }
 
-    if (
-      authReq.user.userType !== UserType.INVESTOR &&
-      authReq.user.userType !== UserType.BOTH
-    ) {
+    if (authReq.user.userType !== UserType.INVESTOR && authReq.user.userType !== UserType.BOTH) {
       next(new HttpError(403, "Investor access required."));
       return;
     }

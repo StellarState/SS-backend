@@ -38,32 +38,26 @@ suite("atomic draft deletion (#827)", () => {
     if (source) await closeReliabilityDatabase(source);
   });
   beforeEach(async () => {
-    seller = await source
-      .getRepository(User)
-      .save({
-        stellarAddress: `G${randomUUID().replace(/-/g, "")}`,
-        userType: UserType.SELLER,
-        kycStatus: KYCStatus.APPROVED,
-      });
-    investor = await source
-      .getRepository(User)
-      .save({
-        stellarAddress: `G${randomUUID().replace(/-/g, "")}`,
-        userType: UserType.INVESTOR,
-        kycStatus: KYCStatus.APPROVED,
-      });
-    invoice = await source
-      .getRepository(Invoice)
-      .save({
-        sellerId: seller.id,
-        invoiceNumber: randomUUID(),
-        customerName: "Customer",
-        amount: "1000",
-        discountRate: "0",
-        netAmount: "1000",
-        dueDate: new Date(Date.now() + 10 * 86400000),
-        status: InvoiceStatus.DRAFT,
-      });
+    seller = await source.getRepository(User).save({
+      stellarAddress: `G${randomUUID().replace(/-/g, "")}`,
+      userType: UserType.SELLER,
+      kycStatus: KYCStatus.APPROVED,
+    });
+    investor = await source.getRepository(User).save({
+      stellarAddress: `G${randomUUID().replace(/-/g, "")}`,
+      userType: UserType.INVESTOR,
+      kycStatus: KYCStatus.APPROVED,
+    });
+    invoice = await source.getRepository(Invoice).save({
+      sellerId: seller.id,
+      invoiceNumber: randomUUID(),
+      customerName: "Customer",
+      amount: "1000",
+      discountRate: "0",
+      netAmount: "1000",
+      dueDate: new Date(Date.now() + 10 * 86400000),
+      status: InvoiceStatus.DRAFT,
+    });
     service = new InvoiceService({
       invoiceRepository: source.getRepository(Invoice),
       ipfsService: {} as never,
@@ -85,16 +79,14 @@ suite("atomic draft deletion (#827)", () => {
   it.each([InvestmentStatus.PENDING, InvestmentStatus.CONFIRMED, InvestmentStatus.CANCELLED])(
     "rejects %s investment linkage, including soft deleted records",
     async (status) => {
-      const investment = await source
-        .getRepository(Investment)
-        .save({
-          invoiceId: invoice.id,
-          investorId: investor.id,
-          investorWallet: investor.stellarAddress,
-          investmentAmount: "10",
-          expectedReturn: "10",
-          status,
-        });
+      const investment = await source.getRepository(Investment).save({
+        invoiceId: invoice.id,
+        investorId: investor.id,
+        investorWallet: investor.stellarAddress,
+        investmentAmount: "10",
+        expectedReturn: "10",
+        status,
+      });
       await source.getRepository(Investment).softDelete(investment.id);
       await expect(service.deleteInvoice(invoice.id, seller.id)).rejects.toMatchObject({
         code: "invoice_has_dependents",
@@ -106,15 +98,13 @@ suite("atomic draft deletion (#827)", () => {
   );
 
   it("retains linked documents and returns the standard HTTP conflict envelope", async () => {
-    const doc = await source
-      .getRepository(InvoiceDocument)
-      .save({
-        invoiceId: invoice.id,
-        cid: "document",
-        filename: "invoice.pdf",
-        mimeType: "application/pdf",
-        fileSize: 10,
-      });
+    const doc = await source.getRepository(InvoiceDocument).save({
+      invoiceId: invoice.id,
+      cid: "document",
+      filename: "invoice.pdf",
+      mimeType: "application/pdf",
+      fileSize: 10,
+    });
     const app = express();
     const controller = createInvoiceController(service);
     app.delete(
@@ -138,17 +128,15 @@ suite("atomic draft deletion (#827)", () => {
   });
 
   it("blocks secondary listings and an invoice CID even without an investment row", async () => {
-    await source
-      .getRepository(SecondaryListing)
-      .save({
-        invoiceId: invoice.id,
-        sellerWallet: investor.stellarAddress,
-        sellerId: investor.id,
-        quantity: "10",
-        pricePerFraction: "1",
-        totalPrice: "10",
-        expiresAt: invoice.dueDate,
-      });
+    await source.getRepository(SecondaryListing).save({
+      invoiceId: invoice.id,
+      sellerWallet: investor.stellarAddress,
+      sellerId: investor.id,
+      quantity: "10",
+      pricePerFraction: "1",
+      totalPrice: "10",
+      expiresAt: invoice.dueDate,
+    });
     await expect(service.deleteInvoice(invoice.id, seller.id)).rejects.toMatchObject({
       code: "invoice_has_dependents",
     });
@@ -163,13 +151,11 @@ suite("atomic draft deletion (#827)", () => {
     "concurrent invest and delete on %s have one valid outcome",
     async (status) => {
       await source.getRepository(Invoice).update(invoice.id, { status });
-      await source
-        .getRepository(InvestorAcknowledgement)
-        .save({
-          walletAddress: investor.stellarAddress,
-          userId: investor.id,
-          termsVersion: getCurrentTermsVersion(),
-        });
+      await source.getRepository(InvestorAcknowledgement).save({
+        walletAddress: investor.stellarAddress,
+        userId: investor.id,
+        termsVersion: getCurrentTermsVersion(),
+      });
       const investments = new InvestmentService(source);
       const results = await Promise.allSettled([
         service.deleteInvoice(invoice.id, seller.id),

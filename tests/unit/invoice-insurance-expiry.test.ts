@@ -73,7 +73,7 @@ describe("isPolicyActiveAt (issue #777)", () => {
     expect(isPolicyActiveAt({ is_active: true, expiry: -100 }, NOW)).toBe(false);
     expect(isPolicyActiveAt({ is_active: true, expiry: null }, NOW)).toBe(false);
     expect(
-      isPolicyActiveAt({ is_active: true, expiry: "not-a-timestamp" as unknown as number }, NOW),
+      isPolicyActiveAt({ is_active: true, expiry: "not-a-timestamp" as unknown as number }, NOW)
     ).toBe(false);
   });
 
@@ -120,9 +120,7 @@ describe("InvoiceInsuranceService effective expiry (issue #777)", () => {
   });
 
   it("recomputes activity inside the cache TTL when the clock crosses expiry", async () => {
-    const { service, dataSource, advanceSeconds } = setup([
-      makeRow({ expiry: NOW_SECONDS + 30 }),
-    ]);
+    const { service, dataSource, advanceSeconds } = setup([makeRow({ expiry: NOW_SECONDS + 30 })]);
 
     expect((await service.getInvoiceInsurance("inv-1", WALLET))?.isActive).toBe(true);
     expect(dataSource.query).toHaveBeenCalledTimes(1);
@@ -133,9 +131,7 @@ describe("InvoiceInsuranceService effective expiry (issue #777)", () => {
   });
 
   it("does not serve a cached active policy after expiry passes", async () => {
-    const { service, dataSource, advanceSeconds } = setup([
-      makeRow({ expiry: NOW_SECONDS + 5 }),
-    ]);
+    const { service, dataSource, advanceSeconds } = setup([makeRow({ expiry: NOW_SECONDS + 5 })]);
 
     await service.getInvoiceInsurance("inv-1", WALLET);
     await service.getWalletActivePolicies(WALLET);

@@ -53,11 +53,11 @@ describe("Settlement Endpoint Integration", () => {
   let sellerToken: string;
   let otherSellerToken: string;
   let sellerId: string;
-  
+
   beforeAll(async () => {
     sellerKeypair = Keypair.random();
     otherSellerKeypair = Keypair.random();
-    
+
     process.env.JWT_SECRET = "test-jwt-secret-key-for-e2e-tests-only";
     process.env.ADMIN_API_KEY = "test-admin-key";
     process.env.SKIP_KYC_VERIFICATION = "true";
@@ -76,9 +76,20 @@ describe("Settlement Endpoint Integration", () => {
         shutdownTimeoutMs: 15000,
         rateLimit: { enabled: false, windowMs: 60000, max: 1000 },
       },
-      reconciliation: { enabled: false, intervalMs: 30000, batchSize: 25, gracePeriodMs: 60000, maxRuntimeMs: 10000 },
+      reconciliation: {
+        enabled: false,
+        intervalMs: 30000,
+        batchSize: 25,
+        gracePeriodMs: 60000,
+        maxRuntimeMs: 10000,
+      },
       stellar: { network: "testnet", networkPassphrase: "Test SDF Network ; September 2015" },
-      sorobanEscrow: { enabled: false, contractId: null, fundingMode: "wallet_xdr", settlementMode: "wallet_xdr" },
+      sorobanEscrow: {
+        enabled: false,
+        contractId: null,
+        fundingMode: "wallet_xdr",
+        settlementMode: "wallet_xdr",
+      },
       admin: { apiKey: "test-admin-key" },
       ipfs: {
         pinataJwt: "test",
@@ -123,9 +134,11 @@ describe("Settlement Endpoint Integration", () => {
     await dataSource.initialize();
 
     const authService = createAuthService(dataSource, config);
-    
+
     const mockIPFSService = {
-      async uploadFile() { return { hash: "QmMockHash", size: 1024, timestamp: new Date().toISOString() }; }
+      async uploadFile() {
+        return { hash: "QmMockHash", size: 1024, timestamp: new Date().toISOString() };
+      },
     } as unknown as IPFSService;
 
     const invoiceService = createInvoiceService(dataSource, mockIPFSService);
@@ -145,7 +158,7 @@ describe("Settlement Endpoint Integration", () => {
       logger,
       metricsEnabled: false,
     });
-    
+
     // Create sellers
     const seller = new User();
     seller.id = crypto.randomUUID();
@@ -165,7 +178,7 @@ describe("Settlement Endpoint Integration", () => {
     // Tokens
     const { token } = await authService.generateToken(seller);
     sellerToken = token;
-    
+
     const { token: token2 } = await authService.generateToken(otherSeller);
     otherSellerToken = token2;
   });
@@ -221,7 +234,7 @@ describe("Settlement Endpoint Integration", () => {
       .set("Authorization", `Bearer ${otherSellerToken}`)
       .send({ proceeds: "9000.0000" });
     expect(res.status).toBe(403);
-    
+
     // Settle invoice correctly
     res = await request(app)
       .post(`/api/v1/settlements/${invoice.id}`)
@@ -234,7 +247,9 @@ describe("Settlement Endpoint Integration", () => {
     expect(updatedInvoice?.status).toBe(InvoiceStatus.SETTLED);
 
     // Assert each investor return shows 3000
-    const investments = await dataSource.getRepository(Investment).find({ where: { invoiceId: invoice.id } });
+    const investments = await dataSource
+      .getRepository(Investment)
+      .find({ where: { invoiceId: invoice.id } });
     for (const inv of investments) {
       expect(inv.status).toBe(InvestmentStatus.SETTLED);
       // Depending on implementation, return values might be recorded in a specific field, or we check expectedReturn

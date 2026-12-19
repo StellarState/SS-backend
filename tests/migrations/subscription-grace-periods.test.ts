@@ -16,7 +16,9 @@ describe("AddSubscriptionGracePeriods1797610000000", () => {
     await new AddSubscriptionGracePeriods1797610000000().up(queryRunner);
     const sql = calls.join("\n");
 
-    expect(sql).toMatch(/ADD COLUMN "subscription_type" character varying\(64\) NOT NULL DEFAULT 'default'/);
+    expect(sql).toMatch(
+      /ADD COLUMN "subscription_type" character varying\(64\) NOT NULL DEFAULT 'default'/
+    );
     expect(sql).toMatch(/ADD COLUMN "status" character varying\(16\) NOT NULL DEFAULT 'active'/);
     expect(sql).toMatch(/ADD COLUMN "grace_ends_at" TIMESTAMPTZ/);
     expect(sql).toMatch(/ADD COLUMN "expired_at" TIMESTAMPTZ/);
@@ -51,7 +53,13 @@ describe("AddSubscriptionGracePeriods1797610000000", () => {
     await new AddSubscriptionGracePeriods1797610000000().down(queryRunner);
     const sql = calls.join("\n");
 
-    for (const column of ["subscription_type", "status", "grace_ends_at", "expired_at", "status_changed_at"]) {
+    for (const column of [
+      "subscription_type",
+      "status",
+      "grace_ends_at",
+      "expired_at",
+      "status_changed_at",
+    ]) {
       expect(sql).toContain(`DROP COLUMN "${column}"`);
     }
     for (const name of [

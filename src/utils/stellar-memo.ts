@@ -37,7 +37,9 @@ export function validateStellarMemo(
     return null;
   }
   if (!isStellarMemoType(memoType)) {
-    throw new StellarMemoValidationError("Memo type must be one of none, text, id, hash, or return.");
+    throw new StellarMemoValidationError(
+      "Memo type must be one of none, text, id, hash, or return."
+    );
   }
 
   if (memoType === "none") {
@@ -73,7 +75,9 @@ export function validateStellarMemo(
   }
 
   if (!/^[0-9a-f]{64}$/.test(memoValue)) {
-    throw new StellarMemoValidationError(`${memoType} memo must be 32 bytes encoded as lowercase hex.`);
+    throw new StellarMemoValidationError(
+      `${memoType} memo must be 32 bytes encoded as lowercase hex.`
+    );
   }
   return { type: memoType, value: memoValue };
 }

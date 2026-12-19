@@ -181,8 +181,7 @@ export class MarketplaceService {
     const fundingPercentage = percentageNumber(raised, target, { maximum: 100 });
     // Preserve canonical stored yieldBps (including explicit 0); fall back to
     // discountRate-derived basis points only for legacy rows where yieldBps is null.
-    const yieldBps =
-      invoice.yieldBps ?? percentageToBasisPoints(invoice.discountRate || "0");
+    const yieldBps = invoice.yieldBps ?? percentageToBasisPoints(invoice.discountRate || "0");
 
     return {
       id: invoice.id,

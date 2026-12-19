@@ -115,8 +115,7 @@ export async function bootstrap(): Promise<{
     dataSource,
     ipfsService,
     tempDir: path.resolve(
-      process.env.DOCUMENT_EXPORT_SHARED_DIR ??
-        path.join(process.cwd(), "tmp", "document-exports"),
+      process.env.DOCUMENT_EXPORT_SHARED_DIR ?? path.join(process.cwd(), "tmp", "document-exports")
     ),
     signingSecret: config.jwt.secret,
     urlTtlMinutes: 60,
@@ -124,7 +123,7 @@ export async function bootstrap(): Promise<{
     logger,
   });
   const documentExportCleanup = documentExportService.startCleanupSchedule(
-    parsePositiveIntegerEnv("DOCUMENT_EXPORT_CLEANUP_INTERVAL_MS", 60 * 60 * 1000),
+    parsePositiveIntegerEnv("DOCUMENT_EXPORT_CLEANUP_INTERVAL_MS", 60 * 60 * 1000)
   );
   setImmediate(() => void documentExportService.drainQueue());
   // One state machine shared by every service that changes invoice status,
@@ -372,9 +371,13 @@ export async function bootstrap(): Promise<{
   const depthSweep = setInterval(async () => {
     if (sweepingDepth) return;
     sweepingDepth = true;
-    try { await secondaryDepthService.sweep(); }
-    catch (error) { logger.error("Secondary depth sweep failed", { error }); }
-    finally { sweepingDepth = false; }
+    try {
+      await secondaryDepthService.sweep();
+    } catch (error) {
+      logger.error("Secondary depth sweep failed", { error });
+    } finally {
+      sweepingDepth = false;
+    }
   }, DEPTH_SWEEP_INTERVAL_MS);
   depthSweep.unref();
   const secondaryMarketService = createSecondaryMarketService(dataSource, notificationService, {

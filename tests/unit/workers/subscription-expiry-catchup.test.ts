@@ -72,7 +72,9 @@ function createMockSink(): {
   return { sink, sent, dedupeMap };
 }
 
-function makeCandidate(override: Partial<SubscriptionCandidate> & { wallet: string; keyId: string }): SubscriptionCandidate {
+function makeCandidate(
+  override: Partial<SubscriptionCandidate> & { wallet: string; keyId: string }
+): SubscriptionCandidate {
   return {
     keyName: "Test Key",
     minHolding: "100",
@@ -109,9 +111,11 @@ describe("runStartupCatchUpJob", () => {
     const notifier = createSubscriptionExpiryNotifierService({
       notificationService: sink,
       subscriptionSource: {
-        findExpiringCandidates: jest.fn().mockResolvedValue([
-          makeCandidate({ wallet: W, keyId: K, keyName: "Missed Key", expiryDate }),
-        ]),
+        findExpiringCandidates: jest
+          .fn()
+          .mockResolvedValue([
+            makeCandidate({ wallet: W, keyId: K, keyName: "Missed Key", expiryDate }),
+          ]),
       },
       now: () => now,
     });
@@ -133,9 +137,11 @@ describe("runStartupCatchUpJob", () => {
     const notifier = createSubscriptionExpiryNotifierService({
       notificationService: sink,
       subscriptionSource: {
-        findExpiringCandidates: jest.fn().mockResolvedValue([
-          makeCandidate({ wallet: W, keyId: K, keyName: "Soon Key", expiryDate }),
-        ]),
+        findExpiringCandidates: jest
+          .fn()
+          .mockResolvedValue([
+            makeCandidate({ wallet: W, keyId: K, keyName: "Soon Key", expiryDate }),
+          ]),
       },
       now: () => now,
     });
@@ -176,9 +182,11 @@ describe("runStartupCatchUpJob", () => {
     const notifier = createSubscriptionExpiryNotifierService({
       notificationService: sinkWithHistory,
       subscriptionSource: {
-        findExpiringCandidates: jest.fn().mockResolvedValue([
-          makeCandidate({ wallet: W, keyId: K, keyName: "Missed Key", expiryDate }),
-        ]),
+        findExpiringCandidates: jest
+          .fn()
+          .mockResolvedValue([
+            makeCandidate({ wallet: W, keyId: K, keyName: "Missed Key", expiryDate }),
+          ]),
       },
       now: () => now,
     });
@@ -202,7 +210,14 @@ describe("runStartupCatchUpJob", () => {
     const sinkWithHistory: SubscriptionNotificationSink = {
       async createNotification(_userId, _type, _title, _message, _data, dk) {
         if (dk === dedupeKey) throw new Error("duplicate key value violates unique constraint");
-        const r: SentNotification = { userId: _userId, type: _type, title: _title, message: _message, data: _data, dedupeKey: dk };
+        const r: SentNotification = {
+          userId: _userId,
+          type: _type,
+          title: _title,
+          message: _message,
+          data: _data,
+          dedupeKey: dk,
+        };
         sent.push(r);
         return r;
       },
@@ -215,9 +230,11 @@ describe("runStartupCatchUpJob", () => {
     const notifier = createSubscriptionExpiryNotifierService({
       notificationService: sinkWithHistory,
       subscriptionSource: {
-        findExpiringCandidates: jest.fn().mockResolvedValue([
-          makeCandidate({ wallet: W, keyId: K, keyName: "7d Key", expiryDate }),
-        ]),
+        findExpiringCandidates: jest
+          .fn()
+          .mockResolvedValue([
+            makeCandidate({ wallet: W, keyId: K, keyName: "7d Key", expiryDate }),
+          ]),
       },
       now: () => now,
     });
@@ -239,9 +256,11 @@ describe("runStartupCatchUpJob", () => {
     const notifier = createSubscriptionExpiryNotifierService({
       notificationService: sink,
       subscriptionSource: {
-        findExpiringCandidates: jest.fn().mockResolvedValue([
-          makeCandidate({ wallet: W, keyId: K, keyName: "Expired Key", expiryDate }),
-        ]),
+        findExpiringCandidates: jest
+          .fn()
+          .mockResolvedValue([
+            makeCandidate({ wallet: W, keyId: K, keyName: "Expired Key", expiryDate }),
+          ]),
       },
       now: () => now,
     });
@@ -288,9 +307,9 @@ describe("runStartupCatchUpJob", () => {
         return createSubscriptionExpiryNotifierService({
           notificationService: sink,
           subscriptionSource: {
-            findExpiringCandidates: jest.fn().mockResolvedValue([
-              makeCandidate({ wallet: W, keyId: K, expiryDate }),
-            ]),
+            findExpiringCandidates: jest
+              .fn()
+              .mockResolvedValue([makeCandidate({ wallet: W, keyId: K, expiryDate })]),
           },
           now: () => now,
         }).runDailyCheck();
@@ -316,9 +335,11 @@ describe("runStartupCatchUpJob", () => {
     const notifier = createSubscriptionExpiryNotifierService({
       notificationService: sink,
       subscriptionSource: {
-        findExpiringCandidates: jest.fn().mockResolvedValue([
-          makeCandidate({ wallet: W, keyId: K, keyName: "Near Key", expiryDate }),
-        ]),
+        findExpiringCandidates: jest
+          .fn()
+          .mockResolvedValue([
+            makeCandidate({ wallet: W, keyId: K, keyName: "Near Key", expiryDate }),
+          ]),
       },
       now: () => now,
     });
@@ -339,9 +360,11 @@ describe("runStartupCatchUpJob", () => {
     const notifier = createSubscriptionExpiryNotifierService({
       notificationService: sink,
       subscriptionSource: {
-        findExpiringCandidates: jest.fn().mockResolvedValue([
-          makeCandidate({ wallet: W, keyId: K, keyName: "Midnight Miss", expiryDate }),
-        ]),
+        findExpiringCandidates: jest
+          .fn()
+          .mockResolvedValue([
+            makeCandidate({ wallet: W, keyId: K, keyName: "Midnight Miss", expiryDate }),
+          ]),
       },
       now: () => now,
     });
@@ -446,7 +469,9 @@ describe("scheduleSubscriptionExpiryJob", () => {
 
   it("AC-5: stop() prevents catch-up and scheduled runs from firing", () => {
     const mockDailyCheck = jest.fn();
-    const notifier = { runDailyCheck: mockDailyCheck } as unknown as SubscriptionExpiryNotifierService;
+    const notifier = {
+      runDailyCheck: mockDailyCheck,
+    } as unknown as SubscriptionExpiryNotifierService;
 
     const scheduler = scheduleSubscriptionExpiryJob(notifier, silentLogger());
     // Stop immediately, before any timers fire
@@ -479,13 +504,11 @@ describe("scheduleSubscriptionExpiryJob", () => {
       });
     });
 
-    const notifier = { runDailyCheck: mockDailyCheck } as unknown as SubscriptionExpiryNotifierService;
+    const notifier = {
+      runDailyCheck: mockDailyCheck,
+    } as unknown as SubscriptionExpiryNotifierService;
 
-    const scheduler = scheduleSubscriptionExpiryJob(
-      notifier,
-      silentLogger(),
-      () => new Date()
-    );
+    const scheduler = scheduleSubscriptionExpiryJob(notifier, silentLogger(), () => new Date());
 
     // Trigger catch-up (fails silently)
     await jest.advanceTimersByTimeAsync(1);
@@ -597,8 +620,7 @@ describe("Cross-replica deduplication", () => {
 
     // The other replica treated the constraint error as a duplicate
     const totalNotified = (resA?.notified7d ?? 0) + (resB?.notified7d ?? 0);
-    const totalDuped =
-      (resA?.skippedDuplicate ?? 0) + (resB?.skippedDuplicate ?? 0);
+    const totalDuped = (resA?.skippedDuplicate ?? 0) + (resB?.skippedDuplicate ?? 0);
     expect(totalNotified).toBe(1);
     expect(totalDuped).toBe(1);
   });

@@ -40,7 +40,10 @@ describe("SellerService", () => {
       find: jest.fn().mockResolvedValue(invoices),
     };
 
-    const sellerService = new SellerService(mockInvoiceRepository as any, { find: jest.fn().mockResolvedValue([]) } as any);
+    const sellerService = new SellerService(
+      mockInvoiceRepository as any,
+      { find: jest.fn().mockResolvedValue([]) } as any
+    );
     const dashboard = await sellerService.getDashboard("seller-1");
 
     expect(dashboard.invoices[0].fundingDeadline).toEqual(storedDeadline);
@@ -100,7 +103,11 @@ describe("SellerService", () => {
           makeInvoice("b", InvoiceStatus.SETTLED, "450.0000"),
         ],
         [
-          { invoiceId: "a", totalSettlementAmount: "1000.1000", totalDistributedAmount: "990.0999" },
+          {
+            invoiceId: "a",
+            totalSettlementAmount: "1000.1000",
+            totalDistributedAmount: "990.0999",
+          },
           { invoiceId: "b", totalSettlementAmount: "500.2002", totalDistributedAmount: "495.2001" },
         ]
       );

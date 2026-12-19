@@ -1,11 +1,9 @@
 import winston from "winston";
 
 const STELLAR_SECRET_KEY_PATTERN = /\bS[A-Z0-9]{55}\b/g;
-const STELLAR_SECRET_KEY_REDACTED =
-  "S*******************************************************";
+const STELLAR_SECRET_KEY_REDACTED = "S*******************************************************";
 
-const JWT_PATTERN =
-  /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/g;
+const JWT_PATTERN = /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/g;
 
 const BEARER_PATTERN = /Bearer\s+[A-Za-z0-9_\-.~+/]+=*/gi;
 const BASIC_AUTH_PATTERN = /Basic\s+[A-Za-z0-9+/=]+/gi;
@@ -72,11 +70,7 @@ function replaceWithReset(
 }
 
 function redactStringValue(value: string): string {
-  let result = replaceWithReset(
-    value,
-    STELLAR_SECRET_KEY_PATTERN,
-    STELLAR_SECRET_KEY_REDACTED
-  );
+  let result = replaceWithReset(value, STELLAR_SECRET_KEY_PATTERN, STELLAR_SECRET_KEY_REDACTED);
   result = replaceWithReset(result, BEARER_PATTERN, "Bearer ***");
   result = replaceWithReset(result, BASIC_AUTH_PATTERN, "Basic ***");
   result = replaceWithReset(result, JWT_PATTERN, "eyJ***.eyJ***.***");

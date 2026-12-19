@@ -35,7 +35,9 @@ export class DocumentExportController {
       const job = await this.documentExportService.getJobStatus(jobId, user.id);
       // A job for another invoice or another user is reported as missing.
       if (!job || job.invoiceId !== req.params.id) {
-        return res.status(404).json({ error: { code: "export_job_not_found", message: "Export job not found" } });
+        return res
+          .status(404)
+          .json({ error: { code: "export_job_not_found", message: "Export job not found" } });
       }
 
       return res.status(200).json({ success: true, data: serializeJob(job) });
@@ -54,7 +56,9 @@ export class DocumentExportController {
       const jobId = req.params.jobId as string;
       const existing = await this.documentExportService.getJobStatus(jobId, user.id);
       if (!existing || existing.invoiceId !== req.params.id) {
-        return res.status(404).json({ error: { code: "export_job_not_found", message: "Export job not found" } });
+        return res
+          .status(404)
+          .json({ error: { code: "export_job_not_found", message: "Export job not found" } });
       }
 
       const job = await this.documentExportService.cancelJob(jobId, user.id);
@@ -69,7 +73,9 @@ export class DocumentExportController {
       const jobId = req.params.jobId as string;
       const token = req.query.token as string | undefined;
       if (!token) {
-        return res.status(400).json({ error: { code: "missing_token", message: "token query param is required" } });
+        return res
+          .status(400)
+          .json({ error: { code: "missing_token", message: "token query param is required" } });
       }
 
       const zipPath = await this.documentExportService.getDownloadPath(jobId, token);

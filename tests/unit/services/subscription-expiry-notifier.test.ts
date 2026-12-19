@@ -33,7 +33,9 @@ function createMockNotificationSink(): {
   const sink: SubscriptionNotificationSink = {
     async createNotification(userId, type, title, message, data, dedupeKey) {
       if (dedupeKey && dedupeMap.has(dedupeKey)) {
-        throw new Error(`duplicate key value violates unique constraint "uq_notifications_dedupe_key"`);
+        throw new Error(
+          `duplicate key value violates unique constraint "uq_notifications_dedupe_key"`
+        );
       }
       const record: SentNotification = {
         userId,

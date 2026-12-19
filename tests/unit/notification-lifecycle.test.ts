@@ -403,8 +403,20 @@ describe("notification service (#467)", () => {
       expect(repository.create).toHaveBeenCalledTimes(2);
       expect(repository.save).toHaveBeenCalledTimes(1);
       expect(repository.save).toHaveBeenCalledWith([
-        { userId: "a", type: NotificationType.INVOICE_SETTLED, title: "t", message: "m", data: null },
-        { userId: "b", type: NotificationType.INVOICE_SETTLED, title: "t", message: "m", data: null },
+        {
+          userId: "a",
+          type: NotificationType.INVOICE_SETTLED,
+          title: "t",
+          message: "m",
+          data: null,
+        },
+        {
+          userId: "b",
+          type: NotificationType.INVOICE_SETTLED,
+          title: "t",
+          message: "m",
+          data: null,
+        },
       ]);
     });
   });

@@ -215,10 +215,7 @@ describe("SubscriptionStatusService cache metadata lifetime (issue #774)", () =>
     };
   }
 
-  const wallets = Array.from(
-    { length: 5 },
-    (_, i) => `GWALLET${String(i).padStart(49, "0")}`
-  );
+  const wallets = Array.from({ length: 5 }, (_, i) => `GWALLET${String(i).padStart(49, "0")}`);
 
   it("drops bookkeeping when a cached reading expires", async () => {
     const { service, cache, calls, advance } = setup();

@@ -8,12 +8,7 @@ import {
 } from "typeorm";
 
 export type KeyMergeProposalStatus =
-  | "pending"
-  | "approved"
-  | "rejected"
-  | "executed"
-  | "completed"
-  | "expired";
+  "pending" | "approved" | "rejected" | "executed" | "completed" | "expired";
 
 export interface KeyMergeVoteTally {
   votesFor: string;

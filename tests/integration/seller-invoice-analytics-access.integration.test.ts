@@ -37,7 +37,11 @@ class InMemoryInvoiceRepository implements InvoiceRepository {
   }
 
   async find(options: {
-    where: { sellerId?: string; status?: InvoiceStatus; id?: ReturnType<typeof import("typeorm").In<string>> };
+    where: {
+      sellerId?: string;
+      status?: InvoiceStatus;
+      id?: ReturnType<typeof import("typeorm").In<string>>;
+    };
     skip?: number;
     take?: number;
     order?: Record<string, "ASC" | "DESC">;
@@ -85,12 +89,18 @@ class InMemoryInvestmentRepository {
   createQueryBuilder(alias: string) {
     const self = this;
     const queryBuilder: any = {
-      leftJoinAndSelect: function() { return queryBuilder; },
-      where: function(condition: string, params: { invoiceId: string }) {
-        queryBuilder.filtered = [...self.investments.values()].filter((inv) => inv.invoiceId === params.invoiceId);
+      leftJoinAndSelect: function () {
         return queryBuilder;
       },
-      andWhere: function() { return queryBuilder; },
+      where: function (condition: string, params: { invoiceId: string }) {
+        queryBuilder.filtered = [...self.investments.values()].filter(
+          (inv) => inv.invoiceId === params.invoiceId
+        );
+        return queryBuilder;
+      },
+      andWhere: function () {
+        return queryBuilder;
+      },
       getMany: async () => queryBuilder.filtered || [],
       filtered: [] as Investment[],
     };

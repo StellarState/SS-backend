@@ -136,8 +136,7 @@ export class EventIndexerService {
       dependencies.network,
       dependencies.rpcUrl
     );
-    this.newStreamBackfillPolicy =
-      dependencies.newStreamBackfillPolicy ?? "backfill_from_genesis";
+    this.newStreamBackfillPolicy = dependencies.newStreamBackfillPolicy ?? "backfill_from_genesis";
     this.checkpointId = EventIndexerService.deriveCheckpointKey(
       this.network,
       this.normalizedContractIds
@@ -238,7 +237,8 @@ export class EventIndexerService {
     const contractIdStr = rawEvent.contractId
       ? typeof rawRecord.contractId === "string"
         ? (rawRecord.contractId as string)
-        : typeof (rawEvent.contractId as unknown as { contractId?: () => string }).contractId === "function"
+        : typeof (rawEvent.contractId as unknown as { contractId?: () => string }).contractId ===
+            "function"
           ? (rawEvent.contractId as unknown as { contractId: () => string }).contractId()
           : String(rawEvent.contractId)
       : "";
@@ -300,7 +300,9 @@ export class EventIndexerService {
         }
 
         const response = await this.rpcServer.getEvents(params);
-        const responseWithCursor = response as SorobanRpc.Api.GetEventsResponse & { cursor?: string };
+        const responseWithCursor = response as SorobanRpc.Api.GetEventsResponse & {
+          cursor?: string;
+        };
 
         this.latestObservedLedger = Math.max(this.latestObservedLedger, response.latestLedger ?? 0);
         this.latestLedgerSeen = Math.max(this.latestLedgerSeen, response.latestLedger ?? 0);
@@ -390,11 +392,13 @@ export class EventIndexerService {
             })
           : null;
 
-        const receipts = !existing?.processed && this.dataSource?.options.type === "postgres"
-          ? await this.dataSource.query(
-              `SELECT 1 FROM event_replay_receipts WHERE source = $1 AND scope = $2 AND event_id = $3`,
-              ["soroban_event_logs", incoming.contractId, eventId],
-            ) : [];
+        const receipts =
+          !existing?.processed && this.dataSource?.options.type === "postgres"
+            ? await this.dataSource.query(
+                `SELECT 1 FROM event_replay_receipts WHERE source = $1 AND scope = $2 AND event_id = $3`,
+                ["soroban_event_logs", incoming.contractId, eventId]
+              )
+            : [];
         if (existing?.processed || receipts.length > 0) {
           processedCount++;
           continue;
@@ -546,18 +550,21 @@ export class EventIndexerService {
   private resolveLedgerTime(
     event: DecodedSorobanEvent,
     eventId: string,
-    stored: Date | null | undefined,
+    stored: Date | null | undefined
   ): LedgerTimeResult {
     const incoming = parseLedgerTime(event.ledgerClosedAt);
     if (stored) {
       const storedTime = new Date(stored);
       if (incoming.ok && incoming.value.getTime() !== storedTime.getTime()) {
         recordReliabilityMetric("indexer_ledger_time_conflicts");
-        this.logger.warn("Replayed event carried a different ledger time; keeping the stored value", {
-          eventId,
-          storedLedgerClosedAt: storedTime.toISOString(),
-          replayedLedgerClosedAt: incoming.value.toISOString(),
-        });
+        this.logger.warn(
+          "Replayed event carried a different ledger time; keeping the stored value",
+          {
+            eventId,
+            storedLedgerClosedAt: storedTime.toISOString(),
+            replayedLedgerClosedAt: incoming.value.toISOString(),
+          }
+        );
       }
       return { ok: true, value: storedTime };
     }
@@ -573,7 +580,7 @@ export class EventIndexerService {
     event: DecodedSorobanEvent,
     eventId: string,
     existingLog: SorobanEventLog | null,
-    reason: InvalidLedgerTimeReason,
+    reason: InvalidLedgerTimeReason
   ): Promise<void> {
     const quarantineReason = `invalid_ledger_time:${reason}`;
     recordReliabilityMetric("indexer_events_quarantined");
@@ -590,7 +597,7 @@ export class EventIndexerService {
       if (existingLog.quarantinedAt) return;
       await this.eventLogRepository.update(
         { eventId },
-        { quarantineReason, quarantinedAt: new Date() },
+        { quarantineReason, quarantinedAt: new Date() }
       );
       return;
     }
@@ -610,7 +617,7 @@ export class EventIndexerService {
         processed: false,
         quarantineReason,
         quarantinedAt: new Date(),
-      }),
+      })
     );
   }
 
@@ -639,7 +646,7 @@ export class EventIndexerService {
              ${fencingToken ? `AND "soroban_indexer_checkpoints"."fencing_token" = ?` : ""}`,
             fencingToken
               ? [checkpointKey, ledgerSequence.toString(), fencingToken]
-              : [checkpointKey, ledgerSequence.toString()],
+              : [checkpointKey, ledgerSequence.toString()]
           );
         } else {
           await this.checkpointRepository.query(
@@ -653,7 +660,7 @@ export class EventIndexerService {
              ${fencingToken ? `AND "soroban_indexer_checkpoints"."fencing_token" = $3` : ""}`,
             fencingToken
               ? [checkpointKey, ledgerSequence.toString(), fencingToken]
-              : [checkpointKey, ledgerSequence.toString()],
+              : [checkpointKey, ledgerSequence.toString()]
           );
         }
         if (fencingToken) {
@@ -683,7 +690,7 @@ export class EventIndexerService {
             ...(checkpoint ?? {}),
             checkpointKey,
             ledgerSequence: ledgerSequence.toString(),
-          }),
+          })
         );
       }
     }
@@ -718,10 +725,10 @@ export class EventIndexerService {
         fencingToken: () => '"fencing_token" + 1',
       })
       .where("checkpoint_key = :checkpointKey", { checkpointKey: this.checkpointId })
-      .andWhere(
-        "(lease_expires_at IS NULL OR lease_expires_at <= :now OR lease_owner = :owner)",
-        { now, owner: this.leaseOwner }
-      )
+      .andWhere("(lease_expires_at IS NULL OR lease_expires_at <= :now OR lease_owner = :owner)", {
+        now,
+        owner: this.leaseOwner,
+      })
       .execute();
     if ((claimed.affected ?? 0) !== 1) return null;
     const row = await repository.findOne({ where: { checkpointKey: this.checkpointId } });

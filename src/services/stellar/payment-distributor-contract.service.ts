@@ -192,7 +192,9 @@ export class PaymentDistributorContractService {
 
     // Submit and map Soroban RPC errors to ServiceError with retryability
     try {
-      const submitted = (await this.rpcServer.sendTransaction(prepared)) as SorobanRpc.Api.SendTransactionResponse;
+      const submitted = (await this.rpcServer.sendTransaction(
+        prepared
+      )) as SorobanRpc.Api.SendTransactionResponse;
       if (submitted.status === "ERROR") {
         // Map to a ServiceError (non-retryable transaction rejection)
         throw mapSorobanError(submitted, {
@@ -201,7 +203,9 @@ export class PaymentDistributorContractService {
       }
 
       for (let attempt = 0; attempt < this.confirmationAttempts; attempt++) {
-        const result = (await this.rpcServer.getTransaction(submitted.hash)) as SorobanRpc.Api.GetTransactionResponse;
+        const result = (await this.rpcServer.getTransaction(
+          submitted.hash
+        )) as SorobanRpc.Api.GetTransactionResponse;
         if (result.status === "SUCCESS") {
           this.logger.info("Payment distribution confirmed on-chain.", {
             invoice_id: input.invoiceId,

@@ -31,11 +31,17 @@ export const SUBSCRIPTION_STATUS_CACHE_TTL_SECONDS = 30;
  */
 export const MAX_SUBSCRIPTION_STATUS_CACHE_TTL_SECONDS = 300;
 
-export function loadSubscriptionStatusCacheTtlSeconds(env: NodeJS.ProcessEnv = process.env): number {
+export function loadSubscriptionStatusCacheTtlSeconds(
+  env: NodeJS.ProcessEnv = process.env
+): number {
   const raw = env.SUBSCRIPTION_STATUS_CACHE_TTL_SECONDS?.trim();
   if (!raw) return SUBSCRIPTION_STATUS_CACHE_TTL_SECONDS;
   const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_SUBSCRIPTION_STATUS_CACHE_TTL_SECONDS) {
+  if (
+    !Number.isSafeInteger(value) ||
+    value < 1 ||
+    value > MAX_SUBSCRIPTION_STATUS_CACHE_TTL_SECONDS
+  ) {
     throw new Error(
       `SUBSCRIPTION_STATUS_CACHE_TTL_SECONDS must be an integer between 1 and ${MAX_SUBSCRIPTION_STATUS_CACHE_TTL_SECONDS}.`
     );
@@ -320,7 +326,6 @@ export class SubscriptionStatusService implements ContractEventHandler {
     await this.invalidate({ kind: "all" });
   }
 
-
   private async graceMsFor(input: { wallet: string; keyId: string }): Promise<number> {
     if (!this.gracePolicy) return 0;
     let type: string | null = null;
@@ -364,7 +369,11 @@ export class SubscriptionStatusService implements ContractEventHandler {
     const subscribed = holdsMinimum && evaluation.accessGranted;
     const state: SubscriptionAccessState = holdsMinimum ? evaluation.state : "insufficient_holding";
     const changesAt =
-      evaluation.state === "active" ? expiresAt : evaluation.state === "grace" ? evaluation.graceEndsAt : null;
+      evaluation.state === "active"
+        ? expiresAt
+        : evaluation.state === "grace"
+          ? evaluation.graceEndsAt
+          : null;
 
     const daysRemaining =
       subscribed && expiryLedger !== null && expiryLedger > ledger
@@ -394,7 +403,8 @@ export class SubscriptionStatusService implements ContractEventHandler {
     try {
       if (value === null || value === undefined) return new Decimal(0);
       if (typeof value === "bigint") return new Decimal(value.toString());
-      if (typeof value === "number") return Number.isFinite(value) ? new Decimal(value) : new Decimal(0);
+      if (typeof value === "number")
+        return Number.isFinite(value) ? new Decimal(value) : new Decimal(0);
       return new Decimal(String(value).trim() || "0");
     } catch {
       return new Decimal(0);
@@ -425,7 +435,14 @@ export function statusCacheKey(wallet: string, keyId: string): string {
   return `status:${wallet}:${keyId}`;
 }
 
-export const HOLDING_EVENT_WALLET_FIELDS = ["wallet", "holder", "owner", "account", "subscriber", "address"];
+export const HOLDING_EVENT_WALLET_FIELDS = [
+  "wallet",
+  "holder",
+  "owner",
+  "account",
+  "subscriber",
+  "address",
+];
 export const HOLDING_EVENT_KEY_FIELDS = ["key_id", "keyId", "key_address", "keyAddress", "key"];
 
 /**

@@ -30,7 +30,11 @@ describe("Invoice Model - Issue #324 Enhancements", () => {
     inv2.id = "inv-2";
     inv2.status = InvoiceStatus.DRAFT;
 
-    const updated = await Invoice.batchUpdateStatus([inv1, inv2], InvoiceStatus.REJECTED, "Invalid document");
+    const updated = await Invoice.batchUpdateStatus(
+      [inv1, inv2],
+      InvoiceStatus.REJECTED,
+      "Invalid document"
+    );
 
     expect(updated[0].status).toBe(InvoiceStatus.REJECTED);
     expect(updated[0].rejectionReason).toBe("Invalid document");

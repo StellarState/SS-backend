@@ -6,10 +6,7 @@ import { SettlementEvent } from "../models/SettlementEvent.model";
 import { NotificationType } from "../types/enums";
 import { HttpError } from "../utils/http-error";
 import type { NotificationInput } from "../lib/invoice-notifications";
-import type {
-  DedupedNotification,
-  DedupedNotificationStore,
-} from "../lib/notification-dispatcher";
+import type { DedupedNotification, DedupedNotificationStore } from "../lib/notification-dispatcher";
 
 export interface NotificationPage {
   data: Notification[];
@@ -153,14 +150,16 @@ class TypeOrmNotificationRepository implements NotificationRepositoryContract {
   }
 
   async createMany(entries: NotificationInput[]): Promise<void> {
-    const entities = entries.map(entry => this.repository.create({
-      userId: entry.userId,
-      type: entry.type,
-      title: entry.title,
-      message: entry.message,
-      data: entry.data || null,
-      ...(entry.dedupeKey !== undefined ? { dedupeKey: entry.dedupeKey } : {}),
-    }));
+    const entities = entries.map((entry) =>
+      this.repository.create({
+        userId: entry.userId,
+        type: entry.type,
+        title: entry.title,
+        message: entry.message,
+        data: entry.data || null,
+        ...(entry.dedupeKey !== undefined ? { dedupeKey: entry.dedupeKey } : {}),
+      })
+    );
     await this.repository.save(entities);
   }
 
@@ -176,7 +175,10 @@ class TypeOrmNotificationRepository implements NotificationRepositoryContract {
     const wallet = walletAddress && walletAddress !== userId ? walletAddress : null;
     const result = wallet
       ? await this.repository.update(
-          [{ userId, read: false }, { userId: wallet, read: false }] as unknown as FindOptionsWhere<Notification>,
+          [
+            { userId, read: false },
+            { userId: wallet, read: false },
+          ] as unknown as FindOptionsWhere<Notification>,
           { read: true }
         )
       : await this.repository.update({ userId, read: false }, { read: true });
@@ -187,7 +189,10 @@ class TypeOrmNotificationRepository implements NotificationRepositoryContract {
       try {
         const kycRepo = this.dataSource.getRepository(KycEvent);
         const res = await kycRepo.update(
-          [{ walletAddress: walletAddress || userId, read: false }, { userId, read: false }] as unknown as FindOptionsWhere<KycEvent>,
+          [
+            { walletAddress: walletAddress || userId, read: false },
+            { userId, read: false },
+          ] as unknown as FindOptionsWhere<KycEvent>,
           { read: true }
         );
         affected += res?.affected ?? 0;
@@ -198,7 +203,10 @@ class TypeOrmNotificationRepository implements NotificationRepositoryContract {
       try {
         const investRepo = this.dataSource.getRepository(InvestmentEvent);
         const res = await investRepo.update(
-          [{ walletAddress: walletAddress || userId, read: false }, { userId, read: false }] as unknown as FindOptionsWhere<InvestmentEvent>,
+          [
+            { walletAddress: walletAddress || userId, read: false },
+            { userId, read: false },
+          ] as unknown as FindOptionsWhere<InvestmentEvent>,
           { read: true }
         );
         affected += res?.affected ?? 0;
@@ -209,7 +217,10 @@ class TypeOrmNotificationRepository implements NotificationRepositoryContract {
       try {
         const settleRepo = this.dataSource.getRepository(SettlementEvent);
         const res = await settleRepo.update(
-          [{ walletAddress: walletAddress || userId, read: false }, { userId, read: false }] as unknown as FindOptionsWhere<SettlementEvent>,
+          [
+            { walletAddress: walletAddress || userId, read: false },
+            { userId, read: false },
+          ] as unknown as FindOptionsWhere<SettlementEvent>,
           { read: true }
         );
         affected += res?.affected ?? 0;
@@ -233,8 +244,6 @@ class TypeOrmNotificationRepository implements NotificationRepositoryContract {
     }
     return updated;
   }
-
-
 
   async list(options: ListNotificationsOptions): Promise<NotificationPage> {
     const {
@@ -369,7 +378,9 @@ class TypeOrmNotificationRepository implements NotificationRepositoryContract {
         const last = data[data.length - 1];
         const nextCursor =
           hasMore && last
-            ? Buffer.from(`${(last.createdAt || last.timestamp).toISOString()}::${last.id}`).toString("base64")
+            ? Buffer.from(
+                `${(last.createdAt || last.timestamp).toISOString()}::${last.id}`
+              ).toString("base64")
             : null;
 
         return {

@@ -16,7 +16,11 @@ export class CreateInvestorRiskProfileTable1754200000000 implements MigrationInt
     try {
       logger.info("migration.start", { name: MIGRATION_NAME, direction: "up" });
 
-      await this.ensureTable(queryRunner, "investor_risk_profiles", this.createInvestorRiskProfilesTable);
+      await this.ensureTable(
+        queryRunner,
+        "investor_risk_profiles",
+        this.createInvestorRiskProfilesTable
+      );
 
       logger.info("migration.complete", { name: MIGRATION_NAME, direction: "up" });
     } catch (error) {
@@ -26,9 +30,14 @@ export class CreateInvestorRiskProfileTable1754200000000 implements MigrationInt
         error,
       });
       const message = error instanceof Error ? error.message : String(error);
-      throw new AppError(500, `Migration "${MIGRATION_NAME}" failed: ${message}`, "MIGRATION_FAILED", {
-        name: MIGRATION_NAME,
-      });
+      throw new AppError(
+        500,
+        `Migration "${MIGRATION_NAME}" failed: ${message}`,
+        "MIGRATION_FAILED",
+        {
+          name: MIGRATION_NAME,
+        }
+      );
     }
   }
 

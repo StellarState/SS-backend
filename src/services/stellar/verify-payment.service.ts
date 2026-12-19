@@ -190,7 +190,8 @@ export class VerifyPaymentService {
         if (
           ((lockedInvestment.stellarMemoType !== null &&
             lockedInvestment.stellarMemoType !== undefined) ||
-            (lockedInvestment.stellarMemo !== null && lockedInvestment.stellarMemo !== undefined)) &&
+            (lockedInvestment.stellarMemo !== null &&
+              lockedInvestment.stellarMemo !== undefined)) &&
           !isInvestmentFundingMemo(
             lockedInvestment.stellarMemoType,
             lockedInvestment.stellarMemo,
@@ -438,7 +439,11 @@ export class VerifyPaymentService {
 
     const match = matchingOperations[0];
     if (match.amount === null) {
-      throw new ServiceError("invalid_payment", "Matched Stellar payment is missing its amount.", 422);
+      throw new ServiceError(
+        "invalid_payment",
+        "Matched Stellar payment is missing its amount.",
+        422
+      );
     }
 
     return {

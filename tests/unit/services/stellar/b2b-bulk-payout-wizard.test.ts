@@ -15,17 +15,21 @@ describe("BulkPayoutWizard (Enterprise Bulk Affiliate Payout Distribution)", () 
 
   function createMockRpc(status: "SUCCESS" | "FAILED" = "SUCCESS") {
     return {
-      getAccount: jest.fn().mockResolvedValue(new Account(Keypair.fromSecret(platformSecretKey).publicKey(), "1")),
+      getAccount: jest
+        .fn()
+        .mockResolvedValue(new Account(Keypair.fromSecret(platformSecretKey).publicKey(), "1")),
       prepareTransaction: jest.fn().mockImplementation(async (tx) => tx),
       sendTransaction: jest.fn().mockResolvedValue({ status: "PENDING", hash: "tx-hash" }),
       getTransaction: jest.fn().mockResolvedValue({ status, ledger: 77 }),
     } as any;
   }
 
-  function createWizard(overrides: Partial<{
-    rpcStatus: "SUCCESS" | "FAILED";
-    chunkSize: number;
-  }> = {}) {
+  function createWizard(
+    overrides: Partial<{
+      rpcStatus: "SUCCESS" | "FAILED";
+      chunkSize: number;
+    }> = {}
+  ) {
     const rpc = createMockRpc(overrides.rpcStatus ?? "SUCCESS");
     return new BulkPayoutWizard({
       contractId,
@@ -220,9 +224,7 @@ describe("BulkPayoutWizard (Enterprise Bulk Affiliate Payout Distribution)", () 
       const retryable = wizard.getRetryablePayouts(result);
 
       expect(retryable).toHaveLength(10);
-      expect(retryable.map((r) => r.address).sort()).toEqual(
-        payouts.map((p) => p.address).sort()
-      );
+      expect(retryable.map((r) => r.address).sort()).toEqual(payouts.map((p) => p.address).sort());
       expect(retryable.map((r) => r.amountStroops).sort()).toEqual(
         payouts.map((p) => p.amountStroops).sort()
       );
@@ -247,7 +249,9 @@ describe("BulkPayoutWizard (Enterprise Bulk Affiliate Payout Distribution)", () 
     it("handles partial failure in multi-batch scenario", async () => {
       let callCount = 0;
       const mockRpc = {
-        getAccount: jest.fn().mockResolvedValue(new Account(Keypair.fromSecret(platformSecretKey).publicKey(), "1")),
+        getAccount: jest
+          .fn()
+          .mockResolvedValue(new Account(Keypair.fromSecret(platformSecretKey).publicKey(), "1")),
         prepareTransaction: jest.fn().mockImplementation(async (tx) => tx),
         sendTransaction: jest.fn().mockResolvedValue({ status: "PENDING", hash: "tx-hash" }),
         getTransaction: jest.fn().mockImplementation(async () => {

@@ -49,9 +49,7 @@ export class RoyaltyAnalyticsService {
     const { from, to } = filter;
 
     // Build a shared date-filter clause for all queries
-    const applyDateFilter = (
-      qb: ReturnType<Repository<RoyaltyEvent>["createQueryBuilder"]>
-    ) => {
+    const applyDateFilter = (qb: ReturnType<Repository<RoyaltyEvent>["createQueryBuilder"]>) => {
       if (from) {
         qb.andWhere("r.paid_at >= :from", { from });
       }

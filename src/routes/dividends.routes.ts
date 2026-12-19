@@ -260,7 +260,11 @@ export function createDividendsRouter({
         next(
           error instanceof AppError
             ? error
-            : new AppError(500, "Failed to retrieve claimable dividends", "DIVIDEND_CLAIMABLE_ERROR")
+            : new AppError(
+                500,
+                "Failed to retrieve claimable dividends",
+                "DIVIDEND_CLAIMABLE_ERROR"
+              )
         );
       }
     }
@@ -287,7 +291,10 @@ export function createDividendsRouter({
         const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 20;
         const cursor = req.query.cursor ? String(req.query.cursor) : null;
 
-        const page = await requireDividendService().getClaimHistory(holderWallet, { limit, cursor });
+        const page = await requireDividendService().getClaimHistory(holderWallet, {
+          limit,
+          cursor,
+        });
 
         res.status(200).json({
           success: true,
@@ -301,7 +308,11 @@ export function createDividendsRouter({
         next(
           error instanceof AppError
             ? error
-            : new AppError(500, "Failed to retrieve dividend claim history", "DIVIDEND_CLAIMS_ERROR")
+            : new AppError(
+                500,
+                "Failed to retrieve dividend claim history",
+                "DIVIDEND_CLAIMS_ERROR"
+              )
         );
       }
     }
@@ -340,7 +351,11 @@ export function createDividendsRouter({
 
   function requireDividendService(): DividendDistributionService {
     if (!dividendDistributionService) {
-      throw new AppError(503, "Dividend distribution tracking is unavailable.", "DIVIDENDS_UNAVAILABLE");
+      throw new AppError(
+        503,
+        "Dividend distribution tracking is unavailable.",
+        "DIVIDENDS_UNAVAILABLE"
+      );
     }
     return dividendDistributionService;
   }

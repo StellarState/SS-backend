@@ -77,9 +77,7 @@ export function createSubscriptionsRouter({
           return;
         }
         if (!STELLAR_ADDRESS_PATTERN.test(wallet)) {
-          next(
-            new AppError(400, "'wallet' must be a valid Stellar address.", "INVALID_WALLET")
-          );
+          next(new AppError(400, "'wallet' must be a valid Stellar address.", "INVALID_WALLET"));
           return;
         }
         if (!keyId) {
@@ -88,7 +86,11 @@ export function createSubscriptionsRouter({
         }
         if (!KEY_ID_PATTERN.test(keyId)) {
           next(
-            new AppError(400, "'key_id' must be a valid contract or key identifier.", "INVALID_KEY_ID")
+            new AppError(
+              400,
+              "'key_id' must be a valid contract or key identifier.",
+              "INVALID_KEY_ID"
+            )
           );
           return;
         }

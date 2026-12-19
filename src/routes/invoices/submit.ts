@@ -32,14 +32,12 @@ export async function submitInvoice(
     }
 
     // KYC approval required before invoice submission is permitted
-    const appConfig = (req.app?.get?.("config") as AppConfig | undefined);
+    const appConfig = req.app?.get?.("config") as AppConfig | undefined;
     const skipKyc =
-      config?.kyc?.skipVerification === true ||
-      appConfig?.kyc?.skipVerification === true;
+      config?.kyc?.skipVerification === true || appConfig?.kyc?.skipVerification === true;
 
     if (!skipKyc) {
-      const isApproved =
-        user.kycStatus === KYCStatus.APPROVED || user.isKycVerified === true;
+      const isApproved = user.kycStatus === KYCStatus.APPROVED || user.isKycVerified === true;
       if (!isApproved) {
         return res.status(403).json({
           error: {

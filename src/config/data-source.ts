@@ -27,7 +27,7 @@ function assertValidDataSource(source: unknown): asserts source is DataSource {
       500,
       "DataSource is not properly initialized. Check database configuration.",
       "DATASOURCE_INVALID",
-      { received: typeof source },
+      { received: typeof source }
     );
   }
 
@@ -36,7 +36,7 @@ function assertValidDataSource(source: unknown): asserts source is DataSource {
     throw new AppError(
       500,
       "DataSource is missing required TypeORM methods.",
-      "DATASOURCE_SHAPE_INVALID",
+      "DATASOURCE_SHAPE_INVALID"
     );
   }
 }
@@ -52,14 +52,18 @@ function describeDataSource(source: DataSource): Record<string, unknown> {
     driver: driverType,
     environment: process.env.NODE_ENV ?? "development",
     production: isProduction,
-    auto_migrations: (source.options as { migrationsRun?: boolean } | undefined)?.migrationsRun === true,
+    auto_migrations:
+      (source.options as { migrationsRun?: boolean } | undefined)?.migrationsRun === true,
   };
 }
 
 async function initializeInternal(source: DataSource): Promise<DataSource> {
   try {
     if (source.isInitialized) {
-      logger.debug("DataSource already initialized, reusing connection", describeDataSource(source));
+      logger.debug(
+        "DataSource already initialized, reusing connection",
+        describeDataSource(source)
+      );
       return source;
     }
 
@@ -82,7 +86,7 @@ async function initializeInternal(source: DataSource): Promise<DataSource> {
       500,
       `DataSource initialization failed: ${reason}`,
       "DATASOURCE_INIT_FAILED",
-      { reason },
+      { reason }
     );
   }
 }
@@ -94,7 +98,10 @@ async function initializeInternal(source: DataSource): Promise<DataSource> {
  */
 export async function initializeDataSource(): Promise<DataSource> {
   if (dataSource.isInitialized) {
-    logger.debug("DataSource already initialized, reusing connection", describeDataSource(dataSource));
+    logger.debug(
+      "DataSource already initialized, reusing connection",
+      describeDataSource(dataSource)
+    );
     return dataSource;
   }
 
@@ -127,12 +134,9 @@ export async function closeDataSource(): Promise<void> {
       ...describeDataSource(dataSource),
       error: reason,
     });
-    throw new AppError(
-      500,
-      `DataSource shutdown failed: ${reason}`,
-      "DATASOURCE_SHUTDOWN_FAILED",
-      { reason },
-    );
+    throw new AppError(500, `DataSource shutdown failed: ${reason}`, "DATASOURCE_SHUTDOWN_FAILED", {
+      reason,
+    });
   } finally {
     initializationPromise = null;
   }

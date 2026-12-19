@@ -188,12 +188,10 @@ export class SecondaryMarketController {
   relistListing = async (req: AuthenticatedRequest, res: Response) => {
     try {
       if (!req.user)
-        return res
-          .status(401)
-          .json({
-            success: false,
-            error: { code: "UNAUTHORIZED", message: "Authentication required" },
-          });
+        return res.status(401).json({
+          success: false,
+          error: { code: "UNAUTHORIZED", message: "Authentication required" },
+        });
       const listing = await this.secondaryMarketService.relistListing(
         String(req.params.id),
         req.user.stellarAddress,

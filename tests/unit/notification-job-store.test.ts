@@ -83,9 +83,9 @@ describe("TypeOrmNotificationJobStore", () => {
     expect(await store.reschedule("evt", "a", 1, retryAt, "db unavailable")).toBe(true);
 
     const replacement = new TypeOrmNotificationJobStore(dataSource);
-    expect(await replacement.claimDue({ workerId: "b", now, limit: 1, leaseMs: 60_000 })).toHaveLength(
-      0
-    );
+    expect(
+      await replacement.claimDue({ workerId: "b", now, limit: 1, leaseMs: 60_000 })
+    ).toHaveLength(0);
     expect(await replacement.nextRunAt(60_000)).toEqual(retryAt);
 
     const [second] = await replacement.claimDue({

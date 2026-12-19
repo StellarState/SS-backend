@@ -101,6 +101,7 @@ export function createOnchainProjections({
 
   const curveMigrationService = createCurveMigrationService({
     curveMigrationRepository: createCurveMigrationRepository(dataSource),
+    creatorKeyRepository: createCreatorKeyRepository(dataSource),
     ...(adminNotifier ? { adminNotifier } : {}),
   });
 
