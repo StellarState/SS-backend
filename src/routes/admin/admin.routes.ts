@@ -47,6 +47,8 @@ import { createMaintenanceRouter } from "./maintenance.routes";
 import type { MaintenanceModeService } from "@/services/maintenance-mode.service";
 import type { WaitlistService } from "@/services/waitlist.service";
 import type { NotificationDispatcher } from "@/lib/notification-dispatcher";
+import { createAuditLogSearchRouter } from "./audit-log-search.routes";
+import { createAuditLogSearchService } from "@/services/audit-log-search.service";
 
 export interface AdminRouterDependencies {
   dataSource: DataSource;
@@ -409,6 +411,15 @@ export function createAdminRouter({
       createWaitlistRouter(_waitlistService, authService, _notificationService)
     );
   }
+
+  // ---- Audit log search and export (issue #909) ----
+  router.use(
+    "/audit-logs",
+    lazyRouter(() => {
+      const auditLogSearchService = createAuditLogSearchService(dataSource);
+      return createAuditLogSearchRouter({ auditLogSearchService });
+    })
+  );
 
   return router;
 }
