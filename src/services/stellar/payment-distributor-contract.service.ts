@@ -12,6 +12,7 @@ import type { AppLogger } from "../../observability/logger";
 import { logger as globalLogger } from "../../observability/logger";
 import { ServiceError } from "../../utils/service-error";
 import { mapSorobanError } from "./soroban-error-mapper";
+import { assertContractMethod } from "./contract-abi-drift.service";
 
 /**
  * A single payout leg: an on-chain destination and the amount (in stroops)
@@ -146,7 +147,7 @@ export class PaymentDistributorContractService {
     );
 
     return this.contract.call(
-      "distribute_payouts",
+      assertContractMethod(this.contractId, "distribute_payouts"),
       nativeToScVal(invoiceId, { type: "symbol" }),
       recipientAddressesScVal,
       recipientAmountsScVal,

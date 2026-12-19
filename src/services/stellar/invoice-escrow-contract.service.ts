@@ -15,6 +15,7 @@ import type { AppLogger } from "../../observability/logger";
 import { logger as globalLogger } from "../../observability/logger";
 import { PendingStellarTransaction } from "../../models/PendingStellarTransaction.model";
 import { ServiceError } from "../../utils/service-error";
+import { assertContractMethod } from "./contract-abi-drift.service";
 import type {
   CreateEscrowParams,
   CreateEscrowResult,
@@ -293,7 +294,7 @@ export class InvoiceEscrowContractService {
     this.parseDueDate(dueDateTimestamp);
 
     return this.contract.call(
-      "create_escrow",
+      assertContractMethod(this.contractId, "create_escrow"),
       nativeToScVal(safeInvoiceId, { type: "symbol" }),
       new Address(safeSeller).toScVal(),
       nativeToScVal(amountBigInt, { type: "i128" }),
@@ -316,7 +317,7 @@ export class InvoiceEscrowContractService {
     const amountBigInt = this.parseStroopAmount(amountStroops, "amountStroops");
 
     return this.contract.call(
-      "fund_escrow",
+      assertContractMethod(this.contractId, "fund_escrow"),
       nativeToScVal(safeInvoiceId, { type: "symbol" }),
       new Address(safeInvestor).toScVal(),
       nativeToScVal(amountBigInt, { type: "i128" })
@@ -337,7 +338,7 @@ export class InvoiceEscrowContractService {
     const amountBigInt = this.parseStroopAmount(amountStroops, "amountStroops");
 
     return this.contract.call(
-      "record_payment",
+      assertContractMethod(this.contractId, "record_payment"),
       nativeToScVal(safeInvoiceId, { type: "symbol" }),
       new Address(safePayer).toScVal(),
       nativeToScVal(amountBigInt, { type: "i128" })
@@ -350,7 +351,10 @@ export class InvoiceEscrowContractService {
   public buildSettleEscrowTx(invoiceId: string): xdr.Operation {
     const safeInvoiceId = sanitizeString(invoiceId, "invoiceId");
 
-    return this.contract.call("settle_escrow", nativeToScVal(safeInvoiceId, { type: "symbol" }));
+    return this.contract.call(
+      assertContractMethod(this.contractId, "settle_escrow"),
+      nativeToScVal(safeInvoiceId, { type: "symbol" })
+    );
   }
 
   /**
@@ -668,7 +672,7 @@ export class InvoiceEscrowContractService {
 
     const safeInvoiceId = sanitizeString(invoiceId, "invoiceId");
     const operation = this.contract.call(
-      "settle_escrow",
+      assertContractMethod(this.contractId, "settle_escrow"),
       nativeToScVal(safeInvoiceId, { type: "symbol" })
     );
 
@@ -778,7 +782,7 @@ export class InvoiceEscrowContractService {
     const amountBigInt = this.parseStroopAmount(amountStroops, "amountStroops");
 
     return this.contract.call(
-      "register_invoice",
+      assertContractMethod(this.contractId, "register_invoice"),
       nativeToScVal(safeInvoiceId, { type: "symbol" }),
       new Address(safeSeller).toScVal(),
       nativeToScVal(amountBigInt, { type: "i128" })

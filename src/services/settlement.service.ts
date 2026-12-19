@@ -38,6 +38,7 @@ import {
   recordSettlementFailed,
   recordSettlementStarted,
 } from "../lib/settlement-metrics";
+import { getPayoutAddressPolicy, resolvePayoutDestination } from "./payout-address.service";
 
 // settlement.service.ts stores/computes amounts as decimal strings scaled by
 // 10^4 (see decimal-bigint.ts), while stroopsToXlm expects a stroops count
@@ -115,6 +116,9 @@ interface SettlementIntentInvestment {
   investmentAmount: string;
   recipientAddress: string;
   returnAmountStroops: string;
+  /** Issue #894 — approved payout address version the recipient was bound to. */
+  payoutAddressId?: string | null;
+  payoutAddressVersion?: number | null;
 }
 
 interface SettlementIntentPayload {
@@ -128,6 +132,9 @@ interface SettlementIntentPayload {
 }
 
 export class SettlementService {
+  /** Issue #894 — investor payouts go only to approved payout addresses. */
+  private readonly requireApprovedPayoutAddress = getPayoutAddressPolicy().enforce;
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly paymentDistributor?: PaymentDistributorContractService,
@@ -526,13 +533,21 @@ export class SettlementService {
               totalAmountStroops: proceedsScaled * DECIMAL_SCALE_TO_STROOP_FACTOR,
               feeRecipient: this.distributorConfig.feeRecipient,
               feeBps: this.distributorConfig.feeBps,
-              recipients: investments.map((investment) => {
-                const alloc = allocationById.get(investment.id);
-                return {
-                  address: investment.investor?.stellarAddress ?? investment.investorId,
-                  amountStroops: (alloc?.returnAmountScaled ?? 0n) * DECIMAL_SCALE_TO_STROOP_FACTOR,
-                };
-              }),
+              recipients: await Promise.all(
+                investments.map(async (investment) => {
+                  const alloc = allocationById.get(investment.id);
+                  const destination = await resolvePayoutDestination(
+                    transactionalEntityManager,
+                    investment.investor?.stellarAddress ?? investment.investorId,
+                    this.requireApprovedPayoutAddress
+                  );
+                  return {
+                    address: destination.address,
+                    amountStroops:
+                      (alloc?.returnAmountScaled ?? 0n) * DECIMAL_SCALE_TO_STROOP_FACTOR,
+                  };
+                })
+              ),
             });
             transactionHash = distribution.transactionHash;
           }
@@ -877,21 +892,32 @@ export class SettlementService {
         trigger: input.trigger,
         feeRecipient: input.feeRecipient,
         feeBps: input.feeBps,
-        investments: investments
-          .map((investment) => {
-            const alloc = intentAllocationById.get(investment.id);
-            return {
-              id: investment.id,
-              investorId: investment.investorId,
-              investmentAmount: new Decimal(investment.investmentAmount).toFixed(4),
-              recipientAddress: investment.investor?.stellarAddress ?? investment.investorId,
-              returnAmountStroops: (
-                (alloc?.returnAmountScaled ?? 0n) * DECIMAL_SCALE_TO_STROOP_FACTOR
-              ).toString(),
-            };
-          })
-          .sort((left, right) => left.id.localeCompare(right.id)),
+        investments: [],
       };
+      for (const investment of investments) {
+        const alloc = intentAllocationById.get(investment.id);
+        const destination = await resolvePayoutDestination(
+          manager,
+          investment.investor?.stellarAddress ?? investment.investorId,
+          this.requireApprovedPayoutAddress
+        );
+        payload.investments.push({
+          id: investment.id,
+          investorId: investment.investorId,
+          investmentAmount: new Decimal(investment.investmentAmount).toFixed(4),
+          recipientAddress: destination.address,
+          returnAmountStroops: (
+            (alloc?.returnAmountScaled ?? 0n) * DECIMAL_SCALE_TO_STROOP_FACTOR
+          ).toString(),
+          ...(destination.payoutAddressId
+            ? {
+                payoutAddressId: destination.payoutAddressId,
+                payoutAddressVersion: destination.payoutAddressVersion,
+              }
+            : {}),
+        });
+      }
+      payload.investments.sort((left, right) => left.id.localeCompare(right.id));
       const intent = manager.create(SettlementIntent, {
         invoiceId: invoice.id,
         status: SettlementIntentStatus.PREPARED,

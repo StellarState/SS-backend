@@ -12,6 +12,10 @@ import type { InvoiceService } from "@/services/invoice.service";
 import type { InvestorInsightsService } from "@/services/investor-insights.service";
 import type { AdminUserService } from "@/services/admin-user.service";
 import { createAdminUsersRouter } from "./users.routes";
+import { createAdminGovernanceRouter } from "./governance.routes";
+import { DividendCycleFreezeService } from "@/services/dividend-cycle-freeze.service";
+import { IssuerSuspensionAppealService } from "@/services/issuer-suspension-appeal.service";
+import { getPayoutAddressPolicy, PayoutAddressService } from "@/services/payout-address.service";
 import type { InvoiceExtensionService } from "@/services/invoice-extension.service";
 import type { AdminMetricsService, AdminMetricsQuery } from "@/services/admin-metrics.service";
 import type { AdminSettlementService } from "@/services/admin-settlement.service";
@@ -289,6 +293,18 @@ export function createAdminRouter({
   if (adminUserService) {
     router.use("/users", createAdminUsersRouter(adminUserService, authService));
   }
+
+  // ---- Governance: appeals (#891), payout addresses (#894), cycle freeze (#898) ----
+  router.use(
+    "/governance",
+    createAdminGovernanceRouter({
+      dataSource,
+      authService,
+      freezeService: new DividendCycleFreezeService(dataSource),
+      appealService: new IssuerSuspensionAppealService(dataSource, _notificationService),
+      payoutAddressService: new PayoutAddressService(dataSource, getPayoutAddressPolicy()),
+    })
+  );
 
   // ---- Integration ACL projected from ACLUpdated events ----
   if (aclService) {

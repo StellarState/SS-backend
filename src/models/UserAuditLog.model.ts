@@ -1,6 +1,20 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
 
-export type UserAuditAction = "role_updated" | "suspended" | "unsuspended";
+export type UserAuditAction =
+  | "role_updated"
+  | "suspended"
+  | "unsuspended"
+  // Issue #891 — suspension appeal lifecycle.
+  | "appeal_submitted"
+  | "appeal_under_review"
+  | "appeal_approved"
+  | "appeal_rejected"
+  // Issue #894 — payout address governance.
+  | "payout_address_requested"
+  | "payout_address_approval"
+  | "payout_address_approved"
+  | "payout_address_revoked"
+  | "payout_address_expired";
 
 /**
  * Append-only audit trail of admin changes to user accounts (role and
