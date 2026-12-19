@@ -84,6 +84,31 @@ export const dataSource = new DataSource({
   },
 });
 
+/**
+ * Builds a DataSource for applying/inspecting migrations under a distinct,
+ * least-privilege-separated identity (issue #1006): the running API only
+ * ever needs `dataSource` above (DATABASE_URL, a role that can read/write
+ * rows but not alter schema); CI/CD uses this one (MIGRATION_DATABASE_URL,
+ * a role that owns the schema) to apply migrations, and never starts the
+ * API with it. See docs/DATABASE_PRIVILEGE_SEPARATION.md for the required
+ * grants on each role.
+ *
+ * A single small connection pool is enough here: this DataSource is only
+ * ever used for one-off CLI migration commands, never under sustained load.
+ */
+export function createMigrationDataSource(url: string): DataSource {
+  return new DataSource({
+    ...baseConfig,
+    type: "postgres",
+    url,
+    extra: {
+      max: 2,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 5_000,
+    },
+  });
+}
+
 // Start pool monitor for postgres connections
 if (process.env.NODE_ENV !== "test") {
   startPoolMonitor(() => {
