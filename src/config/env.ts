@@ -2,6 +2,11 @@ import { config } from "dotenv";
 import "dotenv/config";
 import { Networks } from "@stellar/stellar-sdk";
 import { loadJwtKeyRing, type JwtKeyRing } from "../lib/jwt-keyring";
+import {
+  DEFAULT_JSON_BODY_LIMIT_BYTES,
+  parseByteBudget,
+  type RequestBodyBudgets,
+} from "../lib/body-budget";
 
 config();
 
@@ -26,6 +31,7 @@ export interface AppConfig {
     corsAllowedOrigins: string[];
     corsAllowCredentials: boolean;
     bodySizeLimit: string;
+    bodyBudgets?: RequestBodyBudgets;
     shutdownTimeoutMs: number;
     rateLimit?: {
       enabled: boolean;
@@ -196,7 +202,11 @@ function parsePositiveInteger(value: string | undefined, fallback: number, name:
   return parsed;
 }
 
-function parseNonNegativeInteger(value: string | undefined, fallback: number, name: string): number {
+function parseNonNegativeInteger(
+  value: string | undefined,
+  fallback: number,
+  name: string
+): number {
   if (!value) return fallback;
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 0) {
@@ -263,7 +273,8 @@ export function getConfig(): AppConfig {
   const kycWebhookKeyId = process.env.KYC_WEBHOOK_KEY_ID?.trim() || "kyc-current";
   const kycWebhookPreviousSecret = process.env.KYC_WEBHOOK_PREVIOUS_SECRET || undefined;
   const kycWebhookPreviousKeyId = process.env.KYC_WEBHOOK_PREVIOUS_KEY_ID?.trim() || undefined;
-  const kycWebhookPreviousExpiresAt = process.env.KYC_WEBHOOK_PREVIOUS_EXPIRES_AT?.trim() || undefined;
+  const kycWebhookPreviousExpiresAt =
+    process.env.KYC_WEBHOOK_PREVIOUS_EXPIRES_AT?.trim() || undefined;
   const previousKeyConfigurationPresent = Boolean(
     kycWebhookPreviousSecret || kycWebhookPreviousKeyId || kycWebhookPreviousExpiresAt
   );
@@ -279,10 +290,7 @@ export function getConfig(): AppConfig {
   if (kycWebhookPreviousKeyId === kycWebhookKeyId) {
     throw new Error("KYC webhook current and previous key IDs must be different.");
   }
-  if (
-    kycWebhookPreviousExpiresAt &&
-    Number.isNaN(Date.parse(kycWebhookPreviousExpiresAt))
-  ) {
+  if (kycWebhookPreviousExpiresAt && Number.isNaN(Date.parse(kycWebhookPreviousExpiresAt))) {
     throw new Error("KYC_WEBHOOK_PREVIOUS_EXPIRES_AT must be a valid ISO 8601 date.");
   }
 
@@ -321,6 +329,28 @@ export function getConfig(): AppConfig {
         "CORS_ALLOW_CREDENTIALS"
       ),
       bodySizeLimit: process.env.HTTP_BODY_SIZE_LIMIT ?? DEFAULT_BODY_SIZE_LIMIT,
+      bodyBudgets: {
+        jsonBytes: parseByteBudget(
+          process.env.HTTP_JSON_BODY_LIMIT_BYTES,
+          parseByteBudget(
+            process.env.HTTP_BODY_SIZE_LIMIT,
+            DEFAULT_JSON_BODY_LIMIT_BYTES,
+            "HTTP_BODY_SIZE_LIMIT"
+          ),
+          "HTTP_JSON_BODY_LIMIT_BYTES"
+        ),
+        multipartBytes: parseByteBudget(
+          process.env.HTTP_MULTIPART_BODY_LIMIT_BYTES,
+          parsePositiveInteger(
+            process.env.IPFS_MAX_FILE_SIZE_MB,
+            DEFAULT_IPFS_MAX_FILE_SIZE_MB,
+            "IPFS_MAX_FILE_SIZE_MB"
+          ) *
+            1024 *
+            1024,
+          "HTTP_MULTIPART_BODY_LIMIT_BYTES"
+        ),
+      },
       shutdownTimeoutMs: parsePositiveInteger(
         process.env.HTTP_SHUTDOWN_TIMEOUT_MS,
         DEFAULT_SHUTDOWN_TIMEOUT_MS,
@@ -568,7 +598,7 @@ export function getConfig(): AppConfig {
       wallets: parseCsv(process.env.ADMIN_WALLETS),
     },
 
-    termsVersion: (process.env.TERMS_VERSION?.trim() || "1"),
+    termsVersion: process.env.TERMS_VERSION?.trim() || "1",
 
     suitability: {
       required: parseBoolean(

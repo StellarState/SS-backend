@@ -33,6 +33,7 @@ import { createInvoiceSearchHandler } from "./invoice-search.routes";
 import { ServiceError } from "../utils/service-error";
 import type { AuthenticatedRequest } from "../types/auth";
 import { createInvoiceDraftsRouter } from "./invoices/drafts.routes";
+import { createPayloadTooLargeError } from "../lib/body-budget";
 import type { InvoiceDraftService } from "../services/invoice-draft.service";
 import type { InvestorAccreditationService } from "../services/investor-accreditation.service";
 import {
@@ -58,6 +59,8 @@ export interface InvoiceRouterDependencies {
   draftService?: InvoiceDraftService;
   /** Issue #780 — blocks investing with an expired accreditation. */
   accreditationService?: InvestorAccreditationService;
+  /** Issue #994 — independent multipart byte budget override (bytes). */
+  multipartBodyLimitBytes?: number;
 }
 
 /**
@@ -76,7 +79,9 @@ const createInvoiceSchema = z.object({
   customerName: z.string().trim().min(1).max(255),
   issuerName: z.string().trim().max(255).optional(),
   description: z.string().trim().max(5000).optional(),
-  amount: z.string().regex(/^\d+(\.\d{1,4})?$/, "amount must be a decimal number with max 4 decimal places"),
+  amount: z
+    .string()
+    .regex(/^\d+(\.\d{1,4})?$/, "amount must be a decimal number with max 4 decimal places"),
   discountRate: percentSchema("discountRate"),
   dueDate: z.coerce.date(),
   ipfsHash: z.string().trim().max(128).optional(),
@@ -106,12 +111,7 @@ const batchPublishSchema = z.object({
 const getInvoicesQuerySchema = z.object({
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  status: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .pipe(z.nativeEnum(InvoiceStatus))
-    .optional(),
+  status: z.string().trim().toLowerCase().pipe(z.nativeEnum(InvoiceStatus)).optional(),
   cursor: z.string().nullable().optional(),
 });
 
@@ -136,11 +136,20 @@ const investSchema = z.object({
       message: "walletAddress must be a valid Stellar public key",
     }),
   amount: z
-    .union([z.string().trim().regex(/^\d+(\.\d{1,4})?$/), z.number().positive()], {
-      errorMap: () => ({
-        message: "amount must be a positive decimal with at most 4 decimal places",
-      }),
-    })
+    .union(
+      [
+        z
+          .string()
+          .trim()
+          .regex(/^\d+(\.\d{1,4})?$/),
+        z.number().positive(),
+      ],
+      {
+        errorMap: () => ({
+          message: "amount must be a positive decimal with at most 4 decimal places",
+        }),
+      }
+    )
     .transform((value) => String(value)),
   ledgerSequence: z.coerce.number().int().min(1).optional(),
 });
@@ -192,6 +201,7 @@ export function createInvoiceRouter({
   extensionService,
   draftService,
   accreditationService,
+  multipartBodyLimitBytes,
 }: InvoiceRouterDependencies): Router {
   const router = Router();
   const cache =
@@ -206,11 +216,19 @@ export function createInvoiceRouter({
       : undefined);
   const controller = createInvoiceController(invoiceService, cache);
 
-  // Configure multer for file uploads
+  // Configure multer for file uploads with explicit multipart byte budget
+  const multipartLimitBytes =
+    multipartBodyLimitBytes ??
+    config.http?.bodyBudgets?.multipartBytes ??
+    config.ipfs.maxFileSizeMB * 1024 * 1024;
+
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: {
-      fileSize: config.ipfs.maxFileSizeMB * 1024 * 1024, // Convert MB to bytes
+      fileSize: multipartLimitBytes,
+      fieldSize: multipartLimitBytes,
+      files: 1,
+      fields: 20,
     },
     fileFilter: (req, file, cb) => {
       if (config.ipfs.allowedMimeTypes.includes(file.mimetype)) {
@@ -220,6 +238,34 @@ export function createInvoiceRouter({
       }
     },
   });
+
+  const handleSingleDocumentUpload: RequestHandler = (req, res, next) => {
+    upload.single("document")(req, res, (err: unknown) => {
+      if (!err) {
+        next();
+        return;
+      }
+      if (
+        err instanceof multer.MulterError &&
+        (err.code === "LIMIT_FILE_SIZE" ||
+          err.code === "LIMIT_FIELD_VALUE" ||
+          err.code === "LIMIT_FIELD_KEY" ||
+          err.code === "LIMIT_PART_COUNT" ||
+          err.code === "LIMIT_FILE_COUNT" ||
+          err.code === "LIMIT_FIELD_COUNT")
+      ) {
+        next(
+          createPayloadTooLargeError({
+            contentType: "multipart",
+            limitBytes: multipartLimitBytes,
+            message: `Multipart upload exceeds the maximum allowed size of ${multipartLimitBytes} bytes.`,
+          })
+        );
+        return;
+      }
+      next(err);
+    });
+  };
 
   // Rate limiting for document uploads
   const uploadRateLimit = rateLimit({
@@ -338,7 +384,7 @@ export function createInvoiceRouter({
     uploadRateLimit,
     authenticateJWT,
     kycGating,
-    upload.single("document"),
+    handleSingleDocumentUpload,
     controller.uploadDocument
   );
 

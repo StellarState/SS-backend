@@ -7,6 +7,10 @@ import helmet from "helmet";
 import express, { Request } from "express";
 
 import { createErrorMiddleware, notFoundMiddleware } from "./middleware/error.middleware";
+import {
+  createContentTypeByteBudgetMiddleware,
+  resolveRequestBodyBudgets,
+} from "./lib/body-budget";
 import { applyRateLimiters } from "./middleware/rate-limit.middleware";
 import { createRequestObservabilityMiddleware } from "./middleware/request-observability.middleware";
 import { sanitizeInputMiddleware } from "./middleware/sanitize-input.middleware";
@@ -314,6 +318,10 @@ export interface AppDependencies {
     nodeEnv?: string;
     corsAllowedOrigins?: string[];
     corsAllowCredentials?: boolean;
+    bodyBudgets?: {
+      jsonBytes?: number;
+      multipartBytes?: number;
+    };
     rateLimit?: {
       enabled?: boolean;
       windowMs?: number;
@@ -414,9 +422,10 @@ export function createApp({
 
   app.use(
     cors({
-      origin: http?.corsAllowedOrigins && http.corsAllowedOrigins.length > 0
-        ? http.corsAllowedOrigins
-        : false,
+      origin:
+        http?.corsAllowedOrigins && http.corsAllowedOrigins.length > 0
+          ? http.corsAllowedOrigins
+          : false,
       credentials: http?.corsAllowCredentials ?? false,
     })
   );
@@ -426,7 +435,15 @@ export function createApp({
     app.use("/kyc", createKycWebhookRouter(kycService));
   }
 
-  app.use(express.json());
+  const bodyBudgets = resolveRequestBodyBudgets({
+    jsonBytes: http?.bodyBudgets?.jsonBytes ?? config?.http?.bodyBudgets?.jsonBytes,
+    multipartBytes: http?.bodyBudgets?.multipartBytes ?? config?.http?.bodyBudgets?.multipartBytes,
+    bodySizeLimit: config?.http?.bodySizeLimit,
+    ipfsMaxFileSizeMB: config?.ipfs?.maxFileSizeMB,
+  });
+
+  app.use(createContentTypeByteBudgetMiddleware(bodyBudgets));
+  app.use(express.json({ limit: bodyBudgets.jsonBytes }));
 
   app.use(sanitizeInputMiddleware);
 
@@ -592,7 +609,7 @@ export function createApp({
           utilisation: poolSnapshot.utilisation,
           max: poolSnapshot.max,
           acquireFailures: poolSnapshot.acquireFailures,
-        },
+        }
       );
       res.setHeader("Content-Type", getMetricsContentType());
       res.send(metricsRegistry.renderPrometheusMetrics());
@@ -617,10 +634,7 @@ export function createApp({
   app.use("/", createOnchainEventViewsRouter(dataSource));
 
   if (downloadCapabilityService) {
-    app.use(
-      "/api/v1/downloads",
-      createDownloadsRouter({ authService, downloadCapabilityService })
-    );
+    app.use("/api/v1/downloads", createDownloadsRouter({ authService, downloadCapabilityService }));
   }
 
   if (kycService) {
@@ -657,6 +671,7 @@ export function createApp({
       extensionService,
       draftService,
       accreditationService,
+      multipartBodyLimitBytes: bodyBudgets.multipartBytes,
     });
     app.use("/api/v1/invoices", invoiceRouter);
     app.use("/invoices", invoiceRouter);
@@ -760,7 +775,10 @@ export function createApp({
   }
 
   if (investorInsightsService && authService) {
-    app.use("/api/v1/investors", createInvestorInsightsRouter(investorInsightsService, authService));
+    app.use(
+      "/api/v1/investors",
+      createInvestorInsightsRouter(investorInsightsService, authService)
+    );
   }
 
   if (watchlistService && authService) {
@@ -794,13 +812,27 @@ export function createApp({
   if (dividendCycleService) {
     app.use(
       "/api/v1/dividends",
-      createDividendsRouter({ dividendCycleService, authService, dividendDistributionService, payoutClaimsService, dividendReconciliationService })
+      createDividendsRouter({
+        dividendCycleService,
+        authService,
+        dividendDistributionService,
+        payoutClaimsService,
+        dividendReconciliationService,
+      })
     );
   }
 
   // ---- Royalties: creator earnings and claim history (issue #537) ----
   if (royaltyEarningsService) {
-    app.use("/api/v1/royalties", createRoyaltiesRouter({ royaltyEarningsService, authService, payoutClaimsService, royaltyStatementsService }));
+    app.use(
+      "/api/v1/royalties",
+      createRoyaltiesRouter({
+        royaltyEarningsService,
+        authService,
+        payoutClaimsService,
+        royaltyStatementsService,
+      })
+    );
   }
 
   // ---- Subscriptions: gated-content access check (issue #539) ----
