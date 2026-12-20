@@ -38,6 +38,7 @@ import {
 import type { AdminUserService } from "./services/admin-user.service";
 import type { EventIndexerService } from "./services/stellar/event-indexer.service";
 import type { WorkerHealthRegistry } from "./observability/worker-health";
+import type { RequestReplayCaptureService } from "./services/request-replay-capture.service";
 import { createInvestorRouter } from "./routes/investor.routes";
 import type { InvestorSettlementHistoryService } from "./services/investor-settlement-history.service";
 import { createPortfolioRouter } from "./routes/portfolio.routes";
@@ -251,6 +252,8 @@ export interface AppDependencies {
   eventIndexer?: EventIndexerService;
   /** Optional: enables /api/v1/admin/workers/health diagnostics (issue #1010). */
   workerHealthRegistry?: WorkerHealthRegistry;
+  /** Optional: enables /api/v1/admin/diagnostics/replay bundles (issue #910). */
+  requestReplayCaptureService?: RequestReplayCaptureService;
   /** Defaults to reading users.is_suspended from the app data source. */
   suspensionLookup?: SuspensionLookup;
   ratingsLeaderboardService?: RatingsLeaderboardService;
@@ -338,6 +341,7 @@ export function createApp({
   adminUserService,
   eventIndexer,
   workerHealthRegistry,
+  requestReplayCaptureService,
   suspensionLookup,
   ratingsLeaderboardService,
   dividendCycleService,
@@ -863,6 +867,7 @@ export function createApp({
         maintenanceMode,
         eventIndexer,
         workerHealthRegistry,
+        requestReplayCaptureService,
         logger: appLogger,
       })
     );
