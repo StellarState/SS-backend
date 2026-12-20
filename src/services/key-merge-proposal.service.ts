@@ -394,6 +394,11 @@ export class KeyMergeProposalService implements ContractEventHandler {
     const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 1);
     if (!proposalId) return;
 
+    const existing = await this.repository.findByProposalId(proposalId);
+    if (existing && existing.status === "expired") {
+      return;
+    }
+
     const totalKeysNum = readEventNumber(event, [
       "total_keys_migrated",
       "totalKeysMigrated",
