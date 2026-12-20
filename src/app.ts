@@ -38,6 +38,7 @@ import {
 import type { AdminUserService } from "./services/admin-user.service";
 import type { EventIndexerService } from "./services/stellar/event-indexer.service";
 import type { WorkerHealthRegistry } from "./observability/worker-health";
+import type { InvoiceFraudReportService } from "./services/invoice-fraud-report.service";
 import { createInvestorRouter } from "./routes/investor.routes";
 import type { InvestorSettlementHistoryService } from "./services/investor-settlement-history.service";
 import { createPortfolioRouter } from "./routes/portfolio.routes";
@@ -251,6 +252,8 @@ export interface AppDependencies {
   eventIndexer?: EventIndexerService;
   /** Optional: enables /api/v1/admin/workers/health diagnostics (issue #1010). */
   workerHealthRegistry?: WorkerHealthRegistry;
+  /** Optional: enables /api/v1/admin/fraud-reports deduplicated views (issue #890). */
+  fraudReportService?: InvoiceFraudReportService;
   /** Defaults to reading users.is_suspended from the app data source. */
   suspensionLookup?: SuspensionLookup;
   ratingsLeaderboardService?: RatingsLeaderboardService;
@@ -338,6 +341,7 @@ export function createApp({
   adminUserService,
   eventIndexer,
   workerHealthRegistry,
+  fraudReportService,
   suspensionLookup,
   ratingsLeaderboardService,
   dividendCycleService,
@@ -863,6 +867,7 @@ export function createApp({
         maintenanceMode,
         eventIndexer,
         workerHealthRegistry,
+        fraudReportService,
         logger: appLogger,
       })
     );
