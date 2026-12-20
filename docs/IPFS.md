@@ -34,7 +34,18 @@ Upon successful pinning, Pinata returns a Content Identifier (CID). This CID is 
 1. **Upload**: The user uploads a document to the backend API.
 2. **Pinning**: The backend pins the document to Pinata and retrieves the CID.
 3. **Database Storage**: The CID is stored in the off-chain database linked to the specific invoice record.
-4. **Access**: Frontend applications construct an IPFS Gateway URL using the CID to retrieve and display the document.
+4. **Access**: An authenticated client requests the invoice document endpoint. The API returns a short-lived, one-time download link; the original Pinata URL is never returned to the client.
+
+## Protected Downloads and Investor Exports
+
+Invoice documents and investor portfolio exports are issued as persisted download grants. Each grant is bound to the authenticated user, its audience, resource, job ID, and expiry. Links expire after five minutes by default and allow one successful download. The backend atomically consumes the grant before delivering the file, so simultaneous requests cannot replay a one-time link.
+
+- `GET /api/v1/invoices/{id}/document` issues an invoice-document link after the existing invoice access check.
+- `POST /api/v1/investors/export` issues a one-time JSON portfolio export link for the authenticated investor.
+- `GET /api/v1/downloads/redeem?token=...` redeems a link and requires authentication as the user to whom it was issued.
+- `DELETE /api/v1/downloads/{jobId}` revokes an outstanding link owned by the authenticated user.
+
+Download attempts, successful deliveries, delivery failures, and revocations are recorded against the grant and in structured audit logs. The signed token itself and provider download URL are not included in application logs.
 
 ### Gateway Fallback Resolution
 

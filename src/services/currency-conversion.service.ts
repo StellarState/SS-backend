@@ -1,4 +1,4 @@
-import { StrKey } from "stellar-sdk";
+import { StrKey } from "@stellar/stellar-sdk";
 import type { AppLogger } from "../observability/logger";
 import { ServiceError } from "../utils/service-error";
 

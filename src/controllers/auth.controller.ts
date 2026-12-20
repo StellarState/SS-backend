@@ -1,13 +1,43 @@
 import type { Response } from "express";
 import type { AuthService } from "../services/auth.service";
-import type { AuthenticatedRequestUser } from "../types/auth";
-import type { AuthenticatedRequest } from "../types/auth";
+import type { AuthenticatedRequest, AuthenticatedRequestUser } from "../types/auth";
+
+function extractString(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function resolveClientIp(req: AuthenticatedRequest): string | undefined {
+  if (req.ip) return req.ip;
+  const forwarded = req.headers["x-forwarded-for"];
+  if (Array.isArray(forwarded)) {
+    return extractString(forwarded[0]?.split(",")[0]);
+  }
+  return extractString(forwarded?.split(",")[0]);
+}
 
 export function createAuthController(authService: AuthService) {
   return {
     // Request challenge for signing
     challenge: async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-      const target = (req.body?.publicKey || req.body?.wallet || req.query?.publicKey || req.query?.wallet) as string;
+      const target =
+        extractString(req.body?.publicKey) ??
+        extractString(req.body?.wallet) ??
+        extractString(req.query?.publicKey) ??
+        extractString(req.query?.wallet);
+
+      if (!target) {
+        res.status(400).json({
+          success: false,
+          error: {
+            code: "MISSING_WALLET",
+            message: "publicKey or wallet is required to request a challenge",
+          },
+        });
+        return;
+      }
+
       const challenge = await authService.createChallenge(target);
       const statusCode = req.method === "GET" ? 200 : 201;
       res.status(statusCode).json({
@@ -22,18 +52,40 @@ export function createAuthController(authService: AuthService) {
         body: {
           publicKey?: string;
           wallet?: string;
-          signature: string;
+          signature?: string;
           nonce?: string;
           challenge?: string;
         };
       },
       res: Response
     ): Promise<void> => {
-      const forwarded = req.headers["x-forwarded-for"];
-      const ipAddress =
-        (Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(",")[0]?.trim()) ?? req.ip;
-      const userAgent = req.headers["user-agent"];
-      const session = await authService.verifyChallenge({ ...req.body, ipAddress, userAgent });
+      const publicKey =
+        extractString(req.body?.publicKey) ?? extractString(req.body?.wallet);
+      const signature = extractString(req.body?.signature);
+
+      if (!publicKey || !signature) {
+        res.status(400).json({
+          success: false,
+          error: {
+            code: "INVALID_VERIFY_PAYLOAD",
+            message: "publicKey (or wallet) and signature are required",
+          },
+        });
+        return;
+      }
+
+      const ipAddress = resolveClientIp(req);
+      const userAgent = extractString(req.headers["user-agent"]);
+
+      const session = await authService.verifyChallenge({
+        ...req.body,
+        publicKey,
+        wallet: publicKey,
+        signature,
+        ipAddress,
+        userAgent,
+      });
+
       res.status(200).json(session);
     },
 
@@ -41,7 +93,13 @@ export function createAuthController(authService: AuthService) {
     me: async (req: AuthenticatedRequest, res: Response): Promise<void> => {
       const user: AuthenticatedRequestUser | undefined = req.user;
       if (!user) {
-        res.status(401).json({ message: "Unauthorized" });
+        res.status(401).json({
+          success: false,
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Unauthorized",
+          },
+        });
         return;
       }
 

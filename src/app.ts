@@ -10,6 +10,9 @@ import { createErrorMiddleware, notFoundMiddleware } from "./middleware/error.mi
 import { applyRateLimiters } from "./middleware/rate-limit.middleware";
 import { createRequestObservabilityMiddleware } from "./middleware/request-observability.middleware";
 import { sanitizeInputMiddleware } from "./middleware/sanitize-input.middleware";
+import { createMaintenanceModeMiddleware } from "./middleware/maintenance-mode.middleware";
+import { MaintenanceModeService } from "./services/maintenance-mode.service";
+import { createDownloadsRouter } from "./routes/downloads.routes";
 
 import { logger, type AppLogger } from "./observability/logger";
 import { getMetricsContentType, MetricsRegistry } from "./observability/metrics";
@@ -33,6 +36,8 @@ import {
   type SuspensionLookup,
 } from "./middleware/suspended-wallet.middleware";
 import type { AdminUserService } from "./services/admin-user.service";
+import type { EventIndexerService } from "./services/stellar/event-indexer.service";
+import type { WorkerHealthRegistry } from "./observability/worker-health";
 import { createInvestorRouter } from "./routes/investor.routes";
 import type { InvestorSettlementHistoryService } from "./services/investor-settlement-history.service";
 import { createPortfolioRouter } from "./routes/portfolio.routes";
@@ -47,6 +52,7 @@ import type { DividendCycleService } from "./services/dividend-cycle.service";
 import type { DividendDistributionService } from "./services/dividend-distribution.service";
 import type { RoyaltyEarningsService } from "./services/royalty-earnings.service";
 import type { SubscriptionStatusService } from "./services/subscription-status.service";
+import type { SubscriptionGracePolicy } from "./lib/subscription-grace-policy";
 import type { OnboardingService } from "./services/onboarding.service";
 import type { AtomicSwapService } from "./services/atomic-swap.service";
 import type { AclService } from "./services/acl.service";
@@ -92,6 +98,7 @@ import type { InvestorAcknowledgementService } from "./services/investor-acknowl
 import type { InvoiceExtensionService } from "./services/invoice-extension.service";
 import type { AdminMetricsService } from "./services/admin-metrics.service";
 import type { PortfolioService } from "./services/portfolio.service";
+import type { DownloadCapabilityService } from "./services/download-capability.service";
 import type { SecondaryMarketService } from "./services/secondary-market.service";
 import type { WatchlistService } from "./services/watchlist.service";
 import type { InvestorInsightsService } from "./services/investor-insights.service";
@@ -109,7 +116,7 @@ import type { YieldBoostService } from "./services/yield-boost.service";
 import type { SecondaryAuctionService } from "./services/secondary-auction.service";
 import type { InvestorAccreditationService } from "./services/investor-accreditation.service";
 
-import dataSource from "./config/database";
+import dataSource, { getPoolSnapshot } from "./config/database";
 import { getStellarNetworksConfig } from "./config/stellar-networks";
 import { getRedisClient } from "./config/redis";
 import packageInfo from "../package.json";
@@ -240,6 +247,10 @@ export interface AppDependencies {
   kycService?: KycService;
   invoiceSearchService?: InvoiceSearchService;
   adminUserService?: AdminUserService;
+  /** Optional: enables /api/v1/admin/indexer pause/resume controls (issue #1013). */
+  eventIndexer?: EventIndexerService;
+  /** Optional: enables /api/v1/admin/workers/health diagnostics (issue #1010). */
+  workerHealthRegistry?: WorkerHealthRegistry;
   /** Defaults to reading users.is_suspended from the app data source. */
   suspensionLookup?: SuspensionLookup;
   ratingsLeaderboardService?: RatingsLeaderboardService;
@@ -250,6 +261,8 @@ export interface AppDependencies {
   dividendReconciliationService?: DividendReconciliationService;
   royaltyStatementsService?: RoyaltyStatementsService;
   subscriptionStatusService?: SubscriptionStatusService;
+  /** Issue #896 — subscription grace-period policy, published read-only. */
+  subscriptionGracePolicy?: SubscriptionGracePolicy;
   onboardingService?: OnboardingService;
   swapService?: AtomicSwapService;
   aclService?: AclService;
@@ -265,6 +278,7 @@ export interface AppDependencies {
   acknowledgementService?: InvestorAcknowledgementService;
   extensionService?: InvoiceExtensionService;
   portfolioService?: PortfolioService;
+  downloadCapabilityService?: DownloadCapabilityService;
   adminMetricsService?: AdminMetricsService;
   feeScheduleService?: FeeScheduleService;
   issuerReputationService?: IssuerReputationService;
@@ -291,6 +305,7 @@ export interface AppDependencies {
   metricsRegistry?: MetricsRegistry;
   readinessChecks?: ReadinessChecks;
   config?: import("./config/env").AppConfig;
+  maintenanceMode?: MaintenanceModeService;
   /** Optional: enables waitlist management endpoints (issue #599) */
   waitlistService?: WaitlistService;
 
@@ -321,6 +336,8 @@ export function createApp({
   kycService,
   invoiceSearchService,
   adminUserService,
+  eventIndexer,
+  workerHealthRegistry,
   suspensionLookup,
   ratingsLeaderboardService,
   dividendCycleService,
@@ -330,6 +347,7 @@ export function createApp({
   dividendReconciliationService,
   royaltyStatementsService,
   subscriptionStatusService,
+  subscriptionGracePolicy,
   onboardingService,
   swapService,
   aclService,
@@ -343,6 +361,7 @@ export function createApp({
   settlementWorker,
   acknowledgementService,
   portfolioService,
+  downloadCapabilityService,
   extensionService,
   adminMetricsService,
   feeScheduleService,
@@ -366,9 +385,12 @@ export function createApp({
   metricsRegistry = new MetricsRegistry(),
   readinessChecks,
   config,
+  maintenanceMode: configuredMaintenanceMode,
   http,
 }: AppDependencies) {
   const app = express();
+  const maintenanceMode =
+    configuredMaintenanceMode ?? new MaintenanceModeService(config?.maintenance);
   setSettlementMetricsRegistry(metricsRegistry);
   setReliabilityMetricsRegistry(metricsRegistry);
 
@@ -419,6 +441,9 @@ export function createApp({
         : undefined,
     });
   }
+
+  app.use(createMaintenanceModeMiddleware(maintenanceMode));
+
   app.get("/health", async (_req, res) => {
     const requestId = (_req as RequestWithId).requestId ?? randomUUID();
 
@@ -437,6 +462,15 @@ export function createApp({
       requestId,
       data: {
         status: healthy ? "ok" : "degraded",
+        ...(maintenanceMode.isEnabled()
+          ? {
+              mode: "maintenance",
+              maintenanceMode: {
+                enabled: true,
+                message: maintenanceMode.getStatus().message,
+              },
+            }
+          : {}),
         timestamp: new Date().toISOString(),
         uptimeSeconds: Number(process.uptime().toFixed(3)),
         version: packageInfo.version,
@@ -510,12 +544,24 @@ export function createApp({
       }),
     ]);
     const dependencies = { database, redis, migrations, stellarConfig };
-    const ready = Object.values(dependencies).every((dependency) => dependency.status === "ok");
+    const maintenanceEnabled = maintenanceMode.isEnabled();
+    const ready =
+      !maintenanceEnabled &&
+      Object.values(dependencies).every((dependency) => dependency.status === "ok");
 
     res.status(ready ? 200 : 503).json({
       success: ready,
       data: {
-        status: ready ? "ready" : "not_ready",
+        status: maintenanceEnabled ? "maintenance" : ready ? "ready" : "not_ready",
+        ...(maintenanceEnabled
+          ? {
+              mode: "maintenance",
+              maintenanceMode: {
+                enabled: true,
+                message: maintenanceMode.getStatus().message,
+              },
+            }
+          : {}),
         dependencies,
       },
     });
@@ -537,6 +583,17 @@ export function createApp({
 
   if (metricsEnabled) {
     app.get("/metrics", (_req, res) => {
+      const poolSnapshot = getPoolSnapshot();
+      metricsRegistry.recordPoolSample(
+        poolSnapshot && {
+          activeCount: poolSnapshot.activeCount,
+          idleCount: poolSnapshot.idleCount,
+          waitingCount: poolSnapshot.waitingCount,
+          utilisation: poolSnapshot.utilisation,
+          max: poolSnapshot.max,
+          acquireFailures: poolSnapshot.acquireFailures,
+        },
+      );
       res.setHeader("Content-Type", getMetricsContentType());
       res.send(metricsRegistry.renderPrometheusMetrics());
     });
@@ -558,6 +615,13 @@ export function createApp({
   // #672-#675 — minimal read views over already-indexed syndicate/risk/loyalty/pool events.
   app.use("/api/v1", createOnchainEventViewsRouter(dataSource));
   app.use("/", createOnchainEventViewsRouter(dataSource));
+
+  if (downloadCapabilityService) {
+    app.use(
+      "/api/v1/downloads",
+      createDownloadsRouter({ authService, downloadCapabilityService })
+    );
+  }
 
   if (kycService) {
     app.use("/api/v1/kyc", createKycRouter(kycService, authService));
@@ -584,6 +648,7 @@ export function createApp({
       invoiceService,
       cacheService: invoiceCacheService,
       config,
+      downloadCapabilityService,
       investmentService,
       authService,
       contractGuardService,
@@ -740,8 +805,11 @@ export function createApp({
 
   // ---- Subscriptions: gated-content access check (issue #539) ----
   // Public read: a content gate has to answer before the visitor is known.
-  if (subscriptionStatusService) {
-    app.use("/api/v1/subscriptions", createSubscriptionsRouter({ subscriptionStatusService }));
+  if (subscriptionStatusService || subscriptionGracePolicy) {
+    app.use(
+      "/api/v1/subscriptions",
+      createSubscriptionsRouter({ subscriptionStatusService, gracePolicy: subscriptionGracePolicy })
+    );
   }
 
   // ---- Onboarding: tour completion state (issue #540) ----
@@ -781,6 +849,7 @@ export function createApp({
         authService,
         aclService,
         invoiceService,
+        investmentService,
         kycService,
         adminUserService,
         extensionService,
@@ -791,6 +860,10 @@ export function createApp({
         feeScheduleService,
         waitlistService,
         notificationDispatcher,
+        maintenanceMode,
+        eventIndexer,
+        workerHealthRegistry,
+        logger: appLogger,
       })
     );
   }

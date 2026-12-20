@@ -1,10 +1,10 @@
+import crypto from "crypto";
 import {
   computeWebhookSignature,
   computeWebhookSignatureForTimestamp,
   WebhookSignatureError,
   verifyWebhookSignatureHeaders,
-  WEBHOOK_SIGNATURE_HEADER,
-  WEBHOOK_TIMESTAMP_HEADER,
+  verifyWebhookSignatureHeadersWithKeyRing,
 } from "../../src/utils/webhook-signature";
 
 /**
@@ -130,8 +130,6 @@ describe("verifyWebhookSignatureHeaders", () => {
     });
 
     it("rejects a timestamp that was changed after signing", () => {
-      const signedTimestamp = String(NOW_MS - 2_000);
-
       expectWebhookError(
         () =>
           verifyWebhookSignatureHeaders({
@@ -313,6 +311,107 @@ describe("verifyWebhookSignatureHeaders", () => {
           }),
         "TIMESTAMP_SKEWED"
       );
+    });
+
+    describe("key rotation overlap", () => {
+      const CURRENT = { id: "key-current", secret: "current-secret" };
+      const PREVIOUS = {
+        id: "key-previous",
+        secret: "previous-secret",
+        expiresAt: NOW_MS + 10_000,
+      };
+
+      it("accepts signatures from either key during the overlap and returns only the key ID", () => {
+        const timestamp = String(NOW_MS);
+        const previousSignature = computeWebhookSignatureForTimestamp(
+          PAYLOAD,
+          timestamp,
+          PREVIOUS.secret
+        );
+
+        expect(
+          verifyWebhookSignatureHeadersWithKeyRing({
+            payload: PAYLOAD,
+            signature: previousSignature,
+            timestamp,
+            currentKey: CURRENT,
+            previousKey: PREVIOUS,
+            now,
+          })
+        ).toEqual({ timestamp, keyId: PREVIOUS.id });
+      });
+
+      it("rejects a signature from the previous key at its expiration boundary", () => {
+        const timestamp = String(NOW_MS);
+        const expiredPreviousSignature = computeWebhookSignatureForTimestamp(
+          PAYLOAD,
+          timestamp,
+          PREVIOUS.secret
+        );
+
+        expectWebhookError(
+          () =>
+            verifyWebhookSignatureHeadersWithKeyRing({
+              payload: PAYLOAD,
+              signature: expiredPreviousSignature,
+              timestamp,
+              currentKey: CURRENT,
+              previousKey: { ...PREVIOUS, expiresAt: NOW_MS },
+              now,
+            }),
+          "INVALID_SIGNATURE"
+        );
+      });
+
+      it("rejects a replay after the timestamp acceptance window", () => {
+        const staleTimestamp = String(NOW_MS - 6 * 60 * 1000);
+        const replayedSignature = computeWebhookSignatureForTimestamp(
+          PAYLOAD,
+          staleTimestamp,
+          PREVIOUS.secret
+        );
+
+        expectWebhookError(
+          () =>
+            verifyWebhookSignatureHeadersWithKeyRing({
+              payload: PAYLOAD,
+              signature: replayedSignature,
+              timestamp: staleTimestamp,
+              currentKey: CURRENT,
+              previousKey: PREVIOUS,
+              now,
+            }),
+          "TIMESTAMP_SKEWED"
+        );
+      });
+
+      it("compares both active keys in constant time without returning key material", () => {
+        const timestamp = String(NOW_MS);
+        const currentSignature = computeWebhookSignatureForTimestamp(
+          PAYLOAD,
+          timestamp,
+          CURRENT.secret
+        );
+        const compareSpy = jest.spyOn(crypto, "timingSafeEqual");
+
+        try {
+          const verified = verifyWebhookSignatureHeadersWithKeyRing({
+            payload: PAYLOAD,
+            signature: currentSignature,
+            timestamp,
+            currentKey: CURRENT,
+            previousKey: PREVIOUS,
+            now,
+          });
+
+          expect(compareSpy).toHaveBeenCalledTimes(2);
+          expect(verified).toEqual({ timestamp, keyId: CURRENT.id });
+          expect(JSON.stringify(verified)).not.toContain(CURRENT.secret);
+          expect(JSON.stringify(verified)).not.toContain(PREVIOUS.secret);
+        } finally {
+          compareSpy.mockRestore();
+        }
+      });
     });
   });
 

@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import {
   DataSource,
   EntityManager,
@@ -7,12 +8,22 @@ import {
 import { Invoice } from "../models/Invoice.model";
 import { Investment } from "../models/Investment.model";
 import { InvestorAcknowledgement } from "../models/InvestorAcknowledgement.model";
+import { ACCREDITATION_LIMITS, InvestorAccreditation } from "../models/InvestorAccreditation.model";
+import type { InvoiceRiskCategory } from "../models/InvestorRiskProfile.model";
 import { InvoiceStatus, InvestmentStatus } from "../types/enums";
 import { ServiceError } from "../utils/service-error";
 import { isPastDueDate } from "../utils/date.utils";
 import { Decimal } from "decimal.js";
 import { formatPercentage, percentageString } from "../utils/percentage.utils";
 import { getCurrentTermsVersion } from "./investor-acknowledgement.service";
+import {
+  ACCREDITATION_POLICY_VERSION,
+  INVESTMENT_ELIGIBILITY_POLICY_VERSION,
+  RISK_PROFILE_POLICY_VERSION,
+  maskAuditWallet,
+  type InvestmentEligibilityAuditRecord,
+  type InvestmentEligibilityEvidence,
+} from "../lib/eligibility-evidence";
 import {
   createInvoiceStateMachine,
   entityManagerTransitionStore,
@@ -22,7 +33,9 @@ import {
 import type { InvestmentNotifier } from "../lib/invoice-notifications";
 import { logger } from "../observability/logger";
 import { stroopsToXlm } from "../lib/stellar-format";
+import { createInvestmentFundingMemo } from "../utils/stellar-memo";
 import { truncateWalletAddress } from "../lib/kyc";
+import { createInvestmentFundingMemo } from "../utils/stellar-memo";
 import type { InvestorRiskProfileService } from "./investor-risk-profile.service";
 
 // Formula for expected return:
@@ -35,6 +48,8 @@ export interface CreateInvestmentInput {
   investorId: string;
   investmentAmount: string;
   investorWallet: string;
+  /** Optional KYC status verified at the route layer, recorded in eligibility evidence (#1018). */
+  kycStatus?: string;
 }
 
 export interface InvestInInvoiceInput {
@@ -48,6 +63,8 @@ export interface InvestInInvoiceInput {
    * server-side funding window (one Stellar ledger close interval).
    */
   ledgerSequence?: number;
+  /** Optional KYC status verified at the route layer, recorded in eligibility evidence (#1018). */
+  kycStatus?: string;
 }
 
 export interface InvoiceFundingState {
@@ -201,7 +218,9 @@ export class InvestmentService {
    * current TERMS_VERSION. Prior acknowledgements for older versions do not
    * satisfy this check (re-ack required on bump).
    */
-  private async assertAccreditationAcknowledged(walletAddress: string | null | undefined): Promise<void> {
+  private async assertAccreditationAcknowledged(
+    walletAddress: string | null | undefined
+  ): Promise<{ termsVersion: string; acknowledgedAt: string | null }> {
     const wallet = walletAddress?.trim();
     if (!wallet) {
       throw new ServiceError(
@@ -222,6 +241,15 @@ export class InvestmentService {
         403
       );
     }
+    return {
+      termsVersion: ack.termsVersion || currentVersion,
+      acknowledgedAt:
+        ack.acknowledgedAt instanceof Date
+          ? ack.acknowledgedAt.toISOString()
+          : ack.acknowledgedAt
+            ? String(ack.acknowledgedAt)
+            : null,
+    };
   }
 
   /**
@@ -231,7 +259,10 @@ export class InvestmentService {
    * intentionally runs before the funding transaction so no commitment,
    * `funded_amount` write, or investment row can exist for unknown eligibility.
    */
-  private async assertInvestmentSuitable(invoiceId: string, investorWallet: string): Promise<void> {
+  private async assertInvestmentSuitable(
+    invoiceId: string,
+    investorWallet: string
+  ): Promise<InvestmentEligibilityEvidence["suitability"]> {
     if (!this.suitabilityRequired) {
       // Disabling suitability is an explicit configuration decision, never the
       // result of a failed lookup. See docs/INVESTMENT_SUITABILITY.md.
@@ -239,7 +270,15 @@ export class InvestmentService {
         investor_wallet: truncateWalletAddress(investorWallet),
         invoice_id: invoiceId,
       });
-      return;
+      return {
+        policyVersion: RISK_PROFILE_POLICY_VERSION,
+        required: false,
+        evaluated: false,
+        suitable: true,
+        investorRiskTier: null,
+        invoiceRiskCategory: null,
+        invoiceRiskScore: null,
+      };
     }
 
     if (!this.riskProfileService) {
@@ -253,10 +292,21 @@ export class InvestmentService {
         "invoice lookup"
       );
       // No invoice means no possible commitment; the transaction rejects it.
-      if (!invoice) return;
+      if (!invoice) {
+        return {
+          policyVersion: RISK_PROFILE_POLICY_VERSION,
+          required: true,
+          evaluated: false,
+          suitable: false,
+          investorRiskTier: null,
+          invoiceRiskCategory: null,
+          invoiceRiskScore: null,
+        };
+      }
 
-      const riskScore = invoice.riskScore ? parseFloat(invoice.riskScore) : 50;
-      let invoiceRiskCategory: "low" | "medium" | "high" = "medium";
+      const parsedRiskScore = invoice.riskScore ? parseFloat(invoice.riskScore) : NaN;
+      const riskScore = Number.isFinite(parsedRiskScore) ? parsedRiskScore : 50;
+      let invoiceRiskCategory: InvoiceRiskCategory = "medium";
       if (riskScore < 33) invoiceRiskCategory = "low";
       else if (riskScore > 66) invoiceRiskCategory = "high";
 
@@ -271,6 +321,16 @@ export class InvestmentService {
           403
         );
       }
+
+      return {
+        policyVersion: RISK_PROFILE_POLICY_VERSION,
+        required: true,
+        evaluated: true,
+        suitable: true,
+        investorRiskTier: suitability.tier,
+        invoiceRiskCategory,
+        invoiceRiskScore: Number.isFinite(parsedRiskScore) ? parsedRiskScore : null,
+      };
     } catch (error) {
       if (error instanceof ServiceError && error.code === "SUITABILITY_CHECK_FAILED") {
         throw error;
@@ -286,6 +346,121 @@ export class InvestmentService {
     }
   }
 
+  /**
+   * Collects privacy-minimized accreditation status at investment time (#1018).
+   * Excludes document references, verification source details, and PII.
+   */
+  private async readAccreditationSnapshot(
+    walletAddress: string
+  ): Promise<Omit<InvestmentEligibilityEvidence["accreditation"], "requiresAccreditation">> {
+    try {
+      const repo =
+        typeof this.dataSource.getRepository === "function"
+          ? this.dataSource.getRepository(InvestorAccreditation)
+          : null;
+      if (!repo || typeof repo.findOne !== "function") {
+        return {
+          policyVersion: ACCREDITATION_POLICY_VERSION,
+          tier: null,
+          status: null,
+          expiresAt: null,
+          tierLimitUsd: null,
+        };
+      }
+      const record = await repo.findOne({ where: { walletAddress } });
+      if (!record) {
+        return {
+          policyVersion: ACCREDITATION_POLICY_VERSION,
+          tier: null,
+          status: null,
+          expiresAt: null,
+          tierLimitUsd: null,
+        };
+      }
+      return {
+        policyVersion: ACCREDITATION_POLICY_VERSION,
+        tier: record.tier ?? null,
+        status: record.status ?? null,
+        expiresAt:
+          record.expiryDate instanceof Date
+            ? record.expiryDate.toISOString()
+            : record.expiryDate
+              ? String(record.expiryDate)
+              : null,
+        tierLimitUsd: record.tier ? (ACCREDITATION_LIMITS[record.tier] ?? null) : null,
+      };
+    } catch {
+      // Partial mock DataSources in isolated tests may not register InvestorAccreditation.
+      return {
+        policyVersion: ACCREDITATION_POLICY_VERSION,
+        tier: null,
+        status: null,
+        expiresAt: null,
+        tierLimitUsd: null,
+      };
+    }
+  }
+
+  private buildEligibilityEvidence(params: {
+    kycStatus?: string;
+    acknowledgement: { termsVersion: string; acknowledgedAt: string | null };
+    accreditation: Omit<InvestmentEligibilityEvidence["accreditation"], "requiresAccreditation">;
+    requiresAccreditation: boolean;
+    suitability: InvestmentEligibilityEvidence["suitability"];
+  }): InvestmentEligibilityEvidence {
+    return {
+      policyVersion: INVESTMENT_ELIGIBILITY_POLICY_VERSION,
+      evaluatedAt: new Date().toISOString(),
+      kycStatus: params.kycStatus ?? "approved",
+      acknowledgement: params.acknowledgement,
+      accreditation: {
+        ...params.accreditation,
+        requiresAccreditation: params.requiresAccreditation,
+      },
+      suitability: params.suitability,
+    };
+  }
+
+  /**
+   * Returns an investment's privacy-minimized eligibility evidence snapshot for
+   * authorized audit workflows (#1018).
+   */
+  async getInvestmentEligibilityAudit(
+    investmentId: string
+  ): Promise<InvestmentEligibilityAuditRecord> {
+    const repo = this.dataSource.getRepository(Investment);
+    let investment: Investment | null = null;
+
+    if (typeof repo.createQueryBuilder === "function") {
+      investment = await repo
+        .createQueryBuilder("investment")
+        .addSelect(["investment.eligibilityPolicyVersion", "investment.eligibilityEvidence"])
+        .where("investment.id = :id", { id: investmentId })
+        .getOne();
+    } else {
+      investment = await repo.findOne({ where: { id: investmentId } });
+    }
+
+    if (!investment) {
+      throw new ServiceError("INVESTMENT_NOT_FOUND", "Investment not found", 404);
+    }
+
+    return {
+      investmentId: investment.id,
+      invoiceId: investment.invoiceId,
+      investorId: investment.investorId,
+      investorWalletMasked: maskAuditWallet(investment.investorWallet),
+      investmentAmount: investment.investmentAmount,
+      status: investment.status,
+      createdAt:
+        investment.createdAt instanceof Date
+          ? investment.createdAt.toISOString()
+          : String(investment.createdAt),
+      eligibilityPolicyVersion: investment.eligibilityPolicyVersion ?? null,
+      eligibilityEvidence: investment.eligibilityEvidence ?? null,
+    };
+  }
+
   private suitabilityUnavailable(): ServiceError {
     return new ServiceError(
       "SUITABILITY_CHECK_UNAVAILABLE",
@@ -295,7 +470,10 @@ export class InvestmentService {
     );
   }
 
-  private async withSuitabilityTimeout<T>(operation: Promise<T>, operationName: string): Promise<T> {
+  private async withSuitabilityTimeout<T>(
+    operation: Promise<T>,
+    operationName: string
+  ): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
@@ -541,39 +719,9 @@ export class InvestmentService {
   async investInInvoice(input: InvestInInvoiceInput): Promise<InvestInInvoiceResult> {
     const { invoiceId, investorId, walletAddress } = input;
 
-    await this.assertAccreditationAcknowledged(walletAddress);
-    await this.assertInvestmentSuitable(invoiceId, walletAddress);
-
-    // #742 — apply the same risk-profile suitability gate used by createInvestment.
-    if (this.riskProfileService) {
-      try {
-        const invoice = await this.dataSource.getRepository(Invoice).findOne({ where: { id: invoiceId } });
-        if (invoice) {
-          const riskScore = invoice.riskScore ? parseFloat(invoice.riskScore) : 50;
-          let invoiceRiskCategory: "low" | "medium" | "high" = "medium";
-          if (riskScore < 33) invoiceRiskCategory = "low";
-          else if (riskScore > 66) invoiceRiskCategory = "high";
-
-          const suitability = await this.riskProfileService.checkSuitability(walletAddress, invoiceRiskCategory);
-          if (!suitability.suitable) {
-            throw new ServiceError(
-              "SUITABILITY_CHECK_FAILED",
-              suitability.reason || "Investment not suitable for your risk profile",
-              403
-            );
-          }
-        }
-      } catch (error) {
-        if (error instanceof ServiceError && error.code === "SUITABILITY_CHECK_FAILED") {
-          throw error;
-        }
-        logger.warn("investment.suitability_check_error", {
-          investorWallet: walletAddress,
-          invoiceId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
+    const acknowledgement = await this.assertAccreditationAcknowledged(walletAddress);
+    const suitability = await this.assertInvestmentSuitable(invoiceId, walletAddress);
+    const accreditationSnapshot = await this.readAccreditationSnapshot(walletAddress);
 
     // #743 — use the shared finite-decimal parser (same domain as createInvestment).
     const amount = this.parseMonetaryAmount(input.amount);
@@ -697,16 +845,30 @@ export class InvestmentService {
 
             let investment: Investment;
             try {
+              const investmentId = randomUUID();
+              const fundingMemo = createInvestmentFundingMemo(invoiceId, investmentId);
+              const eligibilityEvidence = this.buildEligibilityEvidence({
+                kycStatus: input.kycStatus,
+                acknowledgement,
+                accreditation: accreditationSnapshot,
+                requiresAccreditation: invoice.requiresAccreditation !== false,
+                suitability,
+              });
               investment = await manager.save(
                 Investment,
                 manager.create(Investment, {
+                  id: investmentId,
                   invoiceId,
                   investorId,
                   investorWallet: walletAddress,
                   fundingBlock,
+                  stellarMemoType: fundingMemo.type,
+                  stellarMemo: fundingMemo.value,
                   investmentAmount: amount.toFixed(4),
                   expectedReturn: expectedReturn.toFixed(4),
                   status: InvestmentStatus.PENDING,
+                  eligibilityPolicyVersion: eligibilityEvidence.policyVersion,
+                  eligibilityEvidence,
                 })
               );
             } catch (error) {
@@ -794,9 +956,10 @@ export class InvestmentService {
   async createInvestment(input: CreateInvestmentInput): Promise<Investment> {
     const { invoiceId, investorId, investmentAmount, investorWallet } = input;
 
-    await this.assertAccreditationAcknowledged(investorWallet);
+    const acknowledgement = await this.assertAccreditationAcknowledged(investorWallet);
 
-    await this.assertInvestmentSuitable(invoiceId, investorWallet);
+    const suitability = await this.assertInvestmentSuitable(invoiceId, investorWallet);
+    const accreditationSnapshot = await this.readAccreditationSnapshot(investorWallet);
 
     // #743 — validate investment amount via the shared finite-decimal parser before the database transaction.
     const amount = this.parseMonetaryAmount(investmentAmount);
@@ -808,225 +971,265 @@ export class InvestmentService {
       try {
         // Side effects are collected from the transaction's return value, so
         // a rolled-back or retried attempt never has any to run.
-        const { savedInvestment, invoice, fundedTransition } = await this.dataSource.transaction(async (transactionalEntityManager: EntityManager) => {
-          // 1. Lock the invoice row for update (if supported by the driver).
-          //    SQLite does not support row-level locking, so we fall back to a plain read.
-          let invoice: Invoice | null;
-          const invoiceRepo = typeof transactionalEntityManager.getRepository === "function"
-            ? transactionalEntityManager.getRepository(Invoice)
-            : null;
-          const getInvoiceQb = (lock: boolean) => {
-            const qb = typeof transactionalEntityManager.createQueryBuilder === "function"
-              ? transactionalEntityManager.createQueryBuilder(Invoice, "invoice")
-              : invoiceRepo && typeof invoiceRepo.createQueryBuilder === "function"
-              ? invoiceRepo.createQueryBuilder("invoice")
-              : null;
-            if (qb && lock && typeof qb.setLock === "function") {
-              return qb.setLock("pessimistic_write");
+        const { savedInvestment, invoice, fundedTransition } = await this.dataSource.transaction(
+          async (transactionalEntityManager: EntityManager) => {
+            // 1. Lock the invoice row for update (if supported by the driver).
+            //    SQLite does not support row-level locking, so we fall back to a plain read.
+            let invoice: Invoice | null;
+            const invoiceRepo =
+              typeof transactionalEntityManager.getRepository === "function"
+                ? transactionalEntityManager.getRepository(Invoice)
+                : null;
+            const getInvoiceQb = (lock: boolean) => {
+              const qb =
+                typeof transactionalEntityManager.createQueryBuilder === "function"
+                  ? transactionalEntityManager.createQueryBuilder(Invoice, "invoice")
+                  : invoiceRepo && typeof invoiceRepo.createQueryBuilder === "function"
+                    ? invoiceRepo.createQueryBuilder("invoice")
+                    : null;
+              if (qb && lock && typeof qb.setLock === "function") {
+                return qb.setLock("pessimistic_write");
+              }
+              return qb;
+            };
+
+            try {
+              const qb = getInvoiceQb(true);
+              if (qb) {
+                invoice = await qb.where("invoice.id = :id", { id: invoiceId }).getOne();
+              } else if (typeof transactionalEntityManager.findOne === "function") {
+                invoice = await transactionalEntityManager.findOne(Invoice, {
+                  where: { id: invoiceId },
+                });
+              } else if (invoiceRepo) {
+                invoice = await invoiceRepo.findOne({ where: { id: invoiceId } });
+              } else {
+                invoice = null;
+              }
+            } catch {
+              const qb = getInvoiceQb(false);
+              if (qb) {
+                invoice = await qb.where("invoice.id = :id", { id: invoiceId }).getOne();
+              } else if (invoiceRepo) {
+                invoice = await invoiceRepo.findOne({ where: { id: invoiceId } });
+              } else if (typeof transactionalEntityManager.findOne === "function") {
+                invoice = await transactionalEntityManager.findOne(Invoice, {
+                  where: { id: invoiceId },
+                });
+              } else {
+                invoice = null;
+              }
             }
-            return qb;
-          };
 
-          try {
-            const qb = getInvoiceQb(true);
-            if (qb) {
-              invoice = await qb.where("invoice.id = :id", { id: invoiceId }).getOne();
-            } else if (typeof transactionalEntityManager.findOne === "function") {
-              invoice = await transactionalEntityManager.findOne(Invoice, { where: { id: invoiceId } });
-            } else if (invoiceRepo) {
-              invoice = await invoiceRepo.findOne({ where: { id: invoiceId } });
-            } else {
-              invoice = null;
+            if (!invoice) {
+              throw new ServiceError("INVOICE_NOT_FOUND", "Invoice not found", 404);
             }
-          } catch {
-            const qb = getInvoiceQb(false);
-            if (qb) {
-              invoice = await qb.where("invoice.id = :id", { id: invoiceId }).getOne();
-            } else if (invoiceRepo) {
-              invoice = await invoiceRepo.findOne({ where: { id: invoiceId } });
-            } else if (typeof transactionalEntityManager.findOne === "function") {
-              invoice = await transactionalEntityManager.findOne(Invoice, { where: { id: invoiceId } });
-            } else {
-              invoice = null;
+
+            // Validate decimal amounts during the database transaction
+            if (!amount.isFinite() || amount.lte(0) || amount.decimalPlaces() > 4) {
+              throw new ServiceError("INVALID_AMOUNT", "Investment amount is invalid", 400);
             }
-          }
 
-          if (!invoice) {
-            throw new ServiceError("INVOICE_NOT_FOUND", "Invoice not found", 404);
-          }
+            let netAmount: Decimal;
+            try {
+              netAmount = new Decimal(invoice.netAmount);
+            } catch {
+              throw new ServiceError("INVALID_INVOICE", "Invoice net amount is invalid", 500);
+            }
+            if (!netAmount.isFinite() || netAmount.lte(0)) {
+              throw new ServiceError("INVALID_INVOICE", "Invoice net amount must be positive", 500);
+            }
 
-          // Validate decimal amounts during the database transaction
-          if (!amount.isFinite() || amount.lte(0) || amount.decimalPlaces() > 4) {
-            throw new ServiceError("INVALID_AMOUNT", "Investment amount is invalid", 400);
-          }
-
-          let netAmount: Decimal;
-          try {
-            netAmount = new Decimal(invoice.netAmount);
-          } catch {
-            throw new ServiceError("INVALID_INVOICE", "Invoice net amount is invalid", 500);
-          }
-          if (!netAmount.isFinite() || netAmount.lte(0)) {
-            throw new ServiceError("INVALID_INVOICE", "Invoice net amount must be positive", 500);
-          }
-
-          // 2. Validate invoice status
-          if (invoice.status !== InvoiceStatus.PUBLISHED) {
-            if (invoice.status === InvoiceStatus.FUNDED) {
+            // 2. Validate invoice status
+            if (invoice.status !== InvoiceStatus.PUBLISHED) {
+              if (invoice.status === InvoiceStatus.FUNDED) {
+                throw new ServiceError(
+                  "INSUFFICIENT_CAPACITY",
+                  "Invoice is already fully funded",
+                  400
+                );
+              }
               throw new ServiceError(
-                "INSUFFICIENT_CAPACITY",
-                "Invoice is already fully funded",
-                400
+                "INVALID_INVOICE_STATUS",
+                `Cannot invest in an invoice with status ${invoice.status}`
               );
             }
-            throw new ServiceError(
-              "INVALID_INVOICE_STATUS",
-              `Cannot invest in an invoice with status ${invoice.status}`
-            );
-          }
 
-          // 3. Reject if the invoice has passed its due date
-          if (invoice.dueDate && isPastDueDate(invoice.dueDate)) {
-            throw new ServiceError(
-              "invoice_expired",
-              "Invoice has passed its due date and is no longer accepting investments",
-              422
-            );
-          }
-          // 3b. Reject if the funding campaign's own deadline has passed,
-          // independent of the (later) repayment due date.
-          if (invoice.fundingDeadline && new Date(invoice.fundingDeadline) < new Date()) {
-            throw new ServiceError("funding_deadline_passed", "Funding deadline has passed", 422);
-          }
-
-          // 4. Prevent self-dealing
-          if (invoice.sellerId === investorId) {
-            throw new ServiceError("SELF_DEALING", "Investors cannot invest in their own invoices");
-          }
-
-          // 5. Check remaining capacity
-          // We count both PENDING and CONFIRMED investments towards the cap to prevent over-subscription
-          let totalInvested = new Decimal(0);
-          if (typeof transactionalEntityManager.find === "function") {
-            const activeInvestments = await transactionalEntityManager.find(Investment, {
-              where: [
-                { invoiceId, status: InvestmentStatus.PENDING },
-                { invoiceId, status: InvestmentStatus.CONFIRMED },
-              ],
-            });
-            totalInvested = activeInvestments.reduce(
-              (sum, inv) => sum.plus(new Decimal(inv.investmentAmount)),
-              new Decimal(0)
-            );
-          }
-
-          const invoiceFunded = new Decimal(invoice.fundedAmount ?? 0);
-          const currentFunded = Decimal.max(totalInvested, invoiceFunded);
-          const remainingCapacity = Decimal.max(netAmount.minus(currentFunded), 0);
-
-          if (amount.gt(remainingCapacity)) {
-            throw new ServiceError(
-              "INSUFFICIENT_CAPACITY",
-              `Investment amount ${amount.toString()} exceeds remaining capacity ${remainingCapacity.toString()}`,
-              400,
-              { remainingCapacity: remainingCapacity.toFixed(4) }
-            );
-          }
-
-          // 6. Lock or conditionally update remaining capacity on the invoice
-          const newTotalInvested = currentFunded.plus(amount);
-          if (newTotalInvested.gt(netAmount)) {
-            throw new ServiceError(
-              "INSUFFICIENT_CAPACITY",
-              `Investment amount exceeds remaining capacity`,
-              400,
-              { remainingCapacity: remainingCapacity.toFixed(4) }
-            );
-          }
-
-          let conditionallyUpdated = false;
-          const updateQb = typeof transactionalEntityManager.createQueryBuilder === "function"
-            ? transactionalEntityManager.createQueryBuilder(Invoice, "invoice")
-            : invoiceRepo && typeof invoiceRepo.createQueryBuilder === "function"
-            ? invoiceRepo.createQueryBuilder("invoice")
-            : null;
-
-          if (updateQb && "update" in updateQb && typeof updateQb.update === "function") {
-            const updateResult = await updateQb
-              .update(Invoice)
-              .set({
-                fundedAmount: () => "funded_amount + :amount",
-                version: () => "version + 1",
-              })
-              .where("id = :id", { id: invoiceId })
-              .andWhere("version = :version", { version: invoice.version })
-              .andWhere("status = :status", { status: InvoiceStatus.PUBLISHED })
-              .andWhere("funded_amount + :amount <= net_amount")
-              .setParameter("amount", amount.toFixed(4))
-              .execute();
-
-            if (updateResult && typeof updateResult.affected === "number") {
-              if (updateResult.affected !== 1) {
-                throw new FundingConflictError();
-              }
-              conditionallyUpdated = true;
+            // 3. Reject if the invoice has passed its due date
+            if (invoice.dueDate && isPastDueDate(invoice.dueDate)) {
+              throw new ServiceError(
+                "invoice_expired",
+                "Invoice has passed its due date and is no longer accepting investments",
+                422
+              );
             }
-          }
+            // 3b. Reject if the funding campaign's own deadline has passed,
+            // independent of the (later) repayment due date.
+            if (invoice.fundingDeadline && new Date(invoice.fundingDeadline) < new Date()) {
+              throw new ServiceError("funding_deadline_passed", "Funding deadline has passed", 422);
+            }
 
-          invoice.fundedAmount = newTotalInvested.toFixed(4);
-          invoice.version = (invoice.version ?? 0) + 1;
+            // 4. Prevent self-dealing
+            if (invoice.sellerId === investorId) {
+              throw new ServiceError(
+                "SELF_DEALING",
+                "Investors cannot invest in their own invoices"
+              );
+            }
 
-          // 7. Calculate expected return
-          // expectedReturn = investmentAmount * (invoice.amount / invoice.netAmount)
-          const faceAmount = new Decimal(invoice.amount);
-          const expectedReturn = amount.times(faceAmount.dividedBy(netAmount)).toDecimalPlaces(4);
+            // 5. Check remaining capacity
+            // We count both PENDING and CONFIRMED investments towards the cap to prevent over-subscription
+            let totalInvested = new Decimal(0);
+            if (typeof transactionalEntityManager.find === "function") {
+              const activeInvestments = await transactionalEntityManager.find(Investment, {
+                where: [
+                  { invoiceId, status: InvestmentStatus.PENDING },
+                  { invoiceId, status: InvestmentStatus.CONFIRMED },
+                ],
+              });
+              totalInvested = activeInvestments.reduce(
+                (sum, inv) => sum.plus(new Decimal(inv.investmentAmount)),
+                new Decimal(0)
+              );
+            }
 
+            const invoiceFunded = new Decimal(invoice.fundedAmount ?? 0);
+            const currentFunded = Decimal.max(totalInvested, invoiceFunded);
+            const remainingCapacity = Decimal.max(netAmount.minus(currentFunded), 0);
+
+            if (amount.gt(remainingCapacity)) {
+              throw new ServiceError(
+                "INSUFFICIENT_CAPACITY",
+                `Investment amount ${amount.toString()} exceeds remaining capacity ${remainingCapacity.toString()}`,
+                400,
+                { remainingCapacity: remainingCapacity.toFixed(4) }
+              );
+            }
+
+            // 6. Lock or conditionally update remaining capacity on the invoice
+            const newTotalInvested = currentFunded.plus(amount);
+            if (newTotalInvested.gt(netAmount)) {
+              throw new ServiceError(
+                "INSUFFICIENT_CAPACITY",
+                `Investment amount exceeds remaining capacity`,
+                400,
+                { remainingCapacity: remainingCapacity.toFixed(4) }
+              );
+            }
+
+            let conditionallyUpdated = false;
+            const updateQb =
+              typeof transactionalEntityManager.createQueryBuilder === "function"
+                ? transactionalEntityManager.createQueryBuilder(Invoice, "invoice")
+                : invoiceRepo && typeof invoiceRepo.createQueryBuilder === "function"
+                  ? invoiceRepo.createQueryBuilder("invoice")
+                  : null;
+
+            if (updateQb && "update" in updateQb && typeof updateQb.update === "function") {
+              const updateResult = await updateQb
+                .update(Invoice)
+                .set({
+                  fundedAmount: () => "funded_amount + :amount",
+                  version: () => "version + 1",
+                })
+                .where("id = :id", { id: invoiceId })
+                .andWhere("version = :version", { version: invoice.version })
+                .andWhere("status = :status", { status: InvoiceStatus.PUBLISHED })
+                .andWhere("funded_amount + :amount <= net_amount")
+                .setParameter("amount", amount.toFixed(4))
+                .execute();
+
+              if (updateResult && typeof updateResult.affected === "number") {
+                if (updateResult.affected !== 1) {
+                  throw new FundingConflictError();
+                }
+                conditionallyUpdated = true;
+              }
+            }
+
+            invoice.fundedAmount = newTotalInvested.toFixed(4);
+            invoice.version = (invoice.version ?? 0) + 1;
+
+            // 7. Calculate expected return
+            // expectedReturn = investmentAmount * (invoice.amount / invoice.netAmount)
+            const faceAmount = new Decimal(invoice.amount);
+            const expectedReturn = amount.times(faceAmount.dividedBy(netAmount)).toDecimalPlaces(4);
+
+            // 8. Create investment
+            const investmentId = randomUUID();
+            const fundingMemo = createInvestmentFundingMemo(invoiceId, investmentId);
+            const eligibilityEvidence = this.buildEligibilityEvidence({
+              kycStatus: input.kycStatus,
+              acknowledgement,
+              accreditation: accreditationSnapshot,
+              requiresAccreditation: invoice.requiresAccreditation !== false,
+              suitability,
+            });
+            const investment = transactionalEntityManager.create(Investment, {
+              id: investmentId,
+              invoiceId,
+              investorId,
+              investorWallet,
+              stellarMemoType: fundingMemo.type,
+              stellarMemo: fundingMemo.value,
+              investmentAmount: amount.toFixed(4),
+              expectedReturn: expectedReturn.toFixed(4),
+              status: InvestmentStatus.PENDING,
+              eligibilityPolicyVersion: eligibilityEvidence.policyVersion,
+              eligibilityEvidence,
+            });
+
+            const savedInvestment = await transactionalEntityManager.save(Investment, investment);
+
+            // 9. Emit structured log for the investment commitment
+            const truncatedWallet =
+              investorWallet.length >= 8
+                ? `${investorWallet.slice(0, 4)}…${investorWallet.slice(-4)}`
+                : investorWallet;
+            const sharePercent = percentageString(amount, netAmount);
+
+            logger.info("investment.committed", {
+              investment_id: savedInvestment.id,
+              invoice_id: invoiceId,
+              investor_wallet: truncatedWallet,
+              amount_xlm: stroopsToXlm(BigInt(amount.times(10_000_000).toFixed(0))),
+              share_percent: sharePercent,
+              committed_at: savedInvestment.createdAt?.toISOString() ?? new Date().toISOString(),
+            });
           // 8. Create investment
+          const investmentId = randomUUID();
+          const fundingMemo = createInvestmentFundingMemo(invoiceId, investmentId);
           const investment = transactionalEntityManager.create(Investment, {
+            id: investmentId,
             invoiceId,
             investorId,
             investorWallet,
+            stellarMemoType: fundingMemo.type,
+            stellarMemo: fundingMemo.value,
             investmentAmount: amount.toFixed(4),
             expectedReturn: expectedReturn.toFixed(4),
             status: InvestmentStatus.PENDING,
           });
 
-          const savedInvestment = await transactionalEntityManager.save(Investment, investment);
+            let fundedTransition: InvoiceTransition | null = null;
+            if (newTotalInvested.gte(netAmount)) {
+              fundedTransition = await this.stateMachine.transition(
+                entityManagerTransitionStore(transactionalEntityManager),
+                invoice,
+                InvoiceStatus.FUNDED,
+                {
+                  actor: { role: "system", wallet: investorWallet },
+                  trigger: "fully_funded",
+                  context: { fundedAmount: newTotalInvested.toFixed(4) },
+                }
+              );
+            } else if (!conditionallyUpdated) {
+              await transactionalEntityManager.save(Invoice, invoice);
+            }
 
-          // 9. Emit structured log for the investment commitment
-          const truncatedWallet =
-            investorWallet.length >= 8
-              ? `${investorWallet.slice(0, 4)}…${investorWallet.slice(-4)}`
-              : investorWallet;
-          const sharePercent = percentageString(amount, netAmount);
-
-          logger.info("investment.committed", {
-            investment_id: savedInvestment.id,
-            invoice_id: invoiceId,
-            investor_wallet: truncatedWallet,
-            amount_xlm: stroopsToXlm(BigInt(amount.times(10_000_000).toFixed(0))),
-            share_percent: sharePercent,
-            committed_at: savedInvestment.createdAt?.toISOString() ?? new Date().toISOString(),
-          });
-
-          let fundedTransition: InvoiceTransition | null = null;
-          if (newTotalInvested.gte(netAmount)) {
-            fundedTransition = await this.stateMachine.transition(
-              entityManagerTransitionStore(transactionalEntityManager),
-              invoice,
-              InvoiceStatus.FUNDED,
-              {
-                actor: { role: "system", wallet: investorWallet },
-                trigger: "fully_funded",
-                context: { fundedAmount: newTotalInvested.toFixed(4) },
-              }
-            );
-          } else if (!conditionallyUpdated) {
-            await transactionalEntityManager.save(Invoice, invoice);
+            return { savedInvestment, invoice, fundedTransition };
           }
-
-          return { savedInvestment, invoice, fundedTransition };
-        });
+        );
 
         await this.investmentNotifier?.investmentCreated({ invoice, investment: savedInvestment });
         if (fundedTransition) {

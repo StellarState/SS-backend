@@ -8,8 +8,8 @@ import {
   Keypair,
   TransactionBuilder,
   BASE_FEE,
-  SorobanRpc,
-} from "stellar-sdk";
+  rpc as SorobanRpc,
+} from "@stellar/stellar-sdk";
 import type { DataSource } from "typeorm";
 import type { AppLogger } from "../../observability/logger";
 import { logger as globalLogger } from "../../observability/logger";

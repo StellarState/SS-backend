@@ -127,5 +127,81 @@ describe("IPFSService", () => {
         statusCode: 500,
       });
     });
+
+    describe("downloadDocument", () => {
+      it("fetches a private Pinata URL server-side and returns only the document bytes", async () => {
+        mockFetch
+          .mockResolvedValueOnce({
+            ok: true,
+            json: jest.fn().mockResolvedValue({ data: "https://private.example/download" }),
+          } as any)
+          .mockResolvedValueOnce(
+            new Response(new Uint8Array([1, 2, 3]), {
+              status: 200,
+              headers: { "content-length": "3" },
+            })
+          );
+
+        const result = await ipfsService.downloadDocument("QmTestHash123");
+
+        expect(mockFetch).toHaveBeenNthCalledWith(
+          1,
+          "https://api.pinata.cloud/v3/files/private/download_link",
+          expect.objectContaining({ method: "POST" })
+        );
+        expect(mockFetch).toHaveBeenNthCalledWith(
+          2,
+          "https://private.example/download",
+          expect.objectContaining({ signal: expect.any(AbortSignal) })
+        );
+        expect(result).toEqual({
+          body: Buffer.from([1, 2, 3]),
+          contentType: "application/octet-stream",
+        });
+      });
+
+      it("rejects documents larger than the configured maximum", async () => {
+        const smallLimitService = new IPFSService({
+          config: { ...mockConfig, maxFileSizeMB: 0.000001 },
+          logger: logger.child({ test: "ipfs-service" }),
+          fetchImplementation: mockFetch,
+        });
+        mockFetch
+          .mockResolvedValueOnce({
+            ok: true,
+            json: jest.fn().mockResolvedValue({ data: "https://private.example/download" }),
+          } as any)
+          .mockResolvedValueOnce(
+            new Response(new Uint8Array([1, 2, 3]), {
+              status: 200,
+              headers: { "content-length": "3" },
+            })
+          );
+
+        await expect(smallLimitService.downloadDocument("QmTestHash123")).rejects.toMatchObject({
+          code: "document_too_large",
+          statusCode: 413,
+        });
+      });
+
+      it("enforces the size limit when the gateway omits content-length", async () => {
+        const smallLimitService = new IPFSService({
+          config: { ...mockConfig, maxFileSizeMB: 0.000001 },
+          logger: logger.child({ test: "ipfs-service" }),
+          fetchImplementation: mockFetch,
+        });
+        mockFetch
+          .mockResolvedValueOnce({
+            ok: true,
+            json: jest.fn().mockResolvedValue({ data: "https://private.example/download" }),
+          } as any)
+          .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
+
+        await expect(smallLimitService.downloadDocument("QmTestHash123")).rejects.toMatchObject({
+          code: "document_too_large",
+          statusCode: 413,
+        });
+      });
+    });
   });
 });

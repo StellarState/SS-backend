@@ -41,3 +41,9 @@ Thumbs.db
 .cache/
 tmp/
 temp/
+
+# Databases and local agent tooling
+*.db
+*.sqlite
+*.sqlite3
+.agents/

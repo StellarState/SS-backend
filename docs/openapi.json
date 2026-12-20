@@ -17,6 +17,11 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT"
+      },
+      "adminApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-admin-key"
       }
     },
     "schemas": {
@@ -280,6 +285,33 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "MaintenanceModeStatus": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "message",
+          "changedAt",
+          "changedBy"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "changedBy": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -933,7 +965,17 @@
           },
           "subscribed": {
             "type": "boolean",
-            "description": "True when the balance meets the minimum and has not expired."
+            "description": "True when the balance meets the minimum and the subscription is active or in its grace period."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["active", "grace", "expired", "insufficient_holding"],
+            "description": "Access state (issue #896). 'grace' keeps access for the configured grace period after the subscription lapses; 'expired' is terminal until renewal; 'insufficient_holding' means the balance is below the minimum, which no grace period covers."
+          },
+          "graceEndsAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "RFC 3339 time grace ends (or ended); null unless the subscription has lapsed."
           },
           "balance": {
             "type": "string",
@@ -968,12 +1010,43 @@
           "wallet",
           "keyId",
           "subscribed",
+          "state",
+          "graceEndsAt",
           "balance",
           "minBalance",
           "daysRemaining",
           "ledger",
           "checkedAt"
         ]
+      },
+      "SubscriptionGracePolicy": {
+        "type": "object",
+        "properties": {
+          "states": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["active", "grace", "expired"] }
+          },
+          "defaultType": {
+            "type": "string",
+            "description": "Type used for subscriptions without a configured type."
+          },
+          "defaultGraceHours": { "type": "number", "minimum": 0 },
+          "graceHoursByType": {
+            "type": "object",
+            "additionalProperties": { "type": "number", "minimum": 0 },
+            "description": "Grace period in hours per subscription type."
+          },
+          "bounds": {
+            "type": "object",
+            "properties": {
+              "minGraceHours": { "type": "number" },
+              "maxGraceHours": { "type": "number" },
+              "absoluteMaxGraceHours": { "type": "number" }
+            },
+            "required": ["minGraceHours", "maxGraceHours", "absoluteMaxGraceHours"]
+          }
+        },
+        "required": ["states", "defaultType", "defaultGraceHours", "graceHoursByType", "bounds"]
       },
       "OnboardingStatus": {
         "type": "object",
@@ -996,6 +1069,72 @@
           }
         },
         "required": ["wallet", "tourCompleted"]
+      },
+      "BenchmarkSource": {
+        "type": "object",
+        "description": "Source dataset and immutable reference behind a benchmark valuation (issue #1022).",
+        "required": ["dataset", "reference", "datasetCutoff", "eventId"],
+        "properties": {
+          "dataset": { "type": "string", "enum": ["invoice_settlements"] },
+          "reference": { "type": "string", "nullable": true, "description": "Snapshot id that produced the valuation." },
+          "datasetCutoff": { "type": "string", "format": "date-time", "nullable": true, "description": "Latest source data timestamp considered." },
+          "eventId": { "type": "string", "nullable": true, "description": "BenchmarkUpdated event id that published the value." }
+        }
+      },
+      "SectorBenchmark": {
+        "type": "object",
+        "description": "Sector benchmark valuation with a stable as-of timestamp, calculation time, methodology version and source (issues #893, #1022).",
+        "required": ["sector", "avgYield", "avgDaysToSettle", "defaultRate", "sampleCount", "updatedAt", "asOf", "calculatedAt", "methodologyVersion", "source", "methodology"],
+        "properties": {
+          "sector": { "type": "string" },
+          "avgYield": { "type": "string" },
+          "avgDaysToSettle": { "type": "string" },
+          "defaultRate": { "type": "string" },
+          "sampleCount": { "type": "integer" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "asOf": { "type": "string", "format": "date-time", "description": "Stable as-of timestamp of the underlying data: datasetCutoff when recorded, otherwise calculatedAt." },
+          "calculatedAt": { "type": "string", "format": "date-time", "description": "When the valuation snapshot was calculated/published." },
+          "methodologyVersion": { "type": "string", "description": "Registered formula version that produced the value." },
+          "source": { "$ref": "#/components/schemas/BenchmarkSource" },
+          "methodology": {
+            "type": "object",
+            "properties": {
+              "method": { "type": "string" },
+              "formulaVersion": { "type": "string" },
+              "datasetCutoff": { "type": "string", "format": "date-time", "nullable": true },
+              "inputCount": { "type": "integer" },
+              "snapshotId": { "type": "string", "nullable": true },
+              "description": { "type": "string" },
+              "daysToSettleBasis": { "type": "string", "enum": ["realized", "unspecified"] }
+            }
+          }
+        }
+      },
+      "BenchmarkSnapshot": {
+        "type": "object",
+        "description": "Immutable benchmark snapshot with valuation metadata (issues #893, #1022).",
+        "required": ["id", "sector", "method", "formulaVersion", "datasetCutoff", "inputCount", "avgYield", "avgDaysToSettle", "defaultRate", "sourceEventId", "previousFormulaVersion", "superseded", "contentHash", "integrityVerified", "createdAt", "asOf", "calculatedAt", "methodologyVersion", "source"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "sector": { "type": "string" },
+          "method": { "type": "string" },
+          "formulaVersion": { "type": "string" },
+          "datasetCutoff": { "type": "string", "format": "date-time", "nullable": true },
+          "inputCount": { "type": "integer" },
+          "avgYield": { "type": "string" },
+          "avgDaysToSettle": { "type": "string" },
+          "defaultRate": { "type": "string" },
+          "sourceEventId": { "type": "string", "nullable": true },
+          "previousFormulaVersion": { "type": "string", "nullable": true },
+          "superseded": { "type": "boolean" },
+          "contentHash": { "type": "string" },
+          "integrityVerified": { "type": "boolean" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "asOf": { "type": "string", "format": "date-time" },
+          "calculatedAt": { "type": "string", "format": "date-time" },
+          "methodologyVersion": { "type": "string" },
+          "source": { "$ref": "#/components/schemas/BenchmarkSource" }
+        }
       }
     }
   },
@@ -2376,6 +2515,67 @@
         }
       }
     },
+    "/api/v1/admin/pools/{poolId}/rebalances/dry-run": {
+      "get": {
+        "summary": "Dry-run the pending pool rebalance",
+        "description": "Read-only report for the latest pending rebalance proposal of a pool (issue #900): the transfers it implies (source, target, amount in the pool's smallest unit), each checked against POOL_REBALANCE_MAX_TRANSFER_AMOUNT and POOL_REBALANCE_MAX_TOTAL_TRANSFER_AMOUNT, the validation outcome, and a snapshot_id that execution must present. Has no side effects. Admin only.",
+        "security": [{ "bearerAuth": [] }, { "adminApiKey": [] }],
+        "parameters": [
+          { "name": "poolId", "in": "path", "required": true, "schema": { "type": "string" } },
+          {
+            "name": "total_value",
+            "in": "query",
+            "required": true,
+            "description": "Current pool value as a non-negative integer in the pool's smallest unit.",
+            "schema": { "type": "string", "pattern": "^\\d+$" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Dry-run report: transfers, limits, validation { valid, executable_now, errors, warnings } and snapshot_id" },
+          "400": { "description": "INVALID_TOTAL_VALUE" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Admin access required" },
+          "404": { "description": "REBALANCE_NOT_FOUND: no pending rebalance for this pool" }
+        }
+      }
+    },
+    "/api/v1/admin/pools/{poolId}/rebalances/{rebalanceId}/execute": {
+      "post": {
+        "summary": "Execute a reviewed pool rebalance",
+        "description": "Submits the rebalance only if the plan recomputed from live data still matches the reviewed snapshot_id, passes the transfer limits and its timelock has elapsed. Concurrent requests race on an atomic pending -> executing transition, so only one is submitted. Admin only.",
+        "security": [{ "bearerAuth": [] }, { "adminApiKey": [] }],
+        "parameters": [
+          { "name": "poolId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "rebalanceId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["snapshot_id", "total_value"],
+                "properties": {
+                  "snapshot_id": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                  "total_value": { "type": "string", "pattern": "^\\d+$" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": { "description": "Submitted; the proposal is now executing until its PoolRebalanceExecuted event is indexed" },
+          "400": { "description": "INVALID_SNAPSHOT_ID or INVALID_TOTAL_VALUE" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Admin access required" },
+          "404": { "description": "REBALANCE_NOT_FOUND" },
+          "409": { "description": "REBALANCE_STALE (details.reason: not_pending, superseded, snapshot_mismatch, concurrent_execution) or REBALANCE_ETA_NOT_REACHED" },
+          "422": { "description": "REBALANCE_VALIDATION_FAILED, e.g. a transfer exceeds the configured limit" },
+          "502": { "description": "REBALANCE_EXECUTION_FAILED; the proposal stays pending" },
+          "503": { "description": "REBALANCE_EXECUTOR_UNAVAILABLE" }
+        }
+      }
+    },
     "/api/v1/royalties/history": {
       "get": {
         "summary": "Creator royalty claim history",
@@ -2519,7 +2719,7 @@
     "/api/v1/subscriptions/status": {
       "get": {
         "summary": "Gated-content subscription status",
-        "description": "Whether a wallet holds the minimum key balance required to access gated content, with the expiry ledger and whole days remaining. Public by design: a content gate has to answer before the visitor is known to the platform, and the response only reflects public on-chain holdings. Cached for 30 seconds and evicted when a holding-change event is observed.",
+        "description": "Whether a wallet holds the minimum key balance required to access gated content, with the expiry ledger, whole days remaining and the access state (active, grace, expired or insufficient_holding; see /subscriptions/grace-policy). Public by design: a content gate has to answer before the visitor is known to the platform, and the response only reflects public on-chain holdings. Cached for 30 seconds and evicted when a holding-change event is observed.",
         "parameters": [
           {
             "name": "wallet",
@@ -2567,6 +2767,29 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscriptions/grace-policy": {
+      "get": {
+        "summary": "Subscription grace-period policy",
+        "description": "Grace period per subscription type and its configured bounds (issue #896). A lapsed subscription keeps access for its type's grace period, then expires; renewal during grace cancels the expiration.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "data": { "$ref": "#/components/schemas/SubscriptionGracePolicy" }
+                  },
+                  "required": ["success", "data"]
                 }
               }
             }
@@ -4024,14 +4247,95 @@
         }
       }
     },
+    "/api/v1/benchmarks/methodologies": {
+      "get": {
+        "summary": "List benchmark methodologies",
+        "description": "Registered benchmark formula versions with their method, description and days-to-settle basis (issue #893).",
+        "responses": {
+          "200": { "description": "Formula versions, oldest first" }
+        }
+      }
+    },
+    "/api/v1/benchmarks/{sector}/snapshots": {
+      "get": {
+        "summary": "Benchmark snapshot history",
+        "description": "Append-only audit trail of every value published for the sector, newest first. Each snapshot carries its method, formula version, dataset cutoff, input count, content hash and integrityVerified; previousFormulaVersion marks methodology changes and superseded marks late events that were recorded but not published (issue #893). Entries also expose asOf, calculatedAt, methodologyVersion and source (issue #1022).",
+        "parameters": [
+          { "name": "sector", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ entries, total, page, limit }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "entries": { "type": "array", "items": { "$ref": "#/components/schemas/BenchmarkSnapshot" } },
+                        "total": { "type": "integer" },
+                        "page": { "type": "integer" },
+                        "limit": { "type": "integer" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/benchmarks/{sector}/snapshots/{snapshotId}": {
+      "get": {
+        "summary": "Read one benchmark snapshot",
+        "description": "A historical benchmark exactly as published, with its methodology, stable asOf timestamp, calculation time, methodologyVersion and source, plus an integrity check of its content hash (issues #893, #1022).",
+        "parameters": [
+          { "name": "sector", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "snapshotId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "data": { "$ref": "#/components/schemas/BenchmarkSnapshot" }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "BENCHMARK_SNAPSHOT_NOT_FOUND" }
+        }
+      }
+    },
     "/api/v1/benchmarks/{sector}": {
       "get": {
         "summary": "Read sector benchmarks",
+        "description": "Current benchmark for the sector from the highest registered formula version, or from formula_version when given. The methodology object identifies the method, formula version, dataset cutoff, input count and source snapshot (issue #893). Responses also include a stable asOf timestamp (datasetCutoff when recorded, otherwise calculatedAt), calculatedAt, methodologyVersion and source (dataset, reference, datasetCutoff, eventId); asOf never implies freshness beyond the source data (issue #1022).",
         "parameters": [
           {
             "name": "sector",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "formula_version",
+            "in": "query",
+            "required": false,
+            "description": "Read the values of a specific registered formula version.",
             "schema": {
               "type": "string"
             }
@@ -4043,7 +4347,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "data": { "$ref": "#/components/schemas/SectorBenchmark" }
+                  }
                 }
               }
             }

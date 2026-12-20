@@ -1,0 +1,89 @@
+{
+  "description": "Upgrading a sector from formula 0 to 1 publishes the new formula without touching the legacy row; a later legacy event updates only the legacy row. Each cross-formula snapshot records the formula it was published alongside.",
+  "events": [
+    {
+      "sector": "logistics",
+      "avgYield": "6.50",
+      "avgDaysToSettle": "45.00",
+      "defaultRate": "2.10",
+      "sampleCount": 12,
+      "eventId": "evt-legacy-1"
+    },
+    {
+      "sector": "logistics",
+      "avgYield": "6.125",
+      "avgDaysToSettle": "38.5",
+      "defaultRate": "1.25",
+      "formulaVersion": "1",
+      "datasetCutoff": "2026-11-30T23:59:59.000Z",
+      "inputCount": 40,
+      "eventId": "evt-v1-1"
+    },
+    {
+      "sector": "logistics",
+      "avgYield": "7",
+      "avgDaysToSettle": "40",
+      "defaultRate": "2",
+      "eventId": "evt-legacy-2"
+    }
+  ],
+  "expect": {
+    "published": {
+      "avgYield": "6.13",
+      "avgDaysToSettle": "38.50",
+      "defaultRate": "1.25",
+      "sampleCount": 40,
+      "methodology": {
+        "method": "sample_mean",
+        "formulaVersion": "1",
+        "datasetCutoff": "2026-11-30T23:59:59.000Z",
+        "inputCount": 40,
+        "daysToSettleBasis": "realized"
+      }
+    },
+    "byVersion": {
+      "0": {
+        "avgYield": "7.00",
+        "avgDaysToSettle": "40.00",
+        "defaultRate": "2.00",
+        "sampleCount": 12,
+        "methodology": { "formulaVersion": "0", "method": "legacy_unversioned", "inputCount": 12 }
+      }
+    },
+    "snapshots": [
+      {
+        "sourceEventId": "evt-legacy-1",
+        "formulaVersion": "0",
+        "avgYield": "6.50",
+        "avgDaysToSettle": "45.00",
+        "defaultRate": "2.10",
+        "inputCount": 12,
+        "previousFormulaVersion": null,
+        "superseded": false,
+        "contentHash": "783fbccb8e48ed39b4bf4d1b97c7b855215cb4aa4670ed87423b30ce17c740f5"
+      },
+      {
+        "sourceEventId": "evt-v1-1",
+        "formulaVersion": "1",
+        "avgYield": "6.13",
+        "avgDaysToSettle": "38.50",
+        "defaultRate": "1.25",
+        "inputCount": 40,
+        "previousFormulaVersion": "0",
+        "superseded": false,
+        "contentHash": "db32fbb1d31b982c39838f3cc735513ed1c5a7a0b7fedb37c5ed32c58e279397"
+      },
+      {
+        "sourceEventId": "evt-legacy-2",
+        "formulaVersion": "0",
+        "avgYield": "7.00",
+        "avgDaysToSettle": "40.00",
+        "defaultRate": "2.00",
+        "inputCount": 12,
+        "previousFormulaVersion": "1",
+        "superseded": false,
+        "contentHash": "317e38547c72430d469e225bfd66c896dab98c24d821c798ec1d04522c444cd7"
+      }
+    ]
+  }
+}

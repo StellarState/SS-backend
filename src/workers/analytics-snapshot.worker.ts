@@ -1,12 +1,15 @@
-import { DataSource } from "typeorm";
+import { In, type DataSource } from "typeorm";
 import {
   AnalyticsSnapshotService,
-  AnalyticsSnapshotDTO,
+  type AnalyticsSnapshotDTO,
   getPreviousUtcDay,
   getUtcReportingDayBounds,
 } from "../services/analytics-snapshot.service";
 import { AnalyticsSnapshot } from "../models/AnalyticsSnapshot.model";
 import { logger } from "../observability/logger";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const inFlightByDate = new Map<string, Promise<AnalyticsSnapshotDTO>>();
 
 export interface RunAnalyticsSnapshotJobOptions {
   /**
@@ -74,6 +77,9 @@ export interface ScheduleAnalyticsSnapshotJobOptions {
    * Base delay between retries in milliseconds (default: 1000).
    */
   retryDelayMs?: number;
+
+  /** Skips scheduled runs while maintenance mode is enabled (default: never). */
+  isMaintenanceMode?: () => boolean;
 }
 
 /**
@@ -82,44 +88,42 @@ export interface ScheduleAnalyticsSnapshotJobOptions {
  */
 export function msUntilMidnightUTC(now: Date = new Date()): number {
   const tomorrow = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0)
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate() + 1,
+      0,
+      0,
+      0,
+      0
+    )
   );
-  return tomorrow.getTime() - now.getTime();
+  return Math.max(0, tomorrow.getTime() - now.getTime());
 }
 
-/**
- * Runs the daily analytics snapshot job once, capturing previous complete UTC day metrics.
- * Designed to be called by a scheduler daily at midnight UTC, or manually for a target date.
- *
- * Separates the run time from the funding interval being archived:
- * A run at 00:00 UTC archives the previous date's full funding interval.
- *
- * Idempotent: re-running for the same date updates that date's row in-place.
- * Retries on transient failure up to maxRetries.
- */
-export async function runAnalyticsSnapshotJob(
+function computeRetryDelayMs(baseDelayMs: number, attempt: number): number {
+  if (baseDelayMs <= 0) return 0;
+  const exponential = baseDelayMs * 2 ** Math.max(0, attempt - 1);
+  const jitter = Math.floor(Math.random() * Math.min(1000, baseDelayMs));
+  return exponential + jitter;
+}
+
+function formatError(error: unknown): { message: string; stack?: string } {
+  if (error instanceof Error) {
+    return { message: error.message, stack: error.stack };
+  }
+  return { message: String(error) };
+}
+
+async function executeSnapshotWithRetries(
   dataSource: DataSource,
-  options?: RunAnalyticsSnapshotJobOptions | Date
+  reportingDate: string,
+  targetDate: Date | string,
+  runTime: Date,
+  maxRetries: number,
+  retryDelayMs: number,
+  startedAt: number
 ): Promise<AnalyticsSnapshotDTO> {
-  const opts: RunAnalyticsSnapshotJobOptions =
-    options instanceof Date ? { runTime: options } : (options ?? {});
-
-  const startedAt = Date.now();
-  const runTime = opts.runTime ?? new Date();
-  const targetDate = opts.targetDate ?? getPreviousUtcDay(runTime);
-  const bounds = getUtcReportingDayBounds(targetDate);
-  const reportingDate = bounds.snapshotDate;
-  const maxRetries = opts.maxRetries ?? 3;
-  const retryDelayMs = opts.retryDelayMs ?? 1000;
-
-  logger.info("AnalyticsSnapshotJob: Starting", {
-    jobRunTime: runTime.toISOString(),
-    reportingDate,
-    intervalStart: bounds.dayStart.toISOString(),
-    intervalEnd: bounds.dayEnd.toISOString(),
-    maxRetries,
-  });
-
   const service = new AnalyticsSnapshotService(dataSource);
 
   for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
@@ -156,6 +160,8 @@ export async function runAnalyticsSnapshotJob(
       return snapshot;
     } catch (error) {
       const isLastAttempt = attempt > maxRetries;
+      const errInfo = formatError(error);
+
       if (isLastAttempt) {
         const durationMs = Date.now() - startedAt;
         logger.error("AnalyticsSnapshotJob: Failed all retry attempts", {
@@ -163,22 +169,23 @@ export async function runAnalyticsSnapshotJob(
           reportingDate,
           attempt,
           durationMs,
-          error: error instanceof Error ? error.message : String(error),
-          stack: error instanceof Error ? error.stack : undefined,
+          error: errInfo.message,
+          stack: errInfo.stack,
         });
         throw error;
       }
 
+      const delay = computeRetryDelayMs(retryDelayMs, attempt);
       logger.warn("AnalyticsSnapshotJob: Attempt failed, retrying...", {
         jobRunTime: runTime.toISOString(),
         reportingDate,
         attempt,
-        nextAttemptDelayMs: retryDelayMs * attempt,
-        error: error instanceof Error ? error.message : String(error),
+        nextAttemptDelayMs: delay,
+        error: errInfo.message,
       });
 
-      if (retryDelayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, retryDelayMs * attempt));
+      if (delay > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
       }
     }
   }
@@ -187,9 +194,62 @@ export async function runAnalyticsSnapshotJob(
 }
 
 /**
+ * Runs the daily analytics snapshot job once, capturing previous complete UTC day metrics.
+ * Coalesces concurrent runs for the same reporting date and retries on transient failure.
+ */
+export async function runAnalyticsSnapshotJob(
+  dataSource: DataSource,
+  options?: RunAnalyticsSnapshotJobOptions | Date
+): Promise<AnalyticsSnapshotDTO> {
+  const opts: RunAnalyticsSnapshotJobOptions =
+    options instanceof Date ? { runTime: options } : (options ?? {});
+
+  const startedAt = Date.now();
+  const runTime = opts.runTime ?? new Date();
+  const targetDate = opts.targetDate ?? getPreviousUtcDay(runTime);
+  const bounds = getUtcReportingDayBounds(targetDate);
+  const reportingDate = bounds.snapshotDate;
+  const maxRetries = Math.max(0, opts.maxRetries ?? 3);
+  const retryDelayMs = Math.max(0, opts.retryDelayMs ?? 1000);
+
+  const existing = inFlightByDate.get(reportingDate);
+  if (existing) {
+    logger.debug("AnalyticsSnapshotJob: Coalescing concurrent run", {
+      reportingDate,
+      jobRunTime: runTime.toISOString(),
+    });
+    return existing;
+  }
+
+  logger.info("AnalyticsSnapshotJob: Starting", {
+    jobRunTime: runTime.toISOString(),
+    reportingDate,
+    intervalStart: bounds.dayStart.toISOString(),
+    intervalEnd: bounds.dayEnd.toISOString(),
+    maxRetries,
+  });
+
+  const promise = executeSnapshotWithRetries(
+    dataSource,
+    reportingDate,
+    targetDate,
+    runTime,
+    maxRetries,
+    retryDelayMs,
+    startedAt
+  ).finally(() => {
+    if (inFlightByDate.get(reportingDate) === promise) {
+      inFlightByDate.delete(reportingDate);
+    }
+  });
+
+  inFlightByDate.set(reportingDate, promise);
+  return promise;
+}
+
+/**
  * Checks for missing daily analytics snapshots prior to current day (up to maxCatchUpDays)
  * and captures them in chronological order.
- * Returns the list of date keys successfully captured.
  */
 export async function catchUpMissedSnapshots(
   dataSource: DataSource,
@@ -199,9 +259,7 @@ export async function catchUpMissedSnapshots(
   const maxDays = Math.max(1, options?.maxCatchUpDays ?? 7);
   const snapshotRepo = dataSource.getRepository(AnalyticsSnapshot);
 
-  const missingDates: string[] = [];
-
-  // Check from yesterday backwards up to maxDays
+  const candidateDates: string[] = [];
   for (let i = 1; i <= maxDays; i++) {
     const checkDate = new Date(
       Date.UTC(
@@ -214,12 +272,18 @@ export async function catchUpMissedSnapshots(
         0
       )
     );
-    const dateKey = checkDate.toISOString().slice(0, 10);
-    const existing = await snapshotRepo.findOne({ where: { snapshotDate: dateKey } });
-    if (!existing) {
-      missingDates.push(dateKey);
-    }
+    candidateDates.push(checkDate.toISOString().slice(0, 10));
   }
+
+  const existingRows = await snapshotRepo.find({
+    where: { snapshotDate: In(candidateDates) },
+    select: { snapshotDate: true },
+  });
+  const existingSet = new Set(existingRows.map((row) => row.snapshotDate));
+
+  const missingDates = candidateDates
+    .filter((dateKey) => !existingSet.has(dateKey))
+    .sort();
 
   if (missingDates.length === 0) {
     logger.info("AnalyticsSnapshotJob: No missed daily snapshots found", {
@@ -227,9 +291,6 @@ export async function catchUpMissedSnapshots(
     });
     return [];
   }
-
-  // Process chronological (oldest missing date first)
-  missingDates.sort();
 
   logger.warn("AnalyticsSnapshotJob: Found missed daily snapshots to catch up", {
     missingDates,
@@ -249,9 +310,10 @@ export async function catchUpMissedSnapshots(
         snapshotDate: dateKey,
       });
     } catch (error) {
+      const errInfo = formatError(error);
       logger.error("AnalyticsSnapshotJob: Failed to catch up missed snapshot", {
         snapshotDate: dateKey,
-        error: error instanceof Error ? error.message : String(error),
+        error: errInfo.message,
       });
     }
   }
@@ -263,38 +325,54 @@ export async function catchUpMissedSnapshots(
  * Schedules the analytics snapshot job to run daily at midnight UTC.
  * On startup, optionally checks and catches up any missed daily captures.
  *
- * Returns a stop function that cancels the schedule. Call it on graceful shutdown.
+ * Returns a stop function that cancels timers and drains in-flight work.
  */
 export function scheduleAnalyticsSnapshotJob(
   dataSource: DataSource,
   options?: ScheduleAnalyticsSnapshotJobOptions
-): { stop: () => void } {
+): { stop: () => Promise<void> } {
   let timeout: ReturnType<typeof setTimeout> | null = null;
   let interval: ReturnType<typeof setInterval> | null = null;
   let stopped = false;
+  let activeTask: Promise<unknown> | null = null;
+  const isMaintenanceMode = options?.isMaintenanceMode ?? (() => false);
+
+  const trackTask = <T>(promise: Promise<T>): Promise<T> => {
+    activeTask = promise.catch(() => undefined);
+    return promise;
+  };
 
   async function runJob(): Promise<void> {
     if (stopped) return;
+    if (isMaintenanceMode()) {
+      logger.info("AnalyticsSnapshotJob: Skipped during maintenance mode");
+      return;
+    }
     try {
-      await runAnalyticsSnapshotJob(dataSource, {
-        maxRetries: options?.maxRetries,
-        retryDelayMs: options?.retryDelayMs,
-      });
+      await trackTask(
+        runAnalyticsSnapshotJob(dataSource, {
+          maxRetries: options?.maxRetries,
+          retryDelayMs: options?.retryDelayMs,
+        })
+      );
     } catch {
       // Errors already logged and retried inside runAnalyticsSnapshotJob
     }
   }
 
-  // Startup catch-up check for missed captures
   if (options?.catchUpOnStartup !== false) {
-    void catchUpMissedSnapshots(dataSource, {
-      maxCatchUpDays: options?.maxCatchUpDays,
-      maxRetries: options?.maxRetries,
-      retryDelayMs: options?.retryDelayMs,
-    }).catch((err) => {
-      logger.error("AnalyticsSnapshotJob: Startup catch-up check encountered an error", {
-        error: err instanceof Error ? err.message : String(err),
-      });
+    void trackTask(
+      catchUpMissedSnapshots(dataSource, {
+        maxCatchUpDays: options?.maxCatchUpDays,
+        maxRetries: options?.maxRetries,
+        retryDelayMs: options?.retryDelayMs,
+      })
+    ).catch((err) => {
+      const errInfo = formatError(err);
+      logger.error(
+        "AnalyticsSnapshotJob: Startup catch-up check encountered an error",
+        { error: errInfo.message }
+      );
     });
   }
 
@@ -307,18 +385,28 @@ export function scheduleAnalyticsSnapshotJob(
   timeout = setTimeout(() => {
     if (stopped) return;
     void runJob();
-    // After first midnight fire, run every 24 hours
-    interval = setInterval(() => void runJob(), 24 * 60 * 60 * 1000);
-    if (interval.unref) interval.unref();
+    interval = setInterval(() => {
+      if (!stopped) void runJob();
+    }, DAY_MS);
+    if (typeof interval.unref === "function") interval.unref();
   }, delayMs);
 
-  if (timeout.unref) timeout.unref();
+  if (typeof timeout.unref === "function") timeout.unref();
 
   return {
-    stop() {
+    async stop() {
       stopped = true;
-      if (timeout) clearTimeout(timeout);
-      if (interval) clearInterval(interval);
+      if (timeout) {
+        clearTimeout(timeout);
+        timeout = null;
+      }
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
+      if (activeTask) {
+        await activeTask;
+      }
       logger.info("AnalyticsSnapshotJob: Scheduler stopped");
     },
   };
