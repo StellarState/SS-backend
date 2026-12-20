@@ -10,24 +10,28 @@ import {
   type NewNotificationJob,
   type NotificationJob,
   type NotificationJobStore,
+  type NotificationQueueStats,
   type RecoverLeasesOptions,
 } from "../lib/notification-job-store";
 import { NotificationDispatchJob } from "../models/NotificationDispatchJob.model";
 import { NotificationDeadLetterAudit } from "../models/NotificationDeadLetterAudit.model";
+import { withFamilyClaimLock } from "../lib/job-concurrency";
 
 /**
  * TypeORM-backed {@link NotificationJobStore} (issue #772).
  *
  * Claims are a select-then-conditional-update: the update repeats the due
  * predicate in its `WHERE`, so when two workers see the same candidate only
- * one update affects a row and the loser skips it. Completion and retry
- * writes additionally require `claimed_by = workerId`, so a worker whose lease
- * was taken over cannot overwrite the new owner's progress.
+ * one update affects a row and the loser skips it. When `maxGlobalActive` is
+ * set (issue #1014), claims are additionally gated by the family lock and the
+ * count of live non-expired `processing` leases across all replicas. Completion
+ * and retry writes additionally require `claimed_by = workerId`, so a worker
+ * whose lease was taken over cannot overwrite the new owner's progress.
  */
 export class TypeOrmNotificationJobStore implements NotificationJobStore {
   private readonly repository: Repository<NotificationDispatchJob>;
 
-  constructor(dataSource: DataSource) {
+  constructor(private readonly dataSource: DataSource) {
     this.repository = dataSource.getRepository(NotificationDispatchJob);
   }
 
@@ -60,44 +64,63 @@ export class TypeOrmNotificationJobStore implements NotificationJobStore {
     now,
     limit,
     leaseMs,
+    maxGlobalActive,
   }: ClaimDueOptions): Promise<NotificationJob[]> {
-    const leaseCutoff = new Date(now.getTime() - leaseMs);
-    const candidates = await this.repository
-      .createQueryBuilder("job")
-      .where(
-        "(job.status = :pending AND job.nextAttemptAt <= :now) OR " +
-          "(job.status = :processing AND job.claimedAt <= :cutoff)",
-        { pending: "pending", processing: "processing", now, cutoff: leaseCutoff }
-      )
-      .orderBy("job.nextAttemptAt", "ASC")
-      .take(limit)
-      .getMany();
+    return withFamilyClaimLock(this.dataSource, "notification_dispatch", async (manager) => {
+      const repo = manager ? manager.getRepository(NotificationDispatchJob) : this.repository;
+      const leaseCutoff = new Date(now.getTime() - leaseMs);
 
-    const claimed: NotificationJob[] = [];
-    for (const candidate of candidates) {
-      const result = await this.repository
-        .createQueryBuilder()
-        .update(NotificationDispatchJob)
-        .set({
-          status: "processing",
-          attempts: () => "attempts + 1",
-          claimedBy: workerId,
-          claimedAt: now,
-          updatedAt: now,
-        })
-        .where("event_id = :eventId", { eventId: candidate.eventId })
-        .andWhere(
-          "((status = :pending AND next_attempt_at <= :now) OR " +
-            "(status = :processing AND claimed_at <= :cutoff))",
+      let effectiveLimit = limit;
+      if (maxGlobalActive !== undefined) {
+        const liveActive = await repo
+          .createQueryBuilder("job")
+          .where("job.status = :processing AND job.claimedAt > :cutoff", {
+            processing: "processing",
+            cutoff: leaseCutoff,
+          })
+          .getCount();
+        effectiveLimit = Math.min(limit, Math.max(0, maxGlobalActive - liveActive));
+      }
+
+      if (effectiveLimit <= 0) return [];
+
+      const candidates = await repo
+        .createQueryBuilder("job")
+        .where(
+          "(job.status = :pending AND job.nextAttemptAt <= :now) OR " +
+            "(job.status = :processing AND job.claimedAt <= :cutoff)",
           { pending: "pending", processing: "processing", now, cutoff: leaseCutoff }
         )
-        .execute();
+        .orderBy("job.nextAttemptAt", "ASC")
+        .take(effectiveLimit)
+        .getMany();
 
-      if ((result.affected ?? 0) !== 1) continue;
-      const row = await this.repository.findOneBy({ eventId: candidate.eventId });
-      if (row) claimed.push(toJob(row));
-    }
-    return claimed;
+      const claimed: NotificationJob[] = [];
+      for (const candidate of candidates) {
+        const result = await repo
+          .createQueryBuilder()
+          .update(NotificationDispatchJob)
+          .set({
+            status: "processing",
+            attempts: () => "attempts + 1",
+            claimedBy: workerId,
+            claimedAt: now,
+            updatedAt: now,
+          })
+          .where("event_id = :eventId", { eventId: candidate.eventId })
+          .andWhere(
+            "((status = :pending AND next_attempt_at <= :now) OR " +
+              "(status = :processing AND claimed_at <= :cutoff))",
+            { pending: "pending", processing: "processing", now, cutoff: leaseCutoff }
+          )
+          .execute();
+
+        if ((result.affected ?? 0) !== 1) continue;
+        const row = await repo.findOneBy({ eventId: candidate.eventId });
+        if (row) claimed.push(toJob(row));
+      }
+      return claimed;
+    });
   }
 
   async complete(eventId: string, workerId: string): Promise<boolean> {
@@ -276,6 +299,28 @@ export class TypeOrmNotificationJobStore implements NotificationJobStore {
       .createQueryBuilder("job")
       .where("job.status IN (:...statuses)", { statuses: ["pending", "processing"] })
       .getCount();
+  }
+
+  async getQueueStats(now: Date): Promise<NotificationQueueStats> {
+    const [pending, processing, dead, oldestPending] = await Promise.all([
+      this.repository.count({ where: { status: "pending" } }),
+      this.repository.count({ where: { status: "processing" } }),
+      this.repository.count({ where: { status: "dead" } }),
+      this.repository
+        .createQueryBuilder("job")
+        .where("job.status = :status", { status: "pending" })
+        .orderBy("job.next_attempt_at", "ASC")
+        .limit(1)
+        .getOne(),
+    ]);
+    return {
+      pending,
+      processing,
+      dead,
+      oldestPendingAgeSeconds: oldestPending
+        ? Math.max(0, (now.getTime() - oldestPending.nextAttemptAt.getTime()) / 1000)
+        : null,
+    };
   }
 }
 

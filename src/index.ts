@@ -14,6 +14,7 @@ import { ensureDatabaseReady } from "./config/migration-startup";
 import { getConfig } from "./config/env";
 import { logger } from "./observability/logger";
 import { MetricsRegistry } from "./observability/metrics";
+import { WorkerHealthRegistry } from "./observability/worker-health";
 
 import { createAuthService } from "./services/auth.service";
 import {
@@ -31,6 +32,7 @@ import {
   unlessDispatched,
 } from "./lib/notification-dispatcher";
 import { createNotificationJobStore } from "./services/notification-job-store.service";
+import { scheduleNotificationQueueMetricsJob } from "./workers/queue-metrics-reporter.worker";
 import { createInvestmentNotifier, createInvestorDirectory } from "./lib/invoice-notifications";
 import { Invoice } from "./models/Invoice.model";
 import { createIPFSService } from "./services/ipfs.service";
@@ -40,7 +42,7 @@ import { createAdminSettlementService } from "./services/admin-settlement.servic
 import { createMarketplaceService } from "./services/marketplace.service";
 import { createInvoiceSearchService } from "./services/invoice-search.service";
 import { createAdminUserService } from "./services/admin-user.service";
-import { KycService } from "./services/kyc.service";
+import { KycService, type KycWebhookKeyRing } from "./services/kyc.service";
 import { PaymentDistributorContractService } from "./services/stellar/payment-distributor-contract.service";
 import { createOnchainProjections } from "./services/onchain-projections.service";
 import { InvoiceEscrowContractService } from "./services/stellar/invoice-escrow-contract.service";
@@ -50,8 +52,19 @@ import { createInvoiceMaturityWorker, SettlementEventBus } from "./workers/invoi
 import { createRatingsLeaderboardService } from "./services/ratings-leaderboard.service";
 import { createDividendCycleService } from "./services/dividend-cycle.service";
 import { createOnboardingService } from "./services/onboarding.service";
-import { createSubscriptionStatusService } from "./services/subscription-status.service";
+import {
+  createSubscriptionStatusService,
+  loadSubscriptionStatusCacheTtlSeconds,
+} from "./services/subscription-status.service";
+import { createSubscriptionHoldingProjection } from "./services/subscription-holding-projection.service";
 import { createSorobanSubscriptionReader } from "./services/stellar/soroban-subscription-reader";
+import { loadSubscriptionGracePolicy } from "./lib/subscription-grace-policy";
+import { createSubscriptionLifecycleService } from "./services/subscription-lifecycle.service";
+import {
+  loadSubscriptionGraceSweepIntervalMs,
+  scheduleSubscriptionGraceJob,
+} from "./workers/subscription-grace.worker";
+import { KeySubscription } from "./models/KeySubscription.model";
 import {
   createLockUpOnFundingEffect,
   createSecondaryMarketService,
@@ -61,6 +74,7 @@ import { createWatchlistService } from "./services/watchlist.service";
 import { createInvestorInsightsService } from "./services/investor-insights.service";
 import { createSettlementWorker } from "./workers/settlement.worker";
 import { scheduleAnalyticsSnapshotJob } from "./workers/analytics-snapshot.worker";
+import { MaintenanceModeService } from "./services/maintenance-mode.service";
 import {
   scheduleSubscriptionExpiryJob,
   buildSubscriptionExpiryNotifier,
@@ -89,10 +103,13 @@ export async function bootstrap(): Promise<{
   settlementEvents: SettlementEventBus;
 }> {
   const config = getConfig();
+  const maintenanceMode = new MaintenanceModeService(config.maintenance);
+  const isMaintenanceMode = () => maintenanceMode.isEnabled();
 
   await ensureDatabaseReady(dataSource);
 
   const metricsRegistry = new MetricsRegistry();
+  const workerHealthRegistry = new WorkerHealthRegistry();
 
   const authService = createAuthService(dataSource, config, logger, metricsRegistry);
   const notificationService = createNotificationService(dataSource);
@@ -112,17 +129,25 @@ export async function bootstrap(): Promise<{
   const documentExportCleanup = documentExportService.startCleanupSchedule(
     parsePositiveIntegerEnv("DOCUMENT_EXPORT_CLEANUP_INTERVAL_MS", 60 * 60 * 1000),
   );
+  setImmediate(() => void documentExportService.drainQueue());
   // One state machine shared by every service that changes invoice status,
   // so transitions are validated, recorded and notified the same way.
   // Funded, settled, rejected and approved events fan out through the queued
   // dispatcher; the seller effect still covers every other status change.
+  const notificationJobStore = createNotificationJobStore(dataSource);
   const notificationDispatcher = new NotificationDispatcher({
     store: createDedupedNotificationStore(dataSource),
     investors: createInvestorDirectory(dataSource),
     // #772: jobs, retry state and dead letters survive a process restart.
-    jobs: createNotificationJobStore(dataSource),
+    jobs: notificationJobStore,
     logger,
   });
+  // #1011: queue depth and oldest-pending age for the notification job store.
+  const queueMetricsReporter = scheduleNotificationQueueMetricsJob(
+    notificationJobStore,
+    metricsRegistry,
+    { logger, workerHealth: workerHealthRegistry }
+  );
   // Resume jobs persisted by a previous process (including retries that were
   // scheduled before it stopped) without delaying HTTP startup.
   void notificationDispatcher.recover().catch((error) => {
@@ -223,12 +248,24 @@ export async function bootstrap(): Promise<{
       : undefined;
 
   const marketplaceService = createMarketplaceService(dataSource);
-  const kycService = new KycService(
-    dataSource,
-    config.kyc.webhookSecret ?? "",
-    logger,
-    notificationService
-  );
+  const kycWebhookKeys: KycWebhookKeyRing = {
+    current: {
+      id: config.kyc.webhookKeyId,
+      secret: config.kyc.webhookSecret ?? "",
+    },
+    ...(config.kyc.webhookPreviousSecret &&
+    config.kyc.webhookPreviousKeyId &&
+    config.kyc.webhookPreviousSecretExpiresAt
+      ? {
+          previous: {
+            id: config.kyc.webhookPreviousKeyId,
+            secret: config.kyc.webhookPreviousSecret,
+            expiresAt: config.kyc.webhookPreviousSecretExpiresAt,
+          },
+        }
+      : {}),
+  };
+  const kycService = new KycService(dataSource, kycWebhookKeys, logger, notificationService);
 
   // Keep process.env.TERMS_VERSION aligned with resolved config for services
   // that read the env directly (acknowledgement gate in InvestmentService).
@@ -274,6 +311,16 @@ export async function bootstrap(): Promise<{
   // on-chain key balance, so the status service reads through Soroban rather
   // than a projected table. Without a configured contract there is nothing to
   // read, so the route stays unmounted rather than failing every request.
+  // Issue #896 — grace periods per subscription type. Invalid or out-of-bounds
+  // configuration stops startup rather than granting the wrong amount of access.
+  const subscriptionGracePolicy = loadSubscriptionGracePolicy();
+  const subscriptionGraceSweepIntervalMs = loadSubscriptionGraceSweepIntervalMs();
+  const subscriptionLifecycle = createSubscriptionLifecycleService(dataSource, {
+    policy: subscriptionGracePolicy,
+    logger,
+  });
+  projections.eventBus.register(subscriptionLifecycle);
+
   const subscriptionStatusService = sorobanConfig.subscriptionContractId
     ? createSubscriptionStatusService({
         holdingReader: createSorobanSubscriptionReader({
@@ -282,8 +329,27 @@ export async function bootstrap(): Promise<{
           logger,
         }),
         logger,
+        cacheTtlSeconds: loadSubscriptionStatusCacheTtlSeconds(),
+        gracePolicy: subscriptionGracePolicy,
+        resolveSubscriptionType: async ({ wallet, keyId }) =>
+          (
+            await dataSource
+              .getRepository(KeySubscription)
+              .findOne({ where: { wallet, keyId }, select: { id: true, subscriptionType: true } })
+          )?.subscriptionType ?? null,
       })
     : undefined;
+
+  // Issue #895 — holding changes are projected into key_subscriptions and, once
+  // committed, evict the affected cached entitlements. Before this, the status
+  // service's own handler was never registered, so a sale stayed cached for
+  // the full TTL.
+  projections.eventBus.register(
+    createSubscriptionHoldingProjection(dataSource, {
+      statusService: subscriptionStatusService,
+      logger,
+    })
+  );
 
   // ---- Feature: Secondary Market ----
 
@@ -296,7 +362,7 @@ export async function bootstrap(): Promise<{
   const investorInsightsService = createInvestorInsightsService(dataSource);
 
   // ---- Feature: Settlement Worker ----
-  const settlementWorker = createSettlementWorker(dataSource, settlementService);
+  const settlementWorker = createSettlementWorker(dataSource, settlementService, isMaintenanceMode);
   const pendingStellarConfirmationWorker = invoiceEscrowContract
     ? new PendingStellarConfirmationWorker(
         dataSource,
@@ -344,98 +410,6 @@ export async function bootstrap(): Promise<{
   // ---- Feature: Investor settlement history (issue #782) ----
   const settlementHistoryService = createInvestorSettlementHistoryService(dataSource);
 
-  const app = createApp({
-    authService,
-    notificationService,
-    notificationDispatcher,
-    invoiceService,
-    invoiceCacheService,
-    investmentService,
-    settlementService,
-    adminSettlementService,
-    marketplaceService,
-    kycService,
-    invoiceSearchService: createInvoiceSearchService(dataSource),
-    adminUserService: createAdminUserService(dataSource, logger),
-    ratingsLeaderboardService,
-    dividendCycleService,
-    dividendDistributionService: projections.dividendDistributionService,
-    royaltyEarningsService: projections.royaltyEarningsService,
-    payoutClaimsService: new PayoutClaimsService(dataSource),
-    dividendReconciliationService,
-    royaltyStatementsService: new RoyaltyStatementsService(dataSource),
-    subscriptionStatusService,
-    onboardingService,
-    swapService: projections.swapService,
-    aclService: projections.aclService,
-    creatorKeyService: projections.creatorKeyService,
-    curveMigrationService: projections.curveMigrationService,
-    keyMergeProposalService: projections.keyMergeProposalService,
-    secondaryMarketService,
-    secondaryDepthService,
-    watchlistService,
-    investorInsightsService,
-    settlementWorker,
-    invoiceEscrowContractService: invoiceEscrowContract,
-    feeScheduleService,
-    issuerReputationService,
-    issuerProfileService,
-    invoiceDocumentService,
-    invoiceUploadService: new InvoiceUploadService(dataSource, ipfsService),
-    investorRiskProfileService,
-    draftService,
-    waitlistService,
-    benchmarkService,
-    referralTierService,
-    yieldBoostService,
-    secondaryAuctionService,
-    accreditationService,
-    settlementHistoryService,
-    documentExportService,
-    config,
-    logger,
-    metricsEnabled: config.observability.metricsEnabled,
-  });
-
-  const server = app.listen(config.port, () => {
-    logger.info("Server running", { port: config.port });
-  });
-  server.on("close", () => {
-    eventIndexer?.stop();
-    clearInterval(reconciliationTimer);
-    clearInterval(depthSweep);
-  });
-
-  // Settlement outcomes for notification dispatch; the state machine effects
-  // above already notify sellers and investors of each status change.
-  const settlementEvents = new SettlementEventBus();
-  const maturityWorker = createInvoiceMaturityWorker(
-    dataSource,
-    settlementService,
-    invoiceStateMachine,
-    settlementEvents,
-    config.maturity,
-    logger
-  );
-  maturityWorker.start();
-
-  // ---- Start daily analytics snapshot cron (midnight UTC) ----
-  const snapshotScheduler = scheduleAnalyticsSnapshotJob(dataSource);
-
-  // ---- Start daily subscription expiry notification check (midnight UTC) ----
-  const subscriptionExpiryNotifier = buildSubscriptionExpiryNotifier(
-    dataSource,
-    createNotificationService(dataSource),
-    logger
-  );
-  const subscriptionExpiryScheduler = scheduleSubscriptionExpiryJob(
-    subscriptionExpiryNotifier,
-    logger
-  );
-
-  // ---- Start settlement worker cron (hourly) ----
-  settlementWorker.start("0 * * * *");
-
   // All deployed Soroban contracts whose events feed the indexer. The
   // read-model projections (creator key, ACL, curve migration, atomic swap,
   // royalty, dividend) dispatch by event topic rather than contract id, so
@@ -466,8 +440,114 @@ export async function bootstrap(): Promise<{
           lagAlertThresholdLedgers: config.sorobanIndexer.lagAlertThresholdLedgers,
           eventBus: projections.eventBus,
           settlementService,
+          workerHealth: workerHealthRegistry,
+          workerHealthName: "soroban-event-indexer",
         })
       : undefined;
+
+  const app = createApp({
+    authService,
+    notificationService,
+    notificationDispatcher,
+    invoiceService,
+    invoiceCacheService,
+    investmentService,
+    settlementService,
+    adminSettlementService,
+    marketplaceService,
+    kycService,
+    invoiceSearchService: createInvoiceSearchService(dataSource),
+    adminUserService: createAdminUserService(dataSource, logger),
+    ratingsLeaderboardService,
+    dividendCycleService,
+    dividendDistributionService: projections.dividendDistributionService,
+    royaltyEarningsService: projections.royaltyEarningsService,
+    payoutClaimsService: new PayoutClaimsService(dataSource),
+    dividendReconciliationService,
+    royaltyStatementsService: new RoyaltyStatementsService(dataSource),
+    subscriptionStatusService,
+    subscriptionGracePolicy,
+    onboardingService,
+    swapService: projections.swapService,
+    aclService: projections.aclService,
+    creatorKeyService: projections.creatorKeyService,
+    curveMigrationService: projections.curveMigrationService,
+    keyMergeProposalService: projections.keyMergeProposalService,
+    secondaryMarketService,
+    secondaryDepthService,
+    watchlistService,
+    investorInsightsService,
+    settlementWorker,
+    invoiceEscrowContractService: invoiceEscrowContract,
+    feeScheduleService,
+    issuerReputationService,
+    issuerProfileService,
+    invoiceDocumentService,
+    invoiceUploadService: new InvoiceUploadService(dataSource, ipfsService),
+    investorRiskProfileService,
+    draftService,
+    waitlistService,
+    benchmarkService,
+    referralTierService,
+    yieldBoostService,
+    secondaryAuctionService,
+    accreditationService,
+    settlementHistoryService,
+    documentExportService,
+    config,
+    maintenanceMode,
+    eventIndexer,
+    logger,
+    metricsEnabled: config.observability.metricsEnabled,
+    workerHealthRegistry,
+  });
+
+  const server = app.listen(config.port, () => {
+    logger.info("Server running", { port: config.port });
+  });
+  server.on("close", () => {
+    eventIndexer?.stop();
+    clearInterval(reconciliationTimer);
+    clearInterval(depthSweep);
+  });
+
+  // Settlement outcomes for notification dispatch; the state machine effects
+  // above already notify sellers and investors of each status change.
+  const settlementEvents = new SettlementEventBus();
+  const maturityWorker = createInvoiceMaturityWorker(
+    dataSource,
+    settlementService,
+    invoiceStateMachine,
+    settlementEvents,
+    config.maturity,
+    logger,
+    isMaintenanceMode
+  );
+  maturityWorker.start();
+
+  // ---- Start daily analytics snapshot cron (midnight UTC) ----
+  const snapshotScheduler = scheduleAnalyticsSnapshotJob(dataSource, { isMaintenanceMode });
+
+  // ---- Start daily subscription expiry notification check (midnight UTC) ----
+  const subscriptionExpiryNotifier = buildSubscriptionExpiryNotifier(
+    dataSource,
+    createNotificationService(dataSource),
+    logger
+  );
+  const subscriptionExpiryScheduler = scheduleSubscriptionExpiryJob(
+    subscriptionExpiryNotifier,
+    logger
+  );
+
+  // ---- Subscription grace lifecycle (issue #896): startup catch-up, then every minute ----
+  const subscriptionGraceScheduler = scheduleSubscriptionGraceJob(subscriptionLifecycle, {
+    intervalMs: subscriptionGraceSweepIntervalMs,
+    logger,
+    isMaintenanceMode,
+  });
+
+  // ---- Start settlement worker cron (hourly) ----
+  settlementWorker.start("0 * * * *");
 
   if (eventIndexer) {
     eventIndexer.start(config.sorobanIndexer.intervalMs);
@@ -492,7 +572,9 @@ export async function bootstrap(): Promise<{
     }
     void maturityWorker.stop();
     snapshotScheduler.stop();
+    queueMetricsReporter.stop();
     subscriptionExpiryScheduler.stop();
+    subscriptionGraceScheduler.stop();
     listingExpirySweep.stop();
     settlementWorker.stop();
     if (pendingStellarConfirmationWorker) {

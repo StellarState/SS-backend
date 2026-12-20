@@ -7,12 +7,15 @@ interface WalletRateLimitEntry {
   windowStart: number;
 }
 
-interface WalletRateLimitConfig {
+export interface WalletRateLimitConfig {
   windowMs: number;
   maxRequests: number;
+  maxEntries?: number;
 }
 
+const DEFAULT_MAX_ENTRIES = 10_000;
 const stores = new Map<string, Map<string, WalletRateLimitEntry>>();
+const cleanupTimers = new Set<NodeJS.Timeout>();
 
 function getStore(name: string): Map<string, WalletRateLimitEntry> {
   let store = stores.get(name);
@@ -25,43 +28,82 @@ function getStore(name: string): Map<string, WalletRateLimitEntry> {
 
 function getWalletAddress(req: Request): string | null {
   const authReq = req as AuthenticatedRequest;
-  return authReq.user?.stellarAddress ?? null;
+  const raw = authReq.user?.stellarAddress;
+  if (!raw) {
+    return null;
+  }
+  const normalized = raw.trim().toUpperCase();
+  return normalized.length > 0 ? normalized : null;
 }
 
-export function createWalletRateLimiter(config: WalletRateLimitConfig, name: string) {
+function pruneExpired(
+  store: Map<string, WalletRateLimitEntry>,
+  windowMs: number,
+  now: number
+): void {
+  for (const [key, entry] of store) {
+    if (now - entry.windowStart >= windowMs) {
+      store.delete(key);
+    }
+  }
+}
+
+export function createWalletRateLimiter(
+  config: WalletRateLimitConfig,
+  name: string
+) {
+  const windowMs = Math.max(1_000, config.windowMs);
+  const maxRequests = Math.max(1, config.maxRequests);
+  const maxEntries = config.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const store = getStore(name);
 
-  // Periodically clean up stale entries
-  setInterval(() => {
-    const now = Date.now();
-    for (const [key, entry] of store) {
-      if (now - entry.windowStart >= config.windowMs) {
-        store.delete(key);
-      }
-    }
-  }, config.windowMs).unref();
+  // Periodically clean up stale entries without keeping the event loop alive.
+  const cleanupTimer = setInterval(() => {
+    pruneExpired(store, windowMs, Date.now());
+  }, windowMs);
+  cleanupTimer.unref();
+  cleanupTimers.add(cleanupTimer);
 
   return (req: Request, res: Response, next: NextFunction): void => {
     const wallet = getWalletAddress(req);
 
     if (!wallet) {
-      next(new HttpError(401, "Authentication required for rate-limited endpoint."));
+      next(
+        new HttpError(401, "Authentication required for rate-limited endpoint.")
+      );
       return;
     }
 
     const now = Date.now();
-    const entry = store.get(wallet);
+    let entry = store.get(wallet);
 
-    if (!entry || now - entry.windowStart >= config.windowMs) {
-      // Start a new window
-      store.set(wallet, { count: 1, windowStart: now });
-      next();
-      return;
+    if (!entry || now - entry.windowStart >= windowMs) {
+      if (store.size >= maxEntries) {
+        pruneExpired(store, windowMs, now);
+        if (store.size >= maxEntries) {
+          const oldestKey = store.keys().next().value;
+          if (oldestKey !== undefined) {
+            store.delete(oldestKey);
+          }
+        }
+      }
+
+      entry = { count: 1, windowStart: now };
+      store.set(wallet, entry);
+    } else {
+      entry.count += 1;
     }
 
-    if (entry.count >= config.maxRequests) {
-      const retryAfterMs = config.windowMs - (now - entry.windowStart);
-      const retryAfterSeconds = Math.ceil(retryAfterMs / 1000);
+    const resetEpochSeconds = Math.ceil((entry.windowStart + windowMs) / 1000);
+    const remaining = Math.max(0, maxRequests - entry.count);
+
+    res.setHeader("X-RateLimit-Limit", String(maxRequests));
+    res.setHeader("X-RateLimit-Remaining", String(remaining));
+    res.setHeader("X-RateLimit-Reset", String(resetEpochSeconds));
+
+    if (entry.count > maxRequests) {
+      const retryAfterMs = Math.max(0, entry.windowStart + windowMs - now);
+      const retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
 
       res.setHeader("Retry-After", String(retryAfterSeconds));
       res.status(429).json({
@@ -74,22 +116,15 @@ export function createWalletRateLimiter(config: WalletRateLimitConfig, name: str
       return;
     }
 
-    entry.count++;
     next();
   };
 }
 
-// For testing: allow resetting stores
+// For testing: clear in-memory stores and cleanup intervals.
 export function resetRateLimitStores(): void {
   stores.clear();
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { getRedisClient } = require("../config/redis");
-    const client = getRedisClient();
-    if (client && typeof client.flushall === "function") {
-      client.flushall();
-    }
-  } catch {
-    // Ignore
+  for (const timer of cleanupTimers) {
+    clearInterval(timer);
   }
+  cleanupTimers.clear();
 }

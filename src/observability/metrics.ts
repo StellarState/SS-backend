@@ -19,6 +19,15 @@ interface CounterMetric {
   value: number;
 }
 
+export interface PoolMetricSample {
+  activeCount: number;
+  idleCount: number;
+  waitingCount: number;
+  utilisation: number;
+  max: number;
+  acquireFailures: number;
+}
+
 function escapeLabelValue(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/"/g, '\\"');
 }
@@ -72,8 +81,29 @@ class SecondsHistogram {
   }
 }
 
+/** Persisted job families with queue depth/age metrics (#1011). Bounded, fixed set — never a job or user id. */
+export type JobQueueFamily = "notification";
+export type JobQueueState = "pending" | "processing" | "dead";
+const JOB_QUEUE_FAMILIES: JobQueueFamily[] = ["notification"];
+const JOB_QUEUE_STATES: JobQueueState[] = ["pending", "processing", "dead"];
+
 export class MetricsRegistry {
   private depthSnapshotLagSeconds = 0;
+  private readonly jobQueueDepth = new Map<string, number>();
+  private readonly jobQueueOldestPendingAgeSeconds = new Map<JobQueueFamily, number>();
+
+  /** Current count of jobs in `state` for `family` (#1011). */
+  setJobQueueDepth(family: JobQueueFamily, state: JobQueueState, count: number): void {
+    this.jobQueueDepth.set(`${family}|${state}`, Number.isFinite(count) ? Math.max(0, count) : 0);
+  }
+
+  /** Age in seconds of the oldest job still waiting to run, or 0 when none is pending. */
+  setJobQueueOldestPendingAgeSeconds(family: JobQueueFamily, seconds: number): void {
+    this.jobQueueOldestPendingAgeSeconds.set(
+      family,
+      Number.isFinite(seconds) ? Math.max(0, seconds) : 0
+    );
+  }
 
   setDepthSnapshotLagSeconds(seconds: number): void {
     this.depthSnapshotLagSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
@@ -110,6 +140,17 @@ export class MetricsRegistry {
 
   observeSettlementQueueLatency(seconds: number): void {
     this.settlementQueueLatency.observe(seconds);
+  }
+
+  private poolSample: PoolMetricSample | null = null;
+
+  /**
+   * Records the latest database connection-pool snapshot. No wallet,
+   * invoice, or other unbounded identifiers are accepted here by design —
+   * only bounded numeric gauges.
+   */
+  recordPoolSample(sample: PoolMetricSample | null): void {
+    this.poolSample = sample;
   }
 
   recordHttpRequest(input: RequestMetricLabels & { durationMs: number }): void {
@@ -197,12 +238,36 @@ export class MetricsRegistry {
     }
 
     lines.push(...this.renderSettlementMetrics());
+    lines.push(...this.renderJobQueueMetrics());
 
     lines.push(
       "# HELP stellarsettle_process_uptime_seconds Process uptime in seconds.",
       "# TYPE stellarsettle_process_uptime_seconds gauge",
       `stellarsettle_process_uptime_seconds ${process.uptime()}`
     );
+
+    if (this.poolSample) {
+      lines.push(
+        "# HELP stellarsettle_db_pool_active_connections Database connections currently in use.",
+        "# TYPE stellarsettle_db_pool_active_connections gauge",
+        `stellarsettle_db_pool_active_connections ${this.poolSample.activeCount}`,
+        "# HELP stellarsettle_db_pool_idle_connections Database connections currently idle.",
+        "# TYPE stellarsettle_db_pool_idle_connections gauge",
+        `stellarsettle_db_pool_idle_connections ${this.poolSample.idleCount}`,
+        "# HELP stellarsettle_db_pool_waiting_requests Requests currently waiting for a pooled connection.",
+        "# TYPE stellarsettle_db_pool_waiting_requests gauge",
+        `stellarsettle_db_pool_waiting_requests ${this.poolSample.waitingCount}`,
+        "# HELP stellarsettle_db_pool_utilisation_ratio Fraction of the pool's max connections currently active (0-1). Saturation, not query latency.",
+        "# TYPE stellarsettle_db_pool_utilisation_ratio gauge",
+        `stellarsettle_db_pool_utilisation_ratio ${this.poolSample.utilisation}`,
+        "# HELP stellarsettle_db_pool_max_connections Configured maximum pool size.",
+        "# TYPE stellarsettle_db_pool_max_connections gauge",
+        `stellarsettle_db_pool_max_connections ${this.poolSample.max}`,
+        "# HELP stellarsettle_db_pool_acquire_failures_total Total connection-acquisition failures reported by the pool.",
+        "# TYPE stellarsettle_db_pool_acquire_failures_total counter",
+        `stellarsettle_db_pool_acquire_failures_total ${this.poolSample.acquireFailures}`,
+      );
+    }
 
     return `${lines.join("\n")}\n`;
   }
@@ -255,6 +320,36 @@ export class MetricsRegistry {
         "Seconds between a settlement's due date and the start of its processing."
       )
     );
+
+    return lines;
+  }
+
+  private renderJobQueueMetrics(): string[] {
+    const lines = [
+      "# HELP stellarsettle_job_queue_depth Persisted jobs currently in each state, by job family.",
+      "# TYPE stellarsettle_job_queue_depth gauge",
+    ];
+    for (const family of JOB_QUEUE_FAMILIES) {
+      for (const state of JOB_QUEUE_STATES) {
+        lines.push(
+          `stellarsettle_job_queue_depth{family="${family}",state="${state}"} ${
+            this.jobQueueDepth.get(`${family}|${state}`) ?? 0
+          }`
+        );
+      }
+    }
+
+    lines.push(
+      "# HELP stellarsettle_job_queue_oldest_pending_age_seconds Age in seconds of the oldest pending job, by job family.",
+      "# TYPE stellarsettle_job_queue_oldest_pending_age_seconds gauge"
+    );
+    for (const family of JOB_QUEUE_FAMILIES) {
+      lines.push(
+        `stellarsettle_job_queue_oldest_pending_age_seconds{family="${family}"} ${
+          this.jobQueueOldestPendingAgeSeconds.get(family) ?? 0
+        }`
+      );
+    }
 
     return lines;
   }

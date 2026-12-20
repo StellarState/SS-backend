@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "crypto";
-import { SorobanRpc, scValToNative, xdr } from "stellar-sdk";
+import { rpc as SorobanRpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { In, type DataSource, type Repository } from "typeorm";
 import type { AppLogger } from "../../observability/logger";
 import { logger as globalLogger } from "../../observability/logger";
@@ -7,6 +7,8 @@ import { Investment } from "../../models/Investment.model";
 import { Invoice } from "../../models/Invoice.model";
 import { SorobanEventLog } from "../../models/SorobanEventLog.model";
 import { SorobanIndexerCheckpoint } from "../../models/SorobanIndexerCheckpoint.model";
+import { IndexerControlAuditLog } from "../../models/IndexerControlAuditLog.model";
+import type { WorkerHealthRegistry } from "../../observability/worker-health";
 import { InvestmentStatus, InvoiceStatus } from "../../types/enums";
 import type { DecodedSorobanEvent } from "../../types/soroban.types";
 import type { ContractEventBus } from "../contract-event-bus.service";
@@ -58,7 +60,14 @@ export interface EventIndexerServiceDependencies {
   lagAlertThresholdLedgers?: number;
   eventBus?: ContractEventBus;
   settlementService?: SettlementService;
+  /** Optional: reports each poll cycle's outcome for admin health diagnostics (#1010). */
+  workerHealth?: WorkerHealthRegistry;
+  /** Name under which this indexer's poll cycles report to `workerHealth`. */
+  workerHealthName?: string;
 }
+
+/** A poll cycle running longer than this without a success is stale (#1010). */
+export const EVENT_INDEXER_STALE_AFTER_SECONDS = 600;
 
 export interface PollEventsOptions {
   startLedger?: number;
@@ -84,6 +93,8 @@ export class EventIndexerService {
   private readonly leaseOwner = randomUUID();
   private readonly lagAlertThresholdLedgers: number;
   private readonly eventBus?: ContractEventBus;
+  private readonly workerHealth?: WorkerHealthRegistry;
+  private readonly workerHealthName: string;
 
   private intervalHandle: NodeJS.Timeout | null = null;
   private lastIndexedLedger = 0;
@@ -148,6 +159,9 @@ export class EventIndexerService {
     this.lagAlertThresholdLedgers = dependencies.lagAlertThresholdLedgers ?? 100;
     this.eventBus = dependencies.eventBus;
     this.settlementService = dependencies.settlementService;
+    this.workerHealth = dependencies.workerHealth;
+    this.workerHealthName = dependencies.workerHealthName ?? `soroban-event-indexer:${this.checkpointId}`;
+    this.workerHealth?.register(this.workerHealthName, EVENT_INDEXER_STALE_AFTER_SECONDS);
 
     if (dependencies.server) {
       this.rpcServer = dependencies.server;
@@ -1046,6 +1060,94 @@ export class EventIndexerService {
     return this.lastIndexedLedger;
   }
 
+  /**
+   * Whether an operator has paused this backfill stream (#1013). Checked
+   * fresh from the checkpoint row on every poll cycle (not cached), so a
+   * pause set by any replica takes effect on the next cycle everywhere.
+   */
+  public async isPaused(): Promise<boolean> {
+    const repository = this.checkpointRepository;
+    if (!repository) return false;
+    const row = await repository.findOne({ where: { checkpointKey: this.checkpointId } });
+    return row?.pausedAt != null;
+  }
+
+  /**
+   * Pauses this backfill stream. Safe to call at any time: it only ever
+   * takes effect between poll cycles (see `start()`), never mid-batch, so
+   * the checkpoint already committed for the in-flight cycle is retained.
+   * Idempotent — pausing an already-paused stream just updates the actor
+   * and reason, and does not throw.
+   */
+  public async pause(actorId: string, reason?: string | null): Promise<void> {
+    await this.setPauseState(actorId, reason ?? null, "paused");
+  }
+
+  /**
+   * Resumes this backfill stream. Idempotent — resuming an already-running
+   * stream is a no-op (no audit row). Does not itself start a new worker;
+   * the existing lease/fencing-token mechanism in
+   * `acquireCheckpointLease()` already guarantees only one replica's poll
+   * loop can hold the lease at a time, so clearing the pause flag cannot
+   * create duplicate active workers.
+   */
+  public async resume(actorId: string, reason?: string | null): Promise<void> {
+    await this.setPauseState(actorId, reason ?? null, "resumed");
+  }
+
+  private async setPauseState(
+    actorId: string,
+    reason: string | null,
+    action: "paused" | "resumed",
+  ): Promise<void> {
+    const repository = this.checkpointRepository;
+    if (!repository || !this.dataSource) {
+      throw new Error("Indexer pause control requires a configured data source.");
+    }
+    const checkpointKey = this.checkpointId;
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(SorobanIndexerCheckpoint)
+        .values({
+          checkpointKey,
+          ledgerSequence: "0",
+          leaseOwner: null,
+          leaseExpiresAt: null,
+          fencingToken: "0",
+        })
+        .orIgnore()
+        .execute();
+
+      const current = await manager.findOne(SorobanIndexerCheckpoint, {
+        where: { checkpointKey },
+      });
+      const alreadyInState = action === "paused" ? current?.pausedAt != null : current?.pausedAt == null;
+      if (alreadyInState) return;
+
+      await manager.update(
+        SorobanIndexerCheckpoint,
+        { checkpointKey },
+        action === "paused"
+          ? { pausedAt: new Date(), pausedBy: actorId, pauseReason: reason }
+          : { pausedAt: null, pausedBy: null, pauseReason: null },
+      );
+      await manager.save(
+        IndexerControlAuditLog,
+        manager.create(IndexerControlAuditLog, {
+          checkpointKey,
+          actorId,
+          action,
+          reason,
+        }),
+      );
+    });
+
+    this.logger.info(`Soroban indexer backfill ${action}`, { checkpointKey, actorId, reason });
+  }
+
   public start(intervalMs = 10000): void {
     if (this.intervalHandle) return;
 
@@ -1057,12 +1159,19 @@ export class EventIndexerService {
     this.intervalHandle = setInterval(async () => {
       if (this.polling) return;
       this.polling = true;
+      this.workerHealth?.recordRunning(this.workerHealthName);
       try {
+        if (await this.isPaused()) {
+          this.workerHealth?.recordSuccess(this.workerHealthName);
+          return;
+        }
         const events = await this.pollContractEvents();
         if (events.length > 0) {
           await this.ingestEvents(events);
         }
+        this.workerHealth?.recordSuccess(this.workerHealthName);
       } catch (err) {
+        this.workerHealth?.recordError(this.workerHealthName, err);
         this.logger.error("Error in Soroban event indexer poll cycle", { err });
       } finally {
         this.polling = false;

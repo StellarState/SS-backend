@@ -1,6 +1,7 @@
 import { nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { EventIndexerService } from "../../../../src/services/stellar/event-indexer.service";
 import { InvestmentStatus, InvoiceStatus } from "../../../../src/types/enums";
+import { createInvestmentFundingMemo } from "../../../../src/utils/stellar-memo";
 import type { AppLogger } from "../../../../src/observability/logger";
 
 describe("EventIndexerService (Issue #135)", () => {
@@ -181,6 +182,97 @@ describe("EventIndexerService (Issue #135)", () => {
   });
 
   describe("ingestEvents & State Transitions", () => {
+    it("confirms an investment only when its funding event uses the bound memo", async () => {
+      const investment = {
+        id: "investment-1",
+        invoiceId: "invoice-1",
+        status: InvestmentStatus.PENDING,
+        stellarMemoType: null,
+        stellarMemo: null,
+      };
+      const memo = createInvestmentFundingMemo(investment.invoiceId, investment.id);
+      mockInvestmentRepo.findOne.mockImplementation(({ where }: { where?: Record<string, unknown> }) =>
+        Promise.resolve(where?.id === investment.id ? investment : null)
+      );
+
+      const service = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        eventLogRepository: mockEventLogRepo,
+        investmentRepository: mockInvestmentRepo,
+        logger: mockLogger,
+      });
+
+      const processed = await service.ingestEvents([
+        {
+          id: "evt-bound-funding",
+          contractId: ESCROW_CONTRACT_ID,
+          ledger: 2000,
+          ledgerClosedAt: "2026-08-25T12:05:00Z",
+          txHash: "tx-bound-funding",
+          topic: "investment_funded",
+          topics: ["investment_funded", investment.invoiceId],
+          data: {
+            investment_id: investment.id,
+            memo_type: memo.type,
+            memo: memo.value,
+          },
+          inSuccessfulContractCall: true,
+        },
+      ]);
+
+      expect(processed).toBe(1);
+      expect(mockInvestmentRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: InvestmentStatus.CONFIRMED,
+          stellarMemoType: memo.type,
+          stellarMemo: memo.value,
+        })
+      );
+    });
+
+    it("does not confirm an investment when a funding event memo is for another investment", async () => {
+      const investment = {
+        id: "investment-2",
+        invoiceId: "invoice-2",
+        status: InvestmentStatus.PENDING,
+        stellarMemoType: null,
+        stellarMemo: null,
+      };
+      const wrongMemo = createInvestmentFundingMemo(investment.invoiceId, "another-investment");
+      mockInvestmentRepo.findOne.mockImplementation(({ where }: { where?: Record<string, unknown> }) =>
+        Promise.resolve(where?.id === investment.id ? investment : null)
+      );
+
+      const service = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        eventLogRepository: mockEventLogRepo,
+        investmentRepository: mockInvestmentRepo,
+        logger: mockLogger,
+      });
+
+      const processed = await service.ingestEvents([
+        {
+          id: "evt-wrong-funding-memo",
+          contractId: ESCROW_CONTRACT_ID,
+          ledger: 2001,
+          ledgerClosedAt: "2026-08-25T12:06:00Z",
+          txHash: "tx-wrong-funding-memo",
+          topic: "investment_funded",
+          topics: ["investment_funded", investment.invoiceId],
+          data: {
+            investment_id: investment.id,
+            memo_type: wrongMemo.type,
+            memo: wrongMemo.value,
+          },
+          inSuccessfulContractCall: true,
+        },
+      ]);
+
+      expect(processed).toBe(0);
+      expect(mockInvestmentRepo.save).not.toHaveBeenCalled();
+      expect(investment.status).toBe(InvestmentStatus.PENDING);
+    });
+
     it("should ingest create_escrow event and transition invoice to PUBLISHED", async () => {
       const service = new EventIndexerService({
         contractIds: [ESCROW_CONTRACT_ID],
@@ -326,10 +418,14 @@ describe("EventIndexerService (Issue #135)", () => {
     it("confirms an investment identified by the event payload", async () => {
       const investment = {
         id: "investment-1",
+        invoiceId: "invoice-1",
         status: InvestmentStatus.PENDING,
         transactionHash: null,
         fundingBlock: null,
+        stellarMemoType: null,
+        stellarMemo: null,
       };
+      const memo = createInvestmentFundingMemo(investment.invoiceId, investment.id);
       mockInvestmentRepo.findOne.mockResolvedValue(investment);
       const service = new EventIndexerService({
         contractIds: [ESCROW_CONTRACT_ID],
@@ -346,7 +442,11 @@ describe("EventIndexerService (Issue #135)", () => {
           txHash: "0xinvestment",
           topic: "investment_funded",
           topics: ["investment_funded"],
-          data: { investment_id: "investment-1" },
+          data: {
+            investment_id: "investment-1",
+            memo_type: memo.type,
+            memo: memo.value,
+          },
           inSuccessfulContractCall: true,
         },
       ]);
@@ -357,6 +457,8 @@ describe("EventIndexerService (Issue #135)", () => {
           status: InvestmentStatus.CONFIRMED,
           transactionHash: "0xinvestment",
           fundingBlock: "2006",
+          stellarMemoType: memo.type,
+          stellarMemo: memo.value,
         })
       );
     });
@@ -797,6 +899,178 @@ describe("EventIndexerService (Issue #135)", () => {
           legacyLedger: 9000,
         })
       );
+    });
+  });
+
+  describe("Pause/resume backfill control (#1013)", () => {
+    function createFakeIndexerDataSource() {
+      const checkpoints = new Map<string, any>();
+      const auditLogs: any[] = [];
+
+      const manager = {
+        createQueryBuilder: jest.fn().mockReturnValue({
+          insert: jest.fn().mockReturnThis(),
+          into: jest.fn().mockReturnThis(),
+          values: jest.fn(function (this: any, data: any) {
+            this._values = data;
+            return this;
+          }),
+          orIgnore: jest.fn().mockReturnThis(),
+          execute: jest.fn().mockImplementation(function (this: any) {
+            const data = this._values;
+            if (!checkpoints.has(data.checkpointKey)) {
+              checkpoints.set(data.checkpointKey, {
+                checkpointKey: data.checkpointKey,
+                ledgerSequence: data.ledgerSequence,
+                leaseOwner: data.leaseOwner,
+                leaseExpiresAt: data.leaseExpiresAt,
+                fencingToken: data.fencingToken,
+                pausedAt: null,
+                pausedBy: null,
+                pauseReason: null,
+              });
+            }
+            return Promise.resolve();
+          }),
+        }),
+        findOne: jest.fn().mockImplementation((_entity: any, { where }: any) => {
+          const row = checkpoints.get(where.checkpointKey);
+          return Promise.resolve(row ? { ...row } : null);
+        }),
+        update: jest.fn().mockImplementation((_entity: any, where: any, partial: any) => {
+          const row = checkpoints.get(where.checkpointKey);
+          if (row) Object.assign(row, partial);
+          return Promise.resolve({ affected: row ? 1 : 0 });
+        }),
+        create: jest.fn().mockImplementation((_entity: any, data: any) => ({ ...data })),
+        save: jest.fn().mockImplementation((_entity: any, data: any) => {
+          auditLogs.push({ ...data });
+          return Promise.resolve(data);
+        }),
+      };
+
+      const dataSource = {
+        transaction: jest.fn().mockImplementation((fn: any) => fn(manager)),
+        getRepository: jest.fn().mockImplementation((entity: any) => ({
+          findOne: (opts: any) => manager.findOne(entity, opts),
+          create: (data: any) => manager.create(entity, data),
+          save: (data: any) => manager.save(entity, data),
+          update: (where: any, partial: any) => manager.update(entity, where, partial),
+        })),
+        options: { type: "sqlite" },
+      };
+
+      return { dataSource, checkpoints, auditLogs };
+    }
+
+    it("pauses a running backfill and records an audit row", async () => {
+      const { dataSource, checkpoints, auditLogs } = createFakeIndexerDataSource();
+      const service = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        logger: mockLogger,
+        dataSource: dataSource as any,
+      });
+
+      expect(await service.isPaused()).toBe(false);
+      await service.pause("admin-1", "investigating lag");
+      expect(await service.isPaused()).toBe(true);
+
+      const row = checkpoints.get(service.getCheckpointKey());
+      expect(row.pausedBy).toBe("admin-1");
+      expect(row.pauseReason).toBe("investigating lag");
+      expect(auditLogs).toEqual([
+        expect.objectContaining({
+          checkpointKey: service.getCheckpointKey(),
+          actorId: "admin-1",
+          action: "paused",
+          reason: "investigating lag",
+        }),
+      ]);
+    });
+
+    it("is idempotent when pausing an already-paused stream", async () => {
+      const { dataSource, auditLogs } = createFakeIndexerDataSource();
+      const service = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        logger: mockLogger,
+        dataSource: dataSource as any,
+      });
+
+      await service.pause("admin-1", "first");
+      await service.pause("admin-2", "second");
+
+      expect(auditLogs).toHaveLength(1);
+      expect(auditLogs[0].actorId).toBe("admin-1");
+    });
+
+    it("resumes a paused backfill and records an audit row", async () => {
+      const { dataSource, checkpoints, auditLogs } = createFakeIndexerDataSource();
+      const service = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        logger: mockLogger,
+        dataSource: dataSource as any,
+      });
+
+      await service.pause("admin-1", "paused for maintenance");
+      await service.resume("admin-2");
+
+      expect(await service.isPaused()).toBe(false);
+      const row = checkpoints.get(service.getCheckpointKey());
+      expect(row.pausedAt).toBeNull();
+      expect(row.pausedBy).toBeNull();
+      expect(auditLogs).toEqual([
+        expect.objectContaining({ action: "paused", actorId: "admin-1" }),
+        expect.objectContaining({ action: "resumed", actorId: "admin-2" }),
+      ]);
+    });
+
+    it("is idempotent when resuming an already-running stream", async () => {
+      const { dataSource, auditLogs } = createFakeIndexerDataSource();
+      const service = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        logger: mockLogger,
+        dataSource: dataSource as any,
+      });
+
+      await service.resume("admin-1");
+      expect(auditLogs).toHaveLength(0);
+    });
+
+    it("a fresh instance picks up a persisted pause after restart", async () => {
+      const { dataSource } = createFakeIndexerDataSource();
+      const first = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        logger: mockLogger,
+        dataSource: dataSource as any,
+      });
+      await first.pause("admin-1", "restart test");
+
+      const second = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        logger: mockLogger,
+        dataSource: dataSource as any,
+      });
+      expect(await second.isPaused()).toBe(true);
+    });
+
+    it("start()'s poll loop skips pollContractEvents while paused", async () => {
+      jest.useFakeTimers();
+      const { dataSource } = createFakeIndexerDataSource();
+      const service = new EventIndexerService({
+        contractIds: [ESCROW_CONTRACT_ID],
+        logger: mockLogger,
+        dataSource: dataSource as any,
+        server: mockRpcServer,
+      });
+      const pollSpy = jest.spyOn(service, "pollContractEvents").mockResolvedValue(undefined as any);
+
+      await service.pause("admin-1", "halt polling");
+      service.start(1000);
+      await jest.advanceTimersByTimeAsync(1000);
+
+      expect(pollSpy).not.toHaveBeenCalled();
+      service.stop();
+      jest.useRealTimers();
     });
   });
 });

@@ -4,6 +4,11 @@ import { Transaction } from "../../models/Transaction.model";
 import { InvestmentStatus, TransactionStatus, TransactionType } from "../../types/enums";
 import { ServiceError } from "../../utils/service-error";
 import type { AppLogger } from "../../observability/logger";
+import {
+  createInvestmentFundingMemo,
+  isInvestmentFundingMemo,
+  type StellarMemo,
+} from "../../utils/stellar-memo";
 
 const ESCROW_FUNDING_FUNCTION_NAME = "prepare_investment_funding";
 
@@ -12,6 +17,7 @@ export interface SorobanEscrowFundingInput {
   invoiceId: string;
   investorId: string;
   amount: string;
+  memo: StellarMemo;
 }
 
 export interface SorobanEscrowFundingDraft {
@@ -29,6 +35,7 @@ export interface SorobanEscrowClient {
 interface FundingUnitOfWork {
   findInvestmentByIdForUpdate(investmentId: string): Promise<Investment | null>;
   findTransactionByInvestmentIdForUpdate(investmentId: string): Promise<Transaction | null>;
+  saveInvestment(investment: Investment): Promise<Investment>;
   saveTransaction(transaction: Transaction): Promise<Transaction>;
   createTransaction(input: Partial<Transaction>): Transaction;
 }
@@ -45,6 +52,7 @@ export interface OrchestrateInvestmentFundingResult {
   mode: "disabled" | "wallet_xdr";
   investmentId: string;
   invoiceId: string;
+  memo: StellarMemo;
   transactionId?: string;
   txHash?: string;
   xdr?: string;
@@ -105,11 +113,30 @@ export class OrchestrateInvestmentFundingService {
       );
     }
 
+    const fundingMemo = createInvestmentFundingMemo(investment.invoiceId, investment.id);
+    if (
+      ((investment.stellarMemoType !== null && investment.stellarMemoType !== undefined) ||
+        (investment.stellarMemo !== null && investment.stellarMemo !== undefined)) &&
+      !isInvestmentFundingMemo(
+        investment.stellarMemoType,
+        investment.stellarMemo,
+        investment.invoiceId,
+        investment.id
+      )
+    ) {
+      throw new ServiceError(
+        "invalid_funding_memo",
+        "Investment has an invalid funding memo reference.",
+        422
+      );
+    }
+
     if (!this.dependencies.config.enabled) {
       return {
         mode: "disabled",
         investmentId: investment.id,
         invoiceId: investment.invoiceId,
+        memo: fundingMemo,
         requiresReconciliation: false,
       };
     }
@@ -140,6 +167,7 @@ export class OrchestrateInvestmentFundingService {
         invoiceId: investment.invoiceId,
         investorId: investment.investorId,
         amount: investment.investmentAmount,
+        memo: fundingMemo,
       });
     } catch (error) {
       this.logger.warn("Soroban escrow transaction submission failed.", {
@@ -172,6 +200,27 @@ export class OrchestrateInvestmentFundingService {
         lockedInvestment.id
       );
 
+      if (
+        ((lockedInvestment.stellarMemoType !== null &&
+          lockedInvestment.stellarMemoType !== undefined) ||
+          (lockedInvestment.stellarMemo !== null && lockedInvestment.stellarMemo !== undefined)) &&
+        !isInvestmentFundingMemo(
+          lockedInvestment.stellarMemoType,
+          lockedInvestment.stellarMemo,
+          lockedInvestment.invoiceId,
+          lockedInvestment.id
+        )
+      ) {
+        throw new ServiceError(
+          "invalid_funding_memo",
+          "Investment has an invalid funding memo reference.",
+          422
+        );
+      }
+
+      lockedInvestment.stellarMemoType = fundingMemo.type;
+      lockedInvestment.stellarMemo = fundingMemo.value;
+
       const transaction =
         existingTransaction ??
         unitOfWork.createTransaction({
@@ -189,13 +238,17 @@ export class OrchestrateInvestmentFundingService {
       transaction.type = TransactionType.INVESTMENT;
       transaction.amount = lockedInvestment.investmentAmount;
       transaction.status = TransactionStatus.PENDING;
+      transaction.stellarMemoType = fundingMemo.type;
+      transaction.stellarMemo = fundingMemo.value;
 
+      await unitOfWork.saveInvestment(lockedInvestment);
       const savedTransaction = await unitOfWork.saveTransaction(transaction);
 
       return {
         mode: "wallet_xdr" as const,
         investmentId: lockedInvestment.id,
         invoiceId: lockedInvestment.invoiceId,
+        memo: fundingMemo,
         transactionId: savedTransaction.id,
         txHash: draft.txHash,
         xdr: draft.xdr,
@@ -227,6 +280,8 @@ class TypeOrmFundingTransactionRunner implements FundingTransactionRunner {
           manager.getRepository(Investment).findOne({
             where: { id: investmentId },
           }),
+        saveInvestment: (investment: Investment) =>
+          manager.getRepository(Investment).save(investment),
         findTransactionByInvestmentIdForUpdate: (investmentId: string) =>
           manager.getRepository(Transaction).findOne({
             where: {

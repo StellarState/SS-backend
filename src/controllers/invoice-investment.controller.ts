@@ -46,6 +46,7 @@ export function createInvoiceInvestmentController(investmentService: InvestmentS
           walletAddress,
           amount,
           ledgerSequence,
+          kycStatus: user.kycStatus,
         });
 
         res.status(201).json({
@@ -59,6 +60,8 @@ export function createInvoiceInvestmentController(investmentService: InvestmentS
               expectedReturn: investment.expectedReturn,
               status: investment.status,
               fundingBlock: investment.fundingBlock,
+              stellarMemoType: investment.stellarMemoType,
+              stellarMemo: investment.stellarMemo,
               createdAt: investment.createdAt,
             },
             funding,

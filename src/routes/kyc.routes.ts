@@ -1,5 +1,5 @@
 import express, { Router, type Request, type Response, type NextFunction } from "express";
-import Joi from "joi";
+import { z } from "zod";
 import { KycService } from "../services/kyc.service";
 import { createKycController } from "../controllers/kyc.controller";
 import { createAuthMiddleware, requireSeller } from "../middleware/auth.middleware";
@@ -17,120 +17,78 @@ const KYC_DOCUMENT_TYPES = [
   "address",
 ] as const;
 
-const submitKycSchema = Joi.object({
-  documentType: Joi.string()
-    .valid(...KYC_DOCUMENT_TYPES)
-    .required()
-    .trim()
-    .messages({
-      "any.only": "documentType must be one of: passport, national_id, drivers_license, business, identity, address",
-      "any.required": "documentType is required",
-      "string.empty": "documentType is required",
+const submitKycSchema = z.object({
+  documentType: z.enum(KYC_DOCUMENT_TYPES, {
+    errorMap: () => ({
+      message: "documentType must be one of: passport, national_id, drivers_license, business, identity, address",
     }),
-  documentNumber: Joi.string()
-    .trim()
-    .required()
-    .max(255)
-    .messages({
-      "any.required": "documentNumber is required",
-      "string.empty": "documentNumber is required",
-    }),
-  ipfsDocumentUrl: Joi.string()
-    .trim()
-    .uri()
-    .required()
-    .messages({
-      "any.required": "ipfsDocumentUrl is required",
-      "string.empty": "ipfsDocumentUrl is required",
-      "string.uri": "ipfsDocumentUrl must be a valid URL",
-    }),
+  }),
+  documentNumber: z.string().trim().min(1, "documentNumber is required").max(255),
+  ipfsDocumentUrl: z.string().trim().url("ipfsDocumentUrl must be a valid URL"),
 });
 
-const submitKycFlexibleSchema = Joi.object({
-  sellerDetails: Joi.object().optional(),
-  businessName: Joi.string().trim().max(255).optional(),
-  companyName: Joi.string().trim().max(255).optional(),
-  businessRegistrationNumber: Joi.string().trim().max(255).optional(),
-  registrationNumber: Joi.string().trim().max(255).optional(),
-  taxId: Joi.string().trim().max(255).optional(),
-  contactEmail: Joi.string().email().optional(),
-  contactPhone: Joi.string().trim().max(50).optional(),
-  address: Joi.string().trim().max(500).optional(),
-  documentCids: Joi.alternatives()
-    .try(
-      Joi.array().items(Joi.string().trim().required()).min(1),
-      Joi.object().pattern(Joi.string(), Joi.string().trim().required())
-    )
-    .optional(),
-  documentCid: Joi.string().trim().optional(),
-  cids: Joi.array().items(Joi.string().trim().required()).optional(),
-  ipfsCids: Joi.array().items(Joi.string().trim().required()).optional(),
-  ipfsDocumentUrl: Joi.string().trim().optional(),
-  documents: Joi.alternatives()
-    .try(
-      Joi.object(),
-      Joi.array().items(Joi.string().trim().required())
-    )
-    .optional(),
-  documentType: Joi.string().valid(...KYC_DOCUMENT_TYPES).optional(),
-  documentNumber: Joi.string().trim().max(255).optional(),
-  verificationType: Joi.string().optional(),
-  providerReference: Joi.string().optional(),
-})
-  .unknown(true)
-  .or(
-    "documentCids",
-    "documentCid",
-    "cids",
-    "ipfsCids",
-    "ipfsDocumentUrl",
-    "documents",
-    "documentNumber",
-    "providerReference"
-  )
-  .messages({
-    "object.missing": "At least one IPFS document CID or URL is required for KYC submission.",
-  });
+const submitKycFlexibleSchema = z
+  .object({
+    sellerDetails: z.record(z.unknown()).optional(),
+    businessName: z.string().trim().max(255).optional(),
+    companyName: z.string().trim().max(255).optional(),
+    businessRegistrationNumber: z.string().trim().max(255).optional(),
+    registrationNumber: z.string().trim().max(255).optional(),
+    taxId: z.string().trim().max(255).optional(),
+    contactEmail: z.string().email().optional(),
+    contactPhone: z.string().trim().max(50).optional(),
+    address: z.string().trim().max(500).optional(),
+    documentCids: z
+      .union([
+        z.array(z.string().trim().min(1)).min(1),
+        z.record(z.string(), z.string().trim().min(1)),
+      ])
+      .optional(),
+    documentCid: z.string().trim().optional(),
+    cids: z.array(z.string().trim().min(1)).optional(),
+    ipfsCids: z.array(z.string().trim().min(1)).optional(),
+    ipfsDocumentUrl: z.string().trim().optional(),
+    documents: z.union([z.record(z.unknown()), z.array(z.string().trim().min(1))]).optional(),
+    documentType: z.enum(KYC_DOCUMENT_TYPES).optional(),
+    documentNumber: z.string().trim().max(255).optional(),
+    verificationType: z.string().optional(),
+    providerReference: z.string().optional(),
+  })
+  .passthrough()
+  .refine(
+    (v) =>
+      Boolean(
+        v.documentCids ||
+          v.documentCid ||
+          v.cids ||
+          v.ipfsCids ||
+          v.ipfsDocumentUrl ||
+          v.documents ||
+          v.documentNumber ||
+          v.providerReference
+      ),
+    { message: "At least one IPFS document CID or URL is required for KYC submission." }
+  );
 
 function validateKycBody(req: Request, _res: Response, next: NextFunction): void {
-  const { error, value } = submitKycSchema.validate(req.body, {
-    abortEarly: false,
-    stripUnknown: true,
-  });
-
-  if (error) {
-    next(
-      new HttpError(
-        422,
-        "Invalid KYC submission.",
-        error.details.map((detail) => detail.message)
-      )
-    );
+  const parsed = submitKycSchema.safeParse(req.body);
+  if (!parsed.success) {
+    next(new HttpError(422, "Invalid KYC submission.", parsed.error.issues.map((i) => i.message)));
     return;
   }
 
-  req.body = value;
+  req.body = parsed.data;
   next();
 }
 
 function validateSubmitKycBody(req: Request, _res: Response, next: NextFunction): void {
-  const { error, value } = submitKycFlexibleSchema.validate(req.body, {
-    abortEarly: false,
-    stripUnknown: false,
-  });
-
-  if (error) {
-    next(
-      new HttpError(
-        422,
-        "Invalid KYC submission.",
-        error.details.map((detail) => detail.message)
-      )
-    );
+  const parsed = submitKycFlexibleSchema.safeParse(req.body);
+  if (!parsed.success) {
+    next(new HttpError(422, "Invalid KYC submission.", parsed.error.issues.map((i) => i.message)));
     return;
   }
 
-  req.body = value;
+  req.body = parsed.data;
   next();
 }
 

@@ -16,6 +16,8 @@ function createInvestment(overrides: Partial<Investment> = {}): Investment {
     status: overrides.status ?? InvestmentStatus.PENDING,
     transactionHash: overrides.transactionHash ?? null,
     stellarOperationIndex: overrides.stellarOperationIndex ?? null,
+    stellarMemoType: overrides.stellarMemoType ?? null,
+    stellarMemo: overrides.stellarMemo ?? null,
     createdAt: overrides.createdAt ?? new Date(),
     updatedAt: overrides.updatedAt ?? new Date(),
     deletedAt: overrides.deletedAt ?? null,
@@ -35,6 +37,8 @@ function createTransaction(overrides: Partial<Transaction> = {}): Transaction {
     amount: overrides.amount ?? "100.0000",
     stellarTxHash: overrides.stellarTxHash ?? null,
     stellarOperationIndex: overrides.stellarOperationIndex ?? null,
+    stellarMemoType: overrides.stellarMemoType ?? null,
+    stellarMemo: overrides.stellarMemo ?? null,
     status: overrides.status ?? TransactionStatus.PENDING,
     timestamp: overrides.timestamp ?? new Date(),
     user: overrides.user as Transaction["user"],
@@ -69,6 +73,7 @@ describe("OrchestrateInvestmentFundingService structured escrow logging", () => 
             findInvestmentByIdForUpdate: async () => investment,
             findTransactionByInvestmentIdForUpdate: async () =>
               transactions.get(investment.id) ?? null,
+            saveInvestment: async (value) => value,
             saveTransaction: async (transaction) => {
               transactions.set(investment.id, transaction);
               return transaction;

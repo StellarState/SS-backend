@@ -2,11 +2,19 @@ import { Router, Response, NextFunction } from "express";
 
 import { logger } from "../observability/logger";
 import type { SubscriptionStatusService } from "../services/subscription-status.service";
+import {
+  ABSOLUTE_MAX_GRACE_HOURS,
+  DEFAULT_SUBSCRIPTION_TYPE,
+  SUBSCRIPTION_STATES,
+  type SubscriptionGracePolicy,
+} from "../lib/subscription-grace-policy";
 import { AppError } from "../utils/http-error";
 import type { AuthenticatedRequest } from "../types/auth";
 
 export interface SubscriptionsRouterDependencies {
-  subscriptionStatusService: SubscriptionStatusService;
+  subscriptionStatusService?: SubscriptionStatusService;
+  /** Issue #896 — published so clients can show grace and terminal states consistently. */
+  gracePolicy?: SubscriptionGracePolicy;
 }
 
 /** Stellar account (strkey) public key. */
@@ -18,8 +26,11 @@ const KEY_ID_PATTERN = /^[A-Z0-9][A-Z0-9_-]{2,127}$/i;
  * Gated-content subscription status (issue #539).
  *
  *   GET /subscriptions/status?wallet=G…&key_id=C… - Whether the wallet holds
- *        the minimum key balance required for access, with the expiry ledger
- *        and the number of days remaining.
+ *        the minimum key balance required for access, with the expiry ledger,
+ *        the number of days remaining, and the access state
+ *        (active | grace | expired | insufficient_holding, issue #896).
+ *   GET /subscriptions/grace-policy - Configured grace period per
+ *        subscription type and its bounds (issue #896).
  *
  * This endpoint is deliberately unauthenticated: a content gate has to answer
  * before a visitor is known to the platform, and the answer reveals nothing
@@ -28,8 +39,31 @@ const KEY_ID_PATTERN = /^[A-Z0-9][A-Z0-9_-]{2,127}$/i;
  */
 export function createSubscriptionsRouter({
   subscriptionStatusService,
+  gracePolicy,
 }: SubscriptionsRouterDependencies): Router {
   const router = Router();
+
+  if (gracePolicy) {
+    router.get("/grace-policy", (_req, res: Response): void => {
+      const policy = gracePolicy.describe();
+      res.status(200).json({
+        success: true,
+        data: {
+          states: SUBSCRIPTION_STATES,
+          defaultType: DEFAULT_SUBSCRIPTION_TYPE,
+          defaultGraceHours: policy.defaultGraceHours,
+          graceHoursByType: policy.graceHoursByType,
+          bounds: {
+            minGraceHours: policy.minGraceHours,
+            maxGraceHours: policy.maxGraceHours,
+            absoluteMaxGraceHours: ABSOLUTE_MAX_GRACE_HOURS,
+          },
+        },
+      });
+    });
+  }
+
+  if (!subscriptionStatusService) return router;
 
   router.get(
     "/status",

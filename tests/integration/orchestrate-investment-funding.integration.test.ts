@@ -3,6 +3,7 @@ import { Investment } from "../../src/models/Investment.model";
 import { Transaction } from "../../src/models/Transaction.model";
 import { OrchestrateInvestmentFundingService } from "../../src/services/stellar/orchestrate-investment-funding.service";
 import { InvestmentStatus, TransactionStatus, TransactionType } from "../../src/types/enums";
+import { createInvestmentFundingMemo } from "../../src/utils/stellar-memo";
 
 function createInvestment(overrides: Partial<Investment> = {}): Investment {
   return {
@@ -15,6 +16,8 @@ function createInvestment(overrides: Partial<Investment> = {}): Investment {
     status: overrides.status ?? InvestmentStatus.PENDING,
     transactionHash: overrides.transactionHash ?? null,
     stellarOperationIndex: overrides.stellarOperationIndex ?? null,
+    stellarMemoType: overrides.stellarMemoType ?? null,
+    stellarMemo: overrides.stellarMemo ?? null,
     createdAt: overrides.createdAt ?? new Date(),
     updatedAt: overrides.updatedAt ?? new Date(),
     deletedAt: overrides.deletedAt ?? null,
@@ -34,6 +37,8 @@ function createTransaction(overrides: Partial<Transaction> = {}): Transaction {
     amount: overrides.amount ?? "100.0000",
     stellarTxHash: overrides.stellarTxHash ?? null,
     stellarOperationIndex: overrides.stellarOperationIndex ?? null,
+    stellarMemoType: overrides.stellarMemoType ?? null,
+    stellarMemo: overrides.stellarMemo ?? null,
     status: overrides.status ?? TransactionStatus.PENDING,
     timestamp: overrides.timestamp ?? new Date(),
     user: overrides.user as Transaction["user"],
@@ -69,6 +74,7 @@ describe("OrchestrateInvestmentFundingService integration", () => {
             findInvestmentByIdForUpdate: async () => investment,
             findTransactionByInvestmentIdForUpdate: async () =>
               transactions.get(investment.id) ?? null,
+            saveInvestment: async (value) => value,
             saveTransaction: async (transaction) => {
               transactions.set(investment.id, transaction);
               return transaction;
@@ -88,11 +94,13 @@ describe("OrchestrateInvestmentFundingService integration", () => {
 
     const result = await service.orchestrateFunding(investment.id);
 
+    const memo = createInvestmentFundingMemo(investment.invoiceId, investment.id);
     expect(prepareInvestmentFunding).toHaveBeenCalledWith({
       investmentId: investment.id,
       invoiceId: "invoice-123",
       investorId: "investor-456",
       amount: "250.0000",
+      memo,
     });
     expect(result).toMatchObject({
       mode: "wallet_xdr",
@@ -101,6 +109,7 @@ describe("OrchestrateInvestmentFundingService integration", () => {
       transactionId: expect.any(String),
       txHash: "tx-hash-123",
       xdr: "AAAA-wallet-xdr",
+      memo,
       contractId: "CESCROW123",
       requiresReconciliation: true,
     });
@@ -111,6 +120,8 @@ describe("OrchestrateInvestmentFundingService integration", () => {
       amount: "250.0000",
       status: TransactionStatus.PENDING,
       type: TransactionType.INVESTMENT,
+      stellarMemoType: memo.type,
+      stellarMemo: memo.value,
     });
   });
 });

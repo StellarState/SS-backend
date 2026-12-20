@@ -4,6 +4,7 @@ import { Transaction } from "../src/models/Transaction.model";
 import { VerifyPaymentService } from "../src/services/stellar/verify-payment.service";
 import { InvestmentStatus, TransactionStatus, TransactionType } from "../src/types/enums";
 import { ServiceError } from "../src/utils/service-error";
+import { createInvestmentFundingMemo } from "../src/utils/stellar-memo";
 
 interface MockResponseInit {
   ok: boolean;
@@ -26,6 +27,15 @@ function createMockResponse({ ok, status, body }: MockResponseInit): Response {
     status,
     json: async () => horizonBody,
   } as Response;
+}
+
+function successfulTransactionResponse(investment: Investment): Response {
+  const memo = createInvestmentFundingMemo(investment.invoiceId, investment.id);
+  return createMockResponse({
+    ok: true,
+    status: 200,
+    body: { successful: true, memo_type: memo.type, memo: memo.value },
+  });
 }
 
 function createInvestment(overrides: Partial<Investment> = {}): Investment {
@@ -133,13 +143,7 @@ describe("VerifyPaymentService", () => {
     const stellarTxHash = "abc123";
 
     context.fetchImplementation
-      .mockResolvedValueOnce(
-        createMockResponse({
-          ok: true,
-          status: 200,
-          body: { successful: true },
-        })
-      )
+      .mockResolvedValueOnce(successfulTransactionResponse(context.investment))
       .mockResolvedValueOnce(
         createMockResponse({
           ok: true,
@@ -197,13 +201,7 @@ describe("VerifyPaymentService", () => {
           body: {},
         })
       )
-      .mockResolvedValueOnce(
-        createMockResponse({
-          ok: true,
-          status: 200,
-          body: { successful: true },
-        })
-      )
+      .mockResolvedValueOnce(successfulTransactionResponse(context.investment))
       .mockResolvedValueOnce(
         createMockResponse({
           ok: true,
@@ -261,13 +259,7 @@ describe("VerifyPaymentService", () => {
     const context = createServiceContext();
 
     context.fetchImplementation
-      .mockResolvedValueOnce(
-        createMockResponse({
-          ok: true,
-          status: 200,
-          body: { successful: true },
-        })
-      )
+      .mockResolvedValueOnce(successfulTransactionResponse(context.investment))
       .mockResolvedValueOnce(
         createMockResponse({
           ok: true,

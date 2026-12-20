@@ -106,6 +106,26 @@ export interface VerifyWebhookHeadersOptions {
   now?: () => number;
 }
 
+export interface WebhookVerificationKey {
+  id: string;
+  secret: string;
+}
+
+export interface PreviousWebhookVerificationKey extends WebhookVerificationKey {
+  expiresAt: Date | number | string;
+}
+
+export interface VerifyWebhookKeyRingOptions
+  extends Omit<VerifyWebhookHeadersOptions, "secret"> {
+  currentKey: WebhookVerificationKey;
+  previousKey?: PreviousWebhookVerificationKey;
+}
+
+export interface VerifiedWebhookSignature {
+  timestamp: string;
+  keyId: string;
+}
+
 const ISO_8601_REGEX =
   /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 const RFC_2822_REGEX =
@@ -286,18 +306,33 @@ export function parseTimestampMs(timestamp: string | number, unit: TimestampUnit
  *   handler can map to a 4xx response.
  */
 export function verifyWebhookSignatureHeaders(options: VerifyWebhookHeadersOptions): string {
+  return verifyWebhookSignatureHeadersWithKeyRing({
+    ...options,
+    currentKey: { id: "current", secret: options.secret },
+  }).timestamp;
+}
+
+/**
+ * Verifies a timestamped webhook signature against the current key and, while
+ * its configured overlap is active, the previous key. Both candidate HMACs
+ * are compared in constant time before selecting the matching key ID.
+ */
+export function verifyWebhookSignatureHeadersWithKeyRing(
+  options: VerifyWebhookKeyRingOptions
+): VerifiedWebhookSignature {
   const {
     payload,
     signature,
     timestamp,
-    secret,
+    currentKey,
+    previousKey,
     maxTimestampSkewMs = DEFAULT_MAX_TIMESTAMP_SKEW_MS,
     maxFutureSkewMs = 0,
     unit = "auto",
     now = () => Date.now(),
   } = options;
 
-  if (!secret) {
+  if (!currentKey?.secret || !currentKey.id) {
     throw new WebhookSignatureError("INVALID_SIGNATURE", "Webhook secret is not configured.");
   }
 
@@ -379,24 +414,46 @@ export function verifyWebhookSignatureHeaders(options: VerifyWebhookHeadersOptio
     );
   }
 
-  const rawTimestampStr = String(timestamp).trim();
-  const expected = computeWebhookSignatureForTimestamp(payload, rawTimestampStr, secret);
+  const previousExpiresAt = previousKey ? parseExpiry(previousKey.expiresAt) : null;
+  if (previousKey && (previousExpiresAt === null || !previousKey.secret || !previousKey.id)) {
+    throw new Error("Previous webhook key requires an ID, secret, and valid expiration.");
+  }
+  const previousKeyActive =
+    !!previousKey && previousExpiresAt !== null && currentNow < previousExpiresAt;
 
-  if (expected.length !== normalizedSig.length) {
-    throw new WebhookSignatureError(
-      "MALFORMED_SIGNATURE",
-      "'x-webhook-signature' has an invalid length."
+  const rawTimestampStr = String(timestamp).trim();
+  const supplied = Buffer.from(normalizedSig, "hex");
+  const currentExpected = Buffer.from(
+    computeWebhookSignatureForTimestamp(payload, rawTimestampStr, currentKey.secret),
+    "hex"
+  );
+  const currentMatches = crypto.timingSafeEqual(currentExpected, supplied);
+
+  let previousMatches = false;
+  if (previousKeyActive && previousKey) {
+    const previousExpected = Buffer.from(
+      computeWebhookSignatureForTimestamp(payload, rawTimestampStr, previousKey.secret),
+      "hex"
     );
+    previousMatches = crypto.timingSafeEqual(previousExpected, supplied);
   }
 
-  const matches = crypto.timingSafeEqual(
-    Buffer.from(expected.toLowerCase()),
-    Buffer.from(normalizedSig.toLowerCase())
-  );
-
-  if (!matches) {
+  if (!currentMatches && !previousMatches) {
     throw new WebhookSignatureError("INVALID_SIGNATURE", "Webhook signature verification failed.");
   }
 
-  return rawTimestampStr;
+  return {
+    timestamp: rawTimestampStr,
+    keyId: currentMatches ? currentKey.id : (previousKey?.id ?? currentKey.id),
+  };
+}
+
+function parseExpiry(expiresAt: Date | number | string): number | null {
+  const timestamp =
+    expiresAt instanceof Date
+      ? expiresAt.getTime()
+      : typeof expiresAt === "number"
+        ? expiresAt
+        : new Date(expiresAt).getTime();
+  return Number.isFinite(timestamp) ? timestamp : null;
 }

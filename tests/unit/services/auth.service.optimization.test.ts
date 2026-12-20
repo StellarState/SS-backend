@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
-import { Keypair, Networks } from "stellar-sdk";
+import { Keypair, Networks } from "@stellar/stellar-sdk";
 import { AuthService, LRUCache, processEfficiently, toPublicUser } from "@/services/auth.service";
 import type { ChallengeRepositoryContract, UserRepositoryContract } from "@/services/auth.service";
 import type { AppLogger, LogMetadata } from "@/observability/logger";

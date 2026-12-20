@@ -2,6 +2,7 @@ import { Response } from "express";
 import { InvestmentService } from "../services/investment.service";
 import { AuthenticatedRequest } from "../types/auth";
 import { requireApprovedKYC } from "../lib/kyc";
+import { stripPrivateEligibilityEvidence } from "../lib/eligibility-evidence";
 
 export class InvestmentController {
   constructor(private readonly investmentService: InvestmentService) {}
@@ -32,11 +33,12 @@ export class InvestmentController {
         investorId: user.id,
         investmentAmount,
         investorWallet: user.stellarAddress,
+        kycStatus: user.kycStatus,
       });
 
       return res.status(201).json({
         success: true,
-        data: investment,
+        data: stripPrivateEligibilityEvidence(investment as unknown as Record<string, unknown>),
       });
     } catch (err: unknown) {
       const statusCode =

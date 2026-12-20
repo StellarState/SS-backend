@@ -177,4 +177,24 @@ describe("InvoiceMaturityWorker", () => {
     expect(setIntervalFn).toHaveBeenCalledWith(expect.any(Function), 300000);
     expect(repository.findMaturedInvoices).toHaveBeenCalled();
   });
+
+  it("does not start a scheduled tick while maintenance mode is enabled", () => {
+    const setIntervalFn = jest.fn().mockReturnValue(1) as unknown as typeof setInterval;
+    const { repository } = buildWorker([]);
+    const worker = new InvoiceMaturityWorker({
+      repository,
+      settler: { settleInvoice: jest.fn() },
+      stateMachine: { dispatch: jest.fn() },
+      events: new SettlementEventBus(),
+      config,
+      logger: new CaptureLogger(),
+      isMaintenanceMode: () => true,
+      setIntervalFn,
+    });
+
+    worker.start();
+
+    expect(setIntervalFn).toHaveBeenCalledWith(expect.any(Function), 300000);
+    expect(repository.findMaturedInvoices).not.toHaveBeenCalled();
+  });
 });
