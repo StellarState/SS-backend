@@ -53,6 +53,7 @@ import { createIndexerControlRouter } from "./indexer-control.routes";
 import type { EventIndexerService } from "@/services/stellar/event-indexer.service";
 import { createWorkerHealthRouter } from "./worker-health.routes";
 import type { WorkerHealthRegistry } from "@/observability/worker-health";
+import type { HorizonCursorHealthGuard } from "@/services/stellar/horizon-cursor-health.service";
 
 export interface AdminRouterDependencies {
   dataSource: DataSource;
@@ -85,6 +86,8 @@ export interface AdminRouterDependencies {
   eventIndexer?: EventIndexerService;
   /** Optional: enables /workers/health diagnostics (issue #1010). */
   workerHealthRegistry?: WorkerHealthRegistry;
+  /** Optional: enables Horizon pagination cursor health diagnostics (issue #888). */
+  horizonCursorHealth?: HorizonCursorHealthGuard;
 }
 
 interface ExtensionReviewBody {
@@ -149,6 +152,7 @@ export function createAdminRouter({
   poolRebalanceExecutor,
   eventIndexer,
   workerHealthRegistry,
+  horizonCursorHealth,
 }: AdminRouterDependencies): Router {
   const router = Router();
 
@@ -192,7 +196,7 @@ export function createAdminRouter({
   }
 
   if (workerHealthRegistry) {
-    router.use("/workers/health", createWorkerHealthRouter(workerHealthRegistry));
+    router.use("/workers/health", createWorkerHealthRouter(workerHealthRegistry, horizonCursorHealth));
   }
 
   router.post("/approve-kyc", (req, res) => {
