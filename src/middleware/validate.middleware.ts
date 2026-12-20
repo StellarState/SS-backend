@@ -1,49 +1,41 @@
 import type { NextFunction, Request, Response } from "express";
-import type { ObjectSchema } from "joi";
+import type { ZodType } from "zod";
 import { HttpError } from "../utils/http-error";
 
-export function validateBody(schema: ObjectSchema) {
+export function validateBody<T>(schema: ZodType<T>) {
   return (req: Request, _res: Response, next: NextFunction): void => {
-    const { error, value } = schema.validate(req.body, {
-      abortEarly: false,
-      stripUnknown: true,
-    });
-
-    if (error) {
+    const result = schema.safeParse(req.body);
+    if (!result.success) {
       next(
         new HttpError(
           400,
           "Request validation failed.",
-          error.details.map((detail) => detail.message)
+          result.error.issues.map((issue) => issue.message)
         )
       );
       return;
     }
 
-    req.body = value;
+    req.body = result.data;
     next();
   };
 }
 
-export function validateQuery(schema: ObjectSchema) {
+export function validateQuery<T>(schema: ZodType<T>) {
   return (req: Request, _res: Response, next: NextFunction): void => {
-    const { error, value } = schema.validate(req.query, {
-      abortEarly: false,
-      stripUnknown: true,
-    });
-
-    if (error) {
+    const result = schema.safeParse(req.query);
+    if (!result.success) {
       next(
         new HttpError(
           400,
           "Query validation failed.",
-          error.details.map((detail) => detail.message)
+          result.error.issues.map((issue) => issue.message)
         )
       );
       return;
     }
 
-    req.query = value;
+    req.query = result.data as Request["query"];
     next();
   };
 }

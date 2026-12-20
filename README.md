@@ -78,8 +78,15 @@ legacy enum handling is covered by [enum validation](./docs/ENUM_VALIDATION.md).
 
 | Variable             | Purpose                                                              |
 | -------------------- | -------------------------------------------------------------------- |
-| `KYC_WEBHOOK_SECRET` | Shared secret for HMAC-SHA256 signature verification on KYC webhooks |
+| `KYC_WEBHOOK_SECRET` | Current KYC webhook HMAC-SHA256 key |
+| `KYC_WEBHOOK_KEY_ID` | Non-secret identifier recorded for the current key (`kyc-current` by default) |
+| `KYC_WEBHOOK_PREVIOUS_SECRET`, `KYC_WEBHOOK_PREVIOUS_KEY_ID`, `KYC_WEBHOOK_PREVIOUS_EXPIRES_AT` | Optional expiring overlap key configuration; all three are required together |
 | `WEBHOOK_SECRET`     | Default shared secret for generic provider webhook signature checks  |
+
+KYC provider webhooks must send `x-webhook-timestamp` and `x-provider-signature`.
+The signature covers `<timestamp>.<raw JSON body>`. During rotation, configure
+the previous key and its expiry; both keys are accepted until that timestamp,
+and key IDs (never secret values) are written to the audit log.
 
 Security-sensitive operational settings include `TRUST_PROXY`,
 `CORS_ALLOWED_ORIGINS`, `ADMIN_IP_WHITELIST`, and the `RATE_LIMIT_*` values.
@@ -187,6 +194,7 @@ schema changes must be represented by migrations. See
 - **HMAC-SHA256 Webhook Verification**: Inbound webhooks are verified using constant-time HMAC-SHA256 comparisons (`crypto.timingSafeEqual`) against configured shared secrets before processing, with raw payload preservation on `req.rawBody` and support for configurable signature header names.
 - **Hardened Observability**: Winston structured logging stamps request correlation IDs via `AsyncLocalStorage`, redacts sensitive keys, and safely sanitizes `BigInt`, circular references, and `Error` objects to guarantee non-throwing execution.
 - **Rate Limiting & Boundary Guards**: Global throttling defaults to 100 requests per minute with per-wallet rate limits on invoice publishing and investment operations.
+- **Operational Maintenance Mode**: Admins can pause HTTP writes and scheduled database-writing workers while keeping health checks and read requests available. `GET /api/v1/admin/maintenance` reports state; `PUT /api/v1/admin/maintenance` accepts `{"enabled":true,"message":"..."}` to set or clear it, and `DELETE /api/v1/admin/maintenance` clears it. These endpoints require the configured admin IP allowlist and admin authorization (`ADMIN_API_KEY` or an admin JWT). `GET /health` reports `mode: "maintenance"` while live; `GET /ready` returns 503 with `status: "maintenance"`.
 - **Boundary Defense**: Input sanitization, Helmet, CORS allowlists, admin CIDR allowlists, and parameterized TypeORM queries secure the HTTP boundary.
 
 See [`SECURITY.md`](./SECURITY.md) for private vulnerability reporting.
@@ -207,6 +215,8 @@ See [`SECURITY.md`](./SECURITY.md) for private vulnerability reporting.
 | Auth | `JWT_SECRET`, `JWT_EXPIRES_IN`, `AUTH_CHALLENGE_TTL_MS` |
 | Observability | `LOG_LEVEL`, `METRICS_ENABLED` |
 | Background reconciliation | `STELLAR_RECONCILIATION_*` |
+| Maintenance mode | `MAINTENANCE_MODE_ENABLED`, `MAINTENANCE_MODE_MESSAGE` |
+| Webhooks | `KYC_WEBHOOK_*`, `WEBHOOK_SECRET` |
 | Email | `SENDGRID_API_KEY`, `FROM_EMAIL` |
 | Admin | `ADMIN_API_KEY`, `ADMIN_IP_WHITELIST` |
 

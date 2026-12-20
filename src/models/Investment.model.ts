@@ -12,6 +12,8 @@ import {
   VersionColumn,
 } from "typeorm";
 import { InvestmentStatus } from "../types/enums";
+import type { StellarMemoType } from "../utils/stellar-memo";
+import type { InvestmentEligibilityEvidence } from "../lib/eligibility-evidence";
 import type { User } from "./User.model";
 import type { Invoice } from "./Invoice.model";
 
@@ -19,6 +21,7 @@ import type { Invoice } from "./Invoice.model";
 @Index("uq_investments_invoice_wallet_block", ["invoiceId", "investorWallet", "fundingBlock"], {
   unique: true,
 })
+@Index("uq_investments_stellar_memo", ["stellarMemo"], { unique: true })
 export class Investment {
   @PrimaryGeneratedColumn("uuid")
   id!: string;
@@ -65,6 +68,35 @@ export class Investment {
 
   @Column({ name: "stellar_operation_index", type: "integer", nullable: true })
   stellarOperationIndex!: number | null;
+
+  @Column({ name: "stellar_memo_type", type: "varchar", length: 8, nullable: true })
+  stellarMemoType!: StellarMemoType | null;
+
+  @Column({ name: "stellar_memo", type: "varchar", length: 64, nullable: true })
+  stellarMemo!: string | null;
+
+  /** Policy version evaluated when gating this investment commitment (#1018). */
+  @Column({
+    name: "eligibility_policy_version",
+    type: "varchar",
+    length: 64,
+    nullable: true,
+    select: false,
+  })
+  eligibilityPolicyVersion?: string | null;
+
+  /**
+   * Privacy-minimized snapshot of accreditation, suitability, and risk inputs
+   * at investment creation time. Hidden from default SELECTs (`select: false`)
+   * so only authorized audit workflows read it (#1018).
+   */
+  @Column({
+    name: "eligibility_evidence",
+    type: "json",
+    nullable: true,
+    select: false,
+  })
+  eligibilityEvidence?: InvestmentEligibilityEvidence | null;
 
   @CreateDateColumn({ name: "created_at" })
   createdAt!: Date;

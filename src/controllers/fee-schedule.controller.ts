@@ -1,8 +1,51 @@
 import { Request, Response, NextFunction } from "express";
-import { FeeScheduleService, UpdateFeeScheduleInput } from "../services/fee-schedule.service";
+import {
+  FeeScheduleService,
+  UpdateFeeScheduleInput,
+} from "../services/fee-schedule.service";
 import { AppError } from "../utils/http-error";
 import { logger } from "../observability/logger";
 import type { AuthenticatedRequest } from "../types/auth";
+
+const STRICT_INT_PATTERN = /^\d+$/;
+
+function parseBoundedInt(
+  raw: unknown,
+  fallback: number,
+  min: number,
+  max: number | undefined,
+  code: string,
+  message: string
+): number {
+  if (raw === undefined || raw === null || raw === "") {
+    return fallback;
+  }
+
+  if (typeof raw !== "string") {
+    throw new AppError(400, message, code);
+  }
+
+  const trimmed = raw.trim();
+  if (!STRICT_INT_PATTERN.test(trimmed)) {
+    throw new AppError(400, message, code);
+  }
+
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < min || (max !== undefined && parsed > max)) {
+    throw new AppError(400, message, code);
+  }
+
+  return parsed;
+}
+
+function normalizeChangeReason(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "string") {
+    throw new AppError(400, "changeReason must be a string", "INVALID_CHANGE_REASON");
+  }
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
 
 export class FeeScheduleController {
   constructor(private readonly feeScheduleService: FeeScheduleService) {}
@@ -10,7 +53,11 @@ export class FeeScheduleController {
   /**
    * GET /admin/fees - Returns current fee schedule with all rates.
    */
-  async getCurrentFeeSchedule(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async getCurrentFeeSchedule(
+    _req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
     try {
       const schedule = await this.feeScheduleService.getCurrentFeeSchedule();
       res.status(200).json({
@@ -25,25 +72,53 @@ export class FeeScheduleController {
   /**
    * PUT /admin/fees - Updates fee rates, admin only, validates rate bounds.
    */
-  async updateFeeSchedule(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  async updateFeeSchedule(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
     try {
-      const body = req.body || {};
-      const actorWallet = req.user?.stellarAddress || "admin";
-      const actorRole = req.user?.role || "admin";
+      if (!req.user) {
+        throw new AppError(401, "Authentication required", "UNAUTHORIZED");
+      }
+
+      if (req.user.role !== "admin") {
+        throw new AppError(403, "Admin access required", "FORBIDDEN");
+      }
+
+      const actorWallet = req.user.stellarAddress?.trim();
+      if (!actorWallet) {
+        throw new AppError(403, "Admin wallet address is required", "MISSING_ACTOR_WALLET");
+      }
+
+      const body =
+        req.body && typeof req.body === "object"
+          ? (req.body as Record<string, unknown>)
+          : {};
 
       const input: UpdateFeeScheduleInput = {
-        investmentFeeBps: body.investmentFeeBps,
-        settlementFeeBps: body.settlementFeeBps,
-        platformFeeBps: body.platformFeeBps,
-        secondaryMarketFeeBps: body.secondaryMarketFeeBps,
-        changeReason: body.changeReason,
+        investmentFeeBps: body.investmentFeeBps as UpdateFeeScheduleInput["investmentFeeBps"],
+        settlementFeeBps: body.settlementFeeBps as UpdateFeeScheduleInput["settlementFeeBps"],
+        platformFeeBps: body.platformFeeBps as UpdateFeeScheduleInput["platformFeeBps"],
+        secondaryMarketFeeBps:
+          body.secondaryMarketFeeBps as UpdateFeeScheduleInput["secondaryMarketFeeBps"],
+        changeReason: normalizeChangeReason(body.changeReason),
       };
 
-      const updatedSchedule = await this.feeScheduleService.updateFeeSchedule(input, actorWallet, actorRole);
+      const updatedSchedule = await this.feeScheduleService.updateFeeSchedule(
+        input,
+        actorWallet,
+        req.user.role
+      );
 
       logger.info("admin.fee_schedule_updated", {
         actor: actorWallet,
-        input,
+        role: req.user.role,
+        investmentFeeBps: input.investmentFeeBps,
+        settlementFeeBps: input.settlementFeeBps,
+        platformFeeBps: input.platformFeeBps,
+        secondaryMarketFeeBps: input.secondaryMarketFeeBps,
+        hasChangeReason: Boolean(input.changeReason),
       });
 
       res.status(200).json({
@@ -58,20 +133,34 @@ export class FeeScheduleController {
   /**
    * GET /admin/fees/history - Returns paginated change log with actor, old and new values, timestamp.
    */
-  async getFeeScheduleHistory(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async getFeeScheduleHistory(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
     try {
-      const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 50;
-      const offset = req.query.offset ? parseInt(String(req.query.offset), 10) : 0;
+      const limit = parseBoundedInt(
+        req.query.limit,
+        50,
+        1,
+        100,
+        "INVALID_LIMIT",
+        "Limit must be between 1 and 100"
+      );
 
-      if (isNaN(limit) || limit < 1 || limit > 100) {
-        throw new AppError(400, "Limit must be between 1 and 100", "INVALID_LIMIT");
-      }
+      const offset = parseBoundedInt(
+        req.query.offset,
+        0,
+        0,
+        undefined,
+        "INVALID_OFFSET",
+        "Offset must be a non-negative integer"
+      );
 
-      if (isNaN(offset) || offset < 0) {
-        throw new AppError(400, "Offset must be a non-negative integer", "INVALID_OFFSET");
-      }
-
-      const result = await this.feeScheduleService.getFeeScheduleHistory({ limit, offset });
+      const result = await this.feeScheduleService.getFeeScheduleHistory({
+        limit,
+        offset,
+      });
 
       res.status(200).json({
         success: true,
@@ -88,6 +177,8 @@ export class FeeScheduleController {
   }
 }
 
-export function createFeeScheduleController(feeScheduleService: FeeScheduleService): FeeScheduleController {
+export function createFeeScheduleController(
+  feeScheduleService: FeeScheduleService
+): FeeScheduleController {
   return new FeeScheduleController(feeScheduleService);
 }

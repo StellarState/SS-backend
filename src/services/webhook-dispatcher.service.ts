@@ -10,6 +10,18 @@ export function generateWebhookSignature(payload: string, secret: string): strin
   return crypto.createHmac("sha256", secret).update(payload).digest("hex");
 }
 
+/**
+ * Whether an HTTP response from a webhook receiver is worth retrying.
+ * A 4xx (client error) response other than 408/429 means the receiver will
+ * never accept this payload, so retrying it is wasted work; 408/429 and any
+ * 5xx are treated as transient (#1012).
+ */
+export function isRetryableWebhookStatus(status: number): boolean {
+  if (status < 400) return true;
+  if (status === 408 || status === 429) return true;
+  return status >= 500;
+}
+
 export interface WebhookPendingAuditReconciliation {
   subscriptionId: string;
   eventType: string;
@@ -50,6 +62,12 @@ export interface WebhookDispatchResult {
   auditError?: string | null;
   attempts: number;
   responseStatus: number | null;
+  /**
+   * `true` when delivery stopped because the receiver's response is
+   * permanent (e.g. a 4xx other than 408/429) rather than because the
+   * retry budget was exhausted (#1012).
+   */
+  terminal?: boolean;
   /**
    * `true` when the event was already delivered for this subscription and was
    * therefore skipped. A duplicate response lets callers/logs identify the
@@ -246,6 +264,30 @@ export class WebhookDispatcherService {
         };
       }
 
+      const terminal = responseStatus !== null && !isRetryableWebhookStatus(responseStatus);
+      if (terminal) {
+        this.appLogger.warn("webhook.delivery.terminal", {
+          subscription_id: subscription.id,
+          event_type: eventType,
+          event_id: eventId ?? null,
+          status: responseStatus,
+          error: attemptError,
+          attempt,
+        });
+        return {
+          subscriptionId: subscription.id,
+          delivered: false,
+          acknowledged: false,
+          auditPersisted: auditResult.persisted,
+          reconciliationRequired: !auditResult.persisted,
+          ...(auditResult.auditError ? { auditError: auditResult.auditError } : {}),
+          attempts: attempt,
+          responseStatus,
+          duplicate: false,
+          terminal: true,
+        };
+      }
+
       if (attempt < 3) {
         await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** (attempt - 1)));
       }
@@ -268,6 +310,7 @@ export class WebhookDispatcherService {
       attempts: 3,
       responseStatus: lastStatus,
       duplicate: false,
+      terminal: false,
     };
   }
 

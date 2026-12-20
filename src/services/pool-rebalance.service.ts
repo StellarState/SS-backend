@@ -1,5 +1,5 @@
-import type { DataSource } from "typeorm";
-import { PoolRebalance } from "../models/PoolRebalance.model";
+import { In, type DataSource } from "typeorm";
+import { PoolRebalance, type PoolRebalanceStatus } from "../models/PoolRebalance.model";
 import { ContractEventHandler } from "./contract-event-bus.service";
 import type { DecodedSorobanEvent } from "../types/soroban.types";
 
@@ -23,7 +23,7 @@ export interface PendingRebalanceView {
 export interface RebalanceHistoryEntry {
   id: string;
   pool_id: string;
-  status: "pending" | "executed";
+  status: PoolRebalanceStatus;
   old_weights: Record<string, string>;
   new_weights: Record<string, string>;
   eta: string | null;
@@ -108,9 +108,11 @@ export class PoolRebalanceService implements ContractEventHandler {
     occurredAt?: Date;
   }): Promise<PoolRebalance | null> {
     const repo = this.dataSource.getRepository(PoolRebalance);
+    // Prefer the proposal an admin submitted for execution (#900); fall back
+    // to the latest pending one for rebalances executed outside this API.
     const pending = await repo.findOne({
-      where: { poolId: input.poolId, status: "pending" as const },
-      order: { proposedAt: "DESC" },
+      where: { poolId: input.poolId, status: In(["executing", "pending"]) },
+      order: { status: "ASC", proposedAt: "DESC" },
     });
     if (!pending) return null;
 

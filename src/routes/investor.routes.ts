@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import { createAuthMiddleware, requireInvestor } from "../middleware/auth.middleware";
 import type { AuthService } from "../services/auth.service";
 import type { InvestorAcknowledgementService } from "../services/investor-acknowledgement.service";
+import type { DownloadCapabilityService } from "../services/download-capability.service";
 import type { AuthenticatedRequest } from "../types/auth";
 import { ServiceError } from "../utils/service-error";
 import { HttpError, PublicAppError } from "../utils/http-error";
@@ -23,6 +24,8 @@ export interface InvestorRouterDependencies {
   accreditationService?: InvestorAccreditationService;
   /** Enables GET /:wallet/settlements and its CSV export (issue #782). */
   settlementHistoryService?: InvestorSettlementHistoryService;
+  /** Enables POST /export for capability-bound document downloads. */
+  downloadCapabilityService?: DownloadCapabilityService;
 }
 
 const MAX_DOCUMENT_REFERENCE_LENGTH = 512;
@@ -38,6 +41,7 @@ export function createInvestorRouter({
   riskProfileService,
   accreditationService,
   settlementHistoryService,
+  downloadCapabilityService,
 }: InvestorRouterDependencies): Router {
   const router = Router();
   const auth = createAuthMiddleware(authService);
@@ -242,6 +246,27 @@ export function createInvestorRouter({
       }
     }
   );
+
+  if (downloadCapabilityService) {
+    router.post(
+      "/export",
+      auth,
+      requireInvestor(),
+      async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+        try {
+          const user = req.user!;
+          const link = await downloadCapabilityService.createLink({
+            subjectId: user.id,
+            audience: "investor-export",
+            resourceId: user.id,
+          });
+          res.status(201).json({ success: true, data: link });
+        } catch (error) {
+          next(mapServiceError(error));
+        }
+      }
+    );
+  }
 
   // ---- Risk Profile Management (issue #595) ----
   if (riskProfileService) {

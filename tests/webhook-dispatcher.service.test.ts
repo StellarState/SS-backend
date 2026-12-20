@@ -1,6 +1,7 @@
 import {
   WebhookDispatcherService,
   generateWebhookSignature,
+  isRetryableWebhookStatus,
 } from "../src/services/webhook-dispatcher.service";
 import { WebhookSubscription } from "../src/models/WebhookSubscription.model";
 import { WebhookDeliveryLog } from "../src/models/WebhookDeliveryLog.model";
@@ -73,6 +74,52 @@ describe("WebhookDispatcherService", () => {
       reconciliationRequired: false,
       attempts: 3,
       responseStatus: 500,
+    });
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("classifies retryable vs terminal webhook response statuses (#1012)", () => {
+    expect(isRetryableWebhookStatus(200)).toBe(true);
+    expect(isRetryableWebhookStatus(500)).toBe(true);
+    expect(isRetryableWebhookStatus(503)).toBe(true);
+    expect(isRetryableWebhookStatus(408)).toBe(true);
+    expect(isRetryableWebhookStatus(429)).toBe(true);
+    expect(isRetryableWebhookStatus(400)).toBe(false);
+    expect(isRetryableWebhookStatus(401)).toBe(false);
+    expect(isRetryableWebhookStatus(404)).toBe(false);
+    expect(isRetryableWebhookStatus(422)).toBe(false);
+  });
+
+  it("stops retrying immediately on a terminal 4xx response (#1012)", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ status: 400 }) as any;
+    const result = await new WebhookDispatcherService(dataSource as any).dispatchWebhookEvent(
+      "invoice.published",
+      {}
+    );
+    expect(result[0]).toMatchObject({
+      delivered: false,
+      acknowledged: false,
+      auditPersisted: true,
+      reconciliationRequired: false,
+      attempts: 1,
+      responseStatus: 400,
+      terminal: true,
+    });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a 429 rate-limit response up to the budget rather than treating it as terminal (#1012)", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ status: 429 }) as any;
+    const result = await new WebhookDispatcherService(dataSource as any).dispatchWebhookEvent(
+      "invoice.published",
+      {}
+    );
+    expect(result[0]).toMatchObject({
+      delivered: false,
+      acknowledged: false,
+      attempts: 3,
+      responseStatus: 429,
+      terminal: false,
     });
     expect(global.fetch).toHaveBeenCalledTimes(3);
   });

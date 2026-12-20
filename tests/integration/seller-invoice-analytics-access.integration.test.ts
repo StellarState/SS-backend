@@ -7,6 +7,7 @@ import { User } from "../../src/models/User.model";
 import { InvoiceStatus, InvestmentStatus, UserType, KYCStatus } from "../../src/types/enums";
 import { ServiceError } from "../../src/utils/service-error";
 import type { IPFSService } from "../../src/services/ipfs.service";
+import { createInvestmentFundingMemo } from "../../src/utils/stellar-memo";
 
 /**
  * In-memory repositories for integration testing
@@ -179,8 +180,10 @@ function createInvoice(overrides: Partial<Invoice> = {}): Invoice {
 }
 
 function createInvestment(invoiceId: string, investor: User, amount: string): Investment {
+  const id = crypto.randomUUID();
+  const memo = createInvestmentFundingMemo(invoiceId, id);
   return {
-    id: crypto.randomUUID(),
+    id,
     invoiceId,
     investorId: investor.id,
     investmentAmount: amount,
@@ -189,6 +192,8 @@ function createInvestment(invoiceId: string, investor: User, amount: string): In
     status: InvestmentStatus.CONFIRMED,
     transactionHash: null,
     stellarOperationIndex: null,
+    stellarMemoType: memo.type,
+    stellarMemo: memo.value,
     createdAt: new Date(),
     updatedAt: new Date(),
     deletedAt: null,

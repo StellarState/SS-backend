@@ -20,6 +20,7 @@ import {
   progressForDocuments,
   type ExportJobState,
 } from "./export-job-state";
+import { resolveJobFamilyBudget, withFamilyClaimLock } from "../lib/job-concurrency";
 
 export type ExportJobStatus = ExportJobState;
 
@@ -48,12 +49,17 @@ export interface DocumentExportServiceDependencies {
   signingSecret: string;
   urlTtlMinutes: number;
   retentionMs?: number;
+  /** Shared concurrency ceiling across all replicas for document export jobs. */
+  maxConcurrentJobs?: number;
+  /** Poll delay when queued jobs are waiting on a saturated global budget. */
+  queuePollMs?: number;
   logger?: AppLogger;
 }
 
 const DEFAULT_RETENTION_MS = 24 * 60 * 60 * 1000;
 const PROCESSING_LEASE_MS = 5 * 60 * 1000;
 const LEASE_RENEWAL_INTERVAL_MS = 60 * 1000;
+const DEFAULT_QUEUE_POLL_MS = 100;
 
 function sanitizeForFilename(value: string): string {
   return value.replace(/[^A-Za-z0-9._-]/g, "_");
@@ -99,11 +105,26 @@ export class DocumentExportService {
   private readonly jobs: Repository<DocumentExportJob>;
   private readonly ownerId = randomUUID();
   private readonly retentionMs: number;
+  private readonly maxConcurrentJobs: number;
+  private readonly queuePollMs: number;
   private readonly appLogger: AppLogger;
+  private readonly inFlightJobs = new Set<Promise<void>>();
+  private readonly queuedInvoiceNumbers = new Map<string, string>();
+  private readonly preferredJobIds: string[] = [];
+  private draining = false;
+  private drainPromise: Promise<void> | null = null;
+  private needsRedrain = false;
+  private drainTimer: NodeJS.Timeout | null = null;
+  private stopped = false;
 
   constructor(private readonly dependencies: DocumentExportServiceDependencies) {
     this.jobs = dependencies.dataSource.getRepository(DocumentExportJob);
     this.retentionMs = dependencies.retentionMs ?? DEFAULT_RETENTION_MS;
+    this.maxConcurrentJobs = resolveJobFamilyBudget(
+      "document_export",
+      dependencies.maxConcurrentJobs
+    );
+    this.queuePollMs = dependencies.queuePollMs ?? DEFAULT_QUEUE_POLL_MS;
     this.appLogger = dependencies.logger ?? logger;
   }
 
@@ -134,7 +155,10 @@ export class DocumentExportService {
       cancelledAt: null,
     });
     await this.jobs.save(job);
-    setImmediate(() => void this.runExport(jobId, invoice.invoiceNumber));
+    this.queuedInvoiceNumbers.set(jobId, invoice.invoiceNumber);
+    setImmediate(() => {
+      if (!this.stopped) void this.drainQueue(jobId);
+    });
     return { jobId };
   }
 
@@ -152,6 +176,7 @@ export class DocumentExportService {
     }
 
     const cancelledAt = new Date();
+    const wasRunning = job.status === "running";
     const result = await this.jobs.update(
       { id: jobId, requesterId: requestingUserId, status: job.status },
       {
@@ -166,7 +191,11 @@ export class DocumentExportService {
       },
     );
     if (!result.affected) return this.cancelJob(jobId, requestingUserId);
+    this.queuedInvoiceNumbers.delete(jobId);
     await this.removeArchive(job);
+    if (wasRunning && !this.stopped) {
+      setImmediate(() => void this.drainQueue());
+    }
     const cancelled = await this.jobs.findOneByOrFail({ id: jobId });
     return toExportJob(cancelled);
   }
@@ -238,6 +267,9 @@ export class DocumentExportService {
       jobs_deleted: jobsDeleted,
       archives_deleted: archivesDeleted,
     });
+    if (!this.stopped) {
+      setImmediate(() => void this.drainQueue());
+    }
     return { jobsDeleted, archivesDeleted };
   }
 
@@ -250,7 +282,20 @@ export class DocumentExportService {
       });
     }, intervalMs);
     timer.unref();
-    return { stop: () => clearInterval(timer) };
+    return {
+      stop: () => {
+        clearInterval(timer);
+        this.stopQueueProcessing();
+      },
+    };
+  }
+
+  stopQueueProcessing(): void {
+    this.stopped = true;
+    if (this.drainTimer) {
+      clearTimeout(this.drainTimer);
+      this.drainTimer = null;
+    }
   }
 
   private async assertEligible(invoice: Invoice, requestingUserId: string): Promise<void> {
@@ -294,19 +339,168 @@ export class DocumentExportService {
     }
   }
 
-  private async runExport(jobId: string, invoiceNumber: string): Promise<void> {
-    const claimed = await this.jobs.update(
-      { id: jobId, status: "queued" },
-      {
-        status: "running",
-        leaseOwner: this.ownerId,
-        leaseExpiresAt: new Date(Date.now() + PROCESSING_LEASE_MS),
-      },
-    );
-    if (!claimed.affected) return;
+  /**
+   * Claims and runs queued export jobs up to the shared `document_export`
+   * concurrency ceiling across replicas. When saturated, leaves jobs `queued`
+   * and schedules a lightweight retry poll until a slot opens.
+   */
+  async drainQueue(preferredJobId?: string): Promise<void> {
+    if (this.stopped) return;
+    if (preferredJobId) this.preferredJobIds.push(preferredJobId);
+    if (this.draining) {
+      this.needsRedrain = true;
+      await this.drainPromise;
+      return;
+    }
 
-    const job = await this.jobs.findOneBy({ id: jobId });
-    if (!job) return;
+    this.draining = true;
+    this.drainPromise = (async () => {
+      do {
+        this.needsRedrain = false;
+        while (!this.stopped) {
+          const nextPreferredId = this.preferredJobIds.shift();
+          const claim = await this.claimNextQueuedJob(nextPreferredId);
+          if (claim.kind === "claimed") {
+            if (this.drainTimer) {
+              clearTimeout(this.drainTimer);
+              this.drainTimer = null;
+            }
+            const runPromise = this.runExport(claim.job).finally(() => {
+              this.inFlightJobs.delete(runPromise);
+              if (!this.stopped) {
+                setImmediate(() => void this.drainQueue());
+              }
+            });
+            this.inFlightJobs.add(runPromise);
+            continue;
+          }
+          if (claim.kind === "saturated") {
+            this.scheduleSaturatedDrain();
+          } else if (this.drainTimer) {
+            clearTimeout(this.drainTimer);
+            this.drainTimer = null;
+          }
+          break;
+        }
+      } while (this.needsRedrain && !this.stopped);
+    })().finally(() => {
+      this.draining = false;
+      this.drainPromise = null;
+    });
+
+    await this.drainPromise;
+  }
+
+  private scheduleSaturatedDrain(): void {
+    if (this.stopped || this.drainTimer) return;
+    this.drainTimer = setTimeout(() => {
+      this.drainTimer = null;
+      if (!this.stopped) void this.drainQueue();
+    }, this.queuePollMs);
+    this.drainTimer.unref?.();
+  }
+
+  private async claimNextQueuedJob(
+    preferredJobId?: string,
+  ): Promise<{ kind: "claimed"; job: DocumentExportJob } | { kind: "saturated" } | { kind: "empty" }> {
+    return withFamilyClaimLock(this.dependencies.dataSource, "document_export", async (manager) => {
+      const repo = manager ? manager.getRepository(DocumentExportJob) : this.jobs;
+      const now = new Date();
+      const leaseExpiresAt = new Date(now.getTime() + PROCESSING_LEASE_MS);
+
+      if (typeof repo.createQueryBuilder === "function") {
+        const nextQueued = await repo
+          .createQueryBuilder("job")
+          .where("job.status = :queued", { queued: "queued" })
+          .orderBy("job.createdAt", "ASC")
+          .addOrderBy("job.id", "ASC")
+          .take(1)
+          .getOne();
+        if (!nextQueued) return { kind: "empty" };
+
+        const activeRunning = await repo
+          .createQueryBuilder("job")
+          .where(
+            "job.status = :running AND (job.leaseExpiresAt IS NULL OR job.leaseExpiresAt > :now)",
+            { running: "running", now },
+          )
+          .getCount();
+        if (activeRunning >= this.maxConcurrentJobs) {
+          return { kind: "saturated" };
+        }
+
+        const claimed = await repo.update(
+          { id: nextQueued.id, status: "queued" },
+          {
+            status: "running",
+            leaseOwner: this.ownerId,
+            leaseExpiresAt,
+          },
+        );
+        if (!claimed.affected) return { kind: "empty" };
+        const job = await repo.findOneBy({ id: nextQueued.id });
+        return job ? { kind: "claimed", job } : { kind: "empty" };
+      }
+
+      // Fallback for lightweight mock repositories in unit tests without QueryBuilder.
+      const candidate =
+        (preferredJobId ? await repo.findOneBy({ id: preferredJobId, status: "queued" }) : null) ??
+        (await repo.findOneBy({ status: "queued" }));
+      if (!candidate) return { kind: "empty" };
+      if (this.inFlightJobs.size >= this.maxConcurrentJobs) {
+        return { kind: "saturated" };
+      }
+
+      const claimed = await repo.update(
+        { id: candidate.id, status: "queued" },
+        {
+          status: "running",
+          leaseOwner: this.ownerId,
+          leaseExpiresAt,
+        },
+      );
+      if (!claimed.affected) return { kind: "empty" };
+      const job = await repo.findOneBy({ id: candidate.id });
+      return job ? { kind: "claimed", job } : { kind: "empty" };
+    });
+  }
+
+  private async resolveInvoiceNumber(job: DocumentExportJob): Promise<string> {
+    const cached = this.queuedInvoiceNumbers.get(job.id);
+    if (cached !== undefined) {
+      this.queuedInvoiceNumbers.delete(job.id);
+      return cached;
+    }
+    const invoice = await this.dependencies.dataSource
+      .getRepository(Invoice)
+      .findOneBy({ id: job.invoiceId });
+    return invoice?.invoiceNumber ?? job.invoiceId;
+  }
+
+  private async runExport(
+    jobOrId: DocumentExportJob | string,
+    explicitInvoiceNumber?: string,
+  ): Promise<void> {
+    let job: DocumentExportJob | null;
+    if (typeof jobOrId === "string") {
+      const now = new Date();
+      const claimed = await this.jobs.update(
+        { id: jobOrId, status: "queued" },
+        {
+          status: "running",
+          leaseOwner: this.ownerId,
+          leaseExpiresAt: new Date(now.getTime() + PROCESSING_LEASE_MS),
+        },
+      );
+      if (!claimed.affected) return;
+      job = await this.jobs.findOneBy({ id: jobOrId });
+      if (!job) return;
+    } else {
+      job = jobOrId;
+    }
+
+    const jobId = job.id;
+    const invoiceNumber = explicitInvoiceNumber ?? (await this.resolveInvoiceNumber(job));
     const heartbeat = setInterval(() => {
       void this.jobs.update(
         { id: jobId, status: "running", leaseOwner: this.ownerId },

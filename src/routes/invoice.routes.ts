@@ -2,8 +2,9 @@ import { Router, Request, Response, NextFunction, type RequestHandler } from "ex
 import { parseInvoiceDueDate, parseInvoiceFundingDeadline } from "../utils/date.utils";
 import multer from "multer";
 import rateLimit from "express-rate-limit";
-import Joi from "joi";
+import { z, type ZodType } from "zod";
 import type { InvoiceService } from "../services/invoice.service";
+import type { DownloadCapabilityService } from "../services/download-capability.service";
 import type { AppConfig } from "../config/env";
 import { createInvoiceController } from "../controllers/invoice.controller";
 import { submitInvoice } from "./invoices/submit";
@@ -42,6 +43,7 @@ import {
 export interface InvoiceRouterDependencies {
   invoiceService: InvoiceService;
   config: AppConfig;
+  downloadCapabilityService?: DownloadCapabilityService;
   /** Both required to mount POST /:id/invest. */
   investmentService?: InvestmentService;
   authService?: AuthService;
@@ -59,179 +61,116 @@ export interface InvoiceRouterDependencies {
 }
 
 /**
- * Joi schemas for invoice validation
+ * Zod schemas for invoice validation
  */
-const invoiceDueDateSchema = Joi.string()
-  .custom((value, helpers) => {
-    try {
-      return parseInvoiceDueDate(value);
-    } catch {
-      return helpers.error("date.iso");
-    }
-  })
-  .messages({
-    "date.iso": "dueDate must be YYYY-MM-DD or an ISO timestamp with an explicit valid timezone",
-  });
+const percentSchema = (field: string) =>
+  z
+    .string()
+    .regex(/^\d+(\.\d{1,2})?$/, `${field} must be a percentage (0-100) with max 2 decimal places`)
+    .refine((value) => parseFloat(value) <= 100, {
+      message: `${field} must be a percentage (0-100) with max 2 decimal places`,
+    });
 
-const createInvoiceSchema = Joi.object({
-  invoiceNumber: Joi.string().required().trim().max(64),
-  customerName: Joi.string().required().trim().max(255),
-  issuerName: Joi.string().optional().trim().max(255),
-  description: Joi.string().optional().trim().max(5000),
-  amount: Joi.string()
-    .required()
-    .pattern(/^\d+(\.\d{1,4})?$/)
-    .messages({
-      "string.pattern.base": "amount must be a decimal number with max 4 decimal places",
-    }),
-  discountRate: Joi.string()
-    .required()
-    .pattern(/^\d+(\.\d{1,2})?$/)
-    .custom((value, helpers) => {
-      const num = parseFloat(value);
-      if (num > 100) {
-        return helpers.error("any.invalid");
-      }
-      return value;
-    })
-    .messages({
-      "any.invalid": "discountRate must be a percentage (0-100) with max 2 decimal places",
-    }),
-  dueDate: invoiceDueDateSchema.required(),
-  ipfsHash: Joi.string().optional().trim().max(128),
-  riskScore: Joi.string()
-    .optional()
-    .pattern(/^\d+(\.\d{1,2})?$/)
-    .custom((value, helpers) => {
-      const num = parseFloat(value);
-      if (num > 100) {
-        return helpers.error("any.invalid");
-      }
-      return value;
-    })
-    .messages({
-      "any.invalid": "riskScore must be a percentage (0-100) with max 2 decimal places",
-    }),
+const createInvoiceSchema = z.object({
+  invoiceNumber: z.string().trim().min(1).max(64),
+  customerName: z.string().trim().min(1).max(255),
+  issuerName: z.string().trim().max(255).optional(),
+  description: z.string().trim().max(5000).optional(),
+  amount: z.string().regex(/^\d+(\.\d{1,4})?$/, "amount must be a decimal number with max 4 decimal places"),
+  discountRate: percentSchema("discountRate"),
+  dueDate: z.coerce.date(),
+  ipfsHash: z.string().trim().max(128).optional(),
+  riskScore: percentSchema("riskScore").optional(),
 });
 
-const updateInvoiceSchema = Joi.object({
-  customerName: Joi.string().optional().trim().max(255),
-  issuerName: Joi.string().optional().trim().max(255),
-  description: Joi.string().optional().trim().max(5000),
-  amount: Joi.string()
-    .optional()
-    .pattern(/^\d+(\.\d{1,4})?$/)
-    .messages({
-      "string.pattern.base": "amount must be a decimal number with max 4 decimal places",
-    }),
-  discountRate: Joi.string()
-    .optional()
-    .pattern(/^\d+(\.\d{1,2})?$/)
-    .max(100)
-    .messages({
-      "string.pattern.base": "discountRate must be a percentage (0-100) with max 2 decimal places",
-    }),
-  dueDate: invoiceDueDateSchema.optional(),
-  riskScore: Joi.string()
-    .optional()
-    .pattern(/^\d+(\.\d{1,2})?$/)
-    .max(100),
-});
-
-const batchPublishSchema = Joi.object({
-  invoiceIds: Joi.array()
-    .items(Joi.string().uuid().required())
-    .min(1)
-    .max(100)
-    .required()
-    .messages({
-      "array.min": "invoiceIds must contain at least one invoice id",
-      "array.max": "invoiceIds must contain at most 100 invoice ids",
-      "string.guid": "invoiceIds must contain valid invoice ids",
-    }),
-});
-
-const getInvoicesQuerySchema = Joi.object({
-  page: Joi.number().integer().min(1).optional(),
-  limit: Joi.number().integer().min(1).max(100).default(20),
-  status: Joi.string()
-    .trim()
-    .lowercase()
-    .valid(...Object.values(InvoiceStatus))
+const updateInvoiceSchema = z.object({
+  customerName: z.string().trim().max(255).optional(),
+  issuerName: z.string().trim().max(255).optional(),
+  description: z.string().trim().max(5000).optional(),
+  amount: z
+    .string()
+    .regex(/^\d+(\.\d{1,4})?$/, "amount must be a decimal number with max 4 decimal places")
     .optional(),
-  cursor: Joi.string().allow("", null).optional(),
+  discountRate: percentSchema("discountRate").optional(),
+  dueDate: z.coerce.date().optional(),
+  riskScore: percentSchema("riskScore").optional(),
 });
 
-const calculateTermsSchema = Joi.object({
-  faceValue: Joi.alternatives()
-    .try(Joi.string().pattern(/^\d+(\.\d{1,4})?$/), Joi.number().positive())
-    .required()
-    .messages({
-      "alternatives.match":
-        "faceValue must be a positive number or decimal string with max 4 decimal places",
+const batchPublishSchema = z.object({
+  invoiceIds: z
+    .array(z.string().uuid("invoiceIds must contain valid invoice ids"))
+    .min(1, "invoiceIds must contain at least one invoice id")
+    .max(100, "invoiceIds must contain at most 100 invoice ids"),
+});
+
+const getInvoicesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  status: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.nativeEnum(InvoiceStatus))
+    .optional(),
+  cursor: z.string().nullable().optional(),
+});
+
+const calculateTermsSchema = z.object({
+  faceValue: z.union([z.string().regex(/^\d+(\.\d{1,4})?$/), z.number().positive()], {
+    errorMap: () => ({
+      message: "faceValue must be a positive number or decimal string with max 4 decimal places",
     }),
-  dueDate: invoiceDueDateSchema.required(),
-  discountBps: Joi.number().integer().min(0).max(10000).required(),
-  platformFeeBps: Joi.number().integer().min(0).max(10000).optional().default(0),
-  referenceDate: Joi.date().iso().optional(),
+  }),
+  dueDate: z.coerce.date(),
+  discountBps: z.coerce.number().int().min(0).max(10000),
+  platformFeeBps: z.coerce.number().int().min(0).max(10000).default(0),
+  referenceDate: z.coerce.date().optional(),
 });
 
-const investSchema = Joi.object({
-  walletAddress: Joi.string()
+const investSchema = z.object({
+  walletAddress: z
+    .string()
     .trim()
     .optional()
-    .custom((value, helpers) =>
-      !value || isValidStellarPublicKey(value) ? value : helpers.error("any.invalid")
-    )
-    .messages({ "any.invalid": "walletAddress must be a valid Stellar public key" }),
-  amount: Joi.alternatives()
-    .try(
-      Joi.string()
-        .trim()
-        .pattern(/^\d+(\.\d{1,4})?$/),
-      Joi.number().positive()
-    )
-    .required()
-    .custom((value) => String(value))
-    .messages({
-      "alternatives.match": "amount must be a positive decimal with at most 4 decimal places",
+    .refine((value) => !value || isValidStellarPublicKey(value), {
+      message: "walletAddress must be a valid Stellar public key",
     }),
-  ledgerSequence: Joi.number().integer().min(1).optional(),
+  amount: z
+    .union([z.string().trim().regex(/^\d+(\.\d{1,4})?$/), z.number().positive()], {
+      errorMap: () => ({
+        message: "amount must be a positive decimal with at most 4 decimal places",
+      }),
+    })
+    .transform((value) => String(value)),
+  ledgerSequence: z.coerce.number().int().min(1).optional(),
 });
 
 /**
  * Validation middleware factory
  */
-function validateBody(schema: Joi.Schema) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    const { error, value } = schema.validate(req.body, {
-      stripUnknown: true,
-      convert: true,
-    });
-
-    if (error) {
-      return next(new HttpError(400, `Invalid request: ${error.message}`));
+function validateBody<T>(schema: ZodType<T>) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      const message = parsed.error.issues.map((i) => i.message).join("; ");
+      return next(new HttpError(400, `Invalid request: ${message}`));
     }
 
-    req.body = value;
+    req.body = parsed.data;
     next();
   };
 }
 
-function validateQuery(schema: Joi.Schema) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    const { error, value } = schema.validate(req.query, {
-      stripUnknown: true,
-      convert: true,
-    });
-
-    if (error) {
-      return next(new HttpError(422, `Invalid query parameters: ${error.message}`));
+function validateQuery<T>(schema: ZodType<T>) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    const parsed = schema.safeParse(req.query);
+    if (!parsed.success) {
+      const message = parsed.error.issues.map((i) => i.message).join("; ");
+      return next(new HttpError(422, `Invalid query parameters: ${message}`));
     }
 
-    // Replace req.query with validated value
     Object.defineProperty(req, "query", {
-      value,
+      value: parsed.data,
       writable: true,
       configurable: true,
       enumerable: true,
@@ -242,6 +181,7 @@ function validateQuery(schema: Joi.Schema) {
 
 export function createInvoiceRouter({
   invoiceService,
+  downloadCapabilityService,
   config,
   investmentService,
   authService,
@@ -406,7 +346,33 @@ export function createInvoiceRouter({
   router.get(
     "/:id/document",
     authenticateJWT,
-    controller.getDocument
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.user) throw new HttpError(401, "Authentication required");
+        if (!downloadCapabilityService) {
+          throw new HttpError(503, "Secure document downloads are unavailable");
+        }
+        const invoiceId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+
+        const resourceId = await invoiceService.getDocumentHash({
+          invoiceId,
+          requesterId: req.user.id,
+          requesterType: req.user.userType,
+        });
+        const link = await downloadCapabilityService.createLink({
+          subjectId: req.user.id,
+          audience: "invoice-document",
+          resourceId,
+        });
+        res.status(200).json({ success: true, data: link });
+      } catch (error) {
+        if (error instanceof ServiceError) {
+          next(new PublicAppError(error.statusCode, error.message, error.code, error.details));
+          return;
+        }
+        next(error);
+      }
+    }
   );
 
   // POST /api/v1/invoices/:id/invest - Buy a fractional share of an invoice.

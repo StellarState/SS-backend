@@ -9,6 +9,13 @@ import { HttpError } from "../utils/http-error";
 import { logger, type AppLogger } from "../observability/logger";
 import type { NotificationService } from "./notification.service";
 import { logKYCStatusChange } from "../lib/kyc-status-log";
+import {
+  verifyWebhookSignatureHeadersWithKeyRing,
+  WebhookSignatureError,
+  type PreviousWebhookVerificationKey,
+  type VerifiedWebhookSignature,
+  type WebhookVerificationKey,
+} from "../utils/webhook-signature";
 
 export interface KycProviderData {
   verificationType?: KYCVerificationType;
@@ -92,6 +99,11 @@ const ACTIVE_KYC_STATUSES = [KYCStatus.PENDING, KYCStatus.IN_REVIEW, KYCStatus.A
 const RESUBMITTABLE_STATUSES = [KYCStatus.REJECTED, KYCStatus.EXPIRED];
 
 /** Deterministic ordering for the active attempt (pending rows have no verifiedAt). */
+export interface KycWebhookKeyRing {
+  current: WebhookVerificationKey;
+  previous?: PreviousWebhookVerificationKey;
+}
+
 const ATTEMPT_ORDER = { createdAt: "DESC", id: "DESC" } as const;
 
 function isUniqueViolation(error: unknown): boolean {
@@ -107,12 +119,29 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 export class KycService {
+  private readonly webhookKeys: KycWebhookKeyRing;
+
   constructor(
     private readonly dataSource: DataSource,
-    private readonly webhookSecret: string,
+    webhookKeys: string | KycWebhookKeyRing,
     private readonly appLogger: AppLogger = logger,
     private readonly notificationService?: NotificationService
-  ) {}
+  ) {
+    this.webhookKeys =
+      typeof webhookKeys === "string"
+        ? { current: { id: "kyc-current", secret: webhookKeys } }
+        : webhookKeys;
+
+    if (this.webhookKeys.previous) {
+      const expiresAt = this.webhookKeys.previous.expiresAt;
+      this.appLogger.info("kyc.webhook.key.rotation.configured", {
+        current_key_id: this.webhookKeys.current.id,
+        previous_key_id: this.webhookKeys.previous.id,
+        overlap_expires_at:
+          expiresAt instanceof Date ? expiresAt.toISOString() : new Date(expiresAt).toISOString(),
+      });
+    }
+  }
 
   /**
    * Issue #739 — serialize every state-changing KYC operation for a user.
@@ -247,16 +276,38 @@ export class KycService {
     );
   }
 
-  verifyWebhookSignature(rawBody: Buffer, signature: string | undefined): boolean {
-    if (!signature || !this.webhookSecret) return false;
-    const supplied = signature.replace(/^sha256=/, "");
-    const expected = crypto.createHmac("sha256", this.webhookSecret).update(rawBody).digest("hex");
-    const suppliedBuffer = Buffer.from(supplied, "hex");
-    const expectedBuffer = Buffer.from(expected, "hex");
-    return (
-      suppliedBuffer.length === expectedBuffer.length &&
-      crypto.timingSafeEqual(suppliedBuffer, expectedBuffer)
-    );
+  verifyWebhookSignatureWithKey(
+    rawBody: Buffer,
+    signature: string | undefined,
+    timestamp: string | undefined
+  ): VerifiedWebhookSignature | null {
+    if (!signature) return null;
+
+    try {
+      const verified = verifyWebhookSignatureHeadersWithKeyRing({
+        payload: rawBody.toString("utf8"),
+        signature: signature.replace(/^sha256=/i, "").trim(),
+        timestamp,
+        currentKey: this.webhookKeys.current,
+        previousKey: this.webhookKeys.previous,
+      });
+      this.appLogger.info("kyc.webhook.signature.verified", {
+        key_id: verified.keyId,
+        timestamp: verified.timestamp,
+      });
+      return verified;
+    } catch (error) {
+      if (error instanceof WebhookSignatureError) return null;
+      throw error;
+    }
+  }
+
+  verifyWebhookSignature(
+    rawBody: Buffer,
+    signature: string | undefined,
+    timestamp: string | undefined
+  ): boolean {
+    return this.verifyWebhookSignatureWithKey(rawBody, signature, timestamp) !== null;
   }
 
   /**

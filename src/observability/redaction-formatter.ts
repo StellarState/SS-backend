@@ -1,12 +1,18 @@
 import winston from "winston";
 
-const STELLAR_SECRET_KEY_PATTERN = /S[A-Z0-9]{55}/g;
+const STELLAR_SECRET_KEY_PATTERN = /\bS[A-Z0-9]{55}\b/g;
+const STELLAR_SECRET_KEY_REDACTED =
+  "S*******************************************************";
 
-const STELLAR_SECRET_KEY_REDACTED = "S*******************************************************";
+const JWT_PATTERN =
+  /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/g;
 
-const JWT_PATTERN = /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/g;
+const BEARER_PATTERN = /Bearer\s+[A-Za-z0-9_\-.~+/]+=*/gi;
+const BASIC_AUTH_PATTERN = /Basic\s+[A-Za-z0-9+/=]+/gi;
+const INLINE_SECRET_PATTERN =
+  /\b(api[_-]?key|secret[_-]?key|access[_-]?token|refresh[_-]?token|password)=([^\s&"']+)/gi;
 
-const BEARER_PATTERN = /Bearer\s+[A-Za-z0-9_\-.~+/]+=*/g;
+const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 // Compared after normalising the key (lowercased, "-" and "_" removed), so
 // "Authorization", "x-admin-key" and "wallet_secret_key" all match regardless
@@ -45,7 +51,7 @@ const SENSITIVE_KEY_NAMES = new Set(
     "signingKey",
     "signature",
     "xSignature",
-  ].map(normalizeKey)
+  ].map((key) => normalizeKey(key))
 );
 
 function normalizeKey(key: string): string {
@@ -56,17 +62,97 @@ export function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY_NAMES.has(normalizeKey(key));
 }
 
+function replaceWithReset(
+  input: string,
+  pattern: RegExp,
+  replacement: string | ((...args: string[]) => string)
+): string {
+  pattern.lastIndex = 0;
+  return input.replace(pattern, replacement as never);
+}
+
 function redactStringValue(value: string): string {
-  let result = value;
-  result = result.replace(STELLAR_SECRET_KEY_PATTERN, STELLAR_SECRET_KEY_REDACTED);
-  result = result.replace(BEARER_PATTERN, "Bearer ***");
-  result = result.replace(JWT_PATTERN, "eyJ***.eyJ***.***");
+  let result = replaceWithReset(
+    value,
+    STELLAR_SECRET_KEY_PATTERN,
+    STELLAR_SECRET_KEY_REDACTED
+  );
+  result = replaceWithReset(result, BEARER_PATTERN, "Bearer ***");
+  result = replaceWithReset(result, BASIC_AUTH_PATTERN, "Basic ***");
+  result = replaceWithReset(result, JWT_PATTERN, "eyJ***.eyJ***.***");
+  result = replaceWithReset(
+    result,
+    INLINE_SECRET_PATTERN,
+    (_match: string, key: string) => `${key}=[REDACTED]`
+  );
   return result;
+}
+
+function redactError(err: Error, seen: WeakSet<object>): Record<string, unknown> {
+  const output: Record<string, unknown> = {
+    name: err.name,
+    message: redactStringValue(err.message),
+  };
+
+  if (typeof err.stack === "string") {
+    output.stack = redactStringValue(err.stack);
+  }
+
+  const candidate = err as Error & { code?: unknown; cause?: unknown };
+  if (candidate.code !== undefined) {
+    output.code = redactValue(candidate.code, seen);
+  }
+  if (candidate.cause !== undefined) {
+    output.cause = redactValue(candidate.cause, seen);
+  }
+
+  return output;
+}
+
+function redactValue(value: unknown, seen: WeakSet<object>): unknown {
+  if (typeof value === "string") {
+    return redactStringValue(value);
+  }
+
+  if (typeof value === "bigint") {
+    return value.toString();
+  }
+
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+
+  if (Buffer.isBuffer(value)) {
+    return `[Buffer:${value.length}B]`;
+  }
+
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  if (value instanceof Error) {
+    if (seen.has(value)) {
+      return "[Circular]";
+    }
+    seen.add(value);
+    return redactError(value, seen);
+  }
+
+  if (seen.has(value)) {
+    return "[Circular]";
+  }
+
+  if (Array.isArray(value)) {
+    seen.add(value);
+    return value.map((item) => redactValue(item, seen));
+  }
+
+  return redactObjectValues(value as Record<string, unknown>, seen);
 }
 
 function redactObjectValues(
   obj: Record<string, unknown>,
-  seen = new WeakSet<object>()
+  seen: WeakSet<object> = new WeakSet()
 ): Record<string, unknown> {
   if (seen.has(obj)) {
     return { "[Circular]": true };
@@ -75,43 +161,15 @@ function redactObjectValues(
 
   const redacted: Record<string, unknown> = {};
 
-  for (const [key, value] of Object.entries(obj)) {
+  for (const key of Object.keys(obj)) {
+    if (DANGEROUS_KEYS.has(key) || !Object.prototype.hasOwnProperty.call(obj, key)) {
+      continue;
+    }
+
     if (isSensitiveKey(key)) {
       redacted[key] = "[REDACTED]";
-    } else if (typeof value === "string") {
-      redacted[key] = redactStringValue(value);
-    } else if (typeof value === "bigint") {
-      redacted[key] = value.toString();
-    } else if (value instanceof Error) {
-      redacted[key] = {
-        name: value.name,
-        message: redactStringValue(value.message),
-        stack: value.stack ? redactStringValue(value.stack) : undefined,
-        ...(value as unknown as Record<string, unknown>),
-      };
-    } else if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-      if (seen.has(value)) {
-        redacted[key] = "[Circular]";
-      } else {
-        redacted[key] = redactObjectValues(value as Record<string, unknown>, seen);
-      }
-    } else if (Array.isArray(value)) {
-      if (seen.has(value)) {
-        redacted[key] = "[Circular]";
-      } else {
-        seen.add(value);
-        redacted[key] = value.map((item) => {
-          if (typeof item === "string") return redactStringValue(item);
-          if (typeof item === "bigint") return item.toString();
-          if (item !== null && typeof item === "object") {
-            if (seen.has(item)) return "[Circular]";
-            return redactObjectValues(item as Record<string, unknown>, seen);
-          }
-          return item;
-        });
-      }
     } else {
-      redacted[key] = value;
+      redacted[key] = redactValue(obj[key], seen);
     }
   }
 
@@ -120,24 +178,28 @@ function redactObjectValues(
 
 export function redactionFormat(): winston.Logform.Format {
   return winston.format((info) => {
-    if (info.message && typeof info.message === "string") {
+    if (typeof info.message === "string") {
       info.message = redactStringValue(info.message);
     }
 
+    if (typeof info.stack === "string") {
+      info.stack = redactStringValue(info.stack);
+    }
+
+    const record = info as Record<string, unknown>;
     const {
       level: _level,
       message: _message,
       timestamp: _timestamp,
       stack: _stack,
       ...rest
-    } = info as Record<string, unknown>;
+    } = record;
 
-    // Redact in place rather than returning a rebuilt object: winston keeps
-    // the entry's level under Symbol.for("level"), and redactObjectValues
-    // (built on Object.entries) drops symbol keys. Losing it made every
-    // transport filter every entry out, so nothing was ever logged.
-    for (const [key, value] of Object.entries(redactObjectValues(rest))) {
-      (info as Record<string, unknown>)[key] = value;
+    // Redact in place rather than returning a rebuilt object so Winston
+    // preserves Symbol.for("level") and transport filtering metadata.
+    const redactedRest = redactObjectValues(rest);
+    for (const [key, value] of Object.entries(redactedRest)) {
+      record[key] = value;
     }
 
     return info;

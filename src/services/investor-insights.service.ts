@@ -8,7 +8,7 @@ import { logger as globalLogger } from "../observability/logger";
 import type { DecodedSorobanEvent } from "../types/soroban.types";
 import { HttpError, PublicAppError } from "../utils/http-error";
 import { InvalidLedgerTimeError, parseLedgerTime, processingLagMs } from "../lib/ledger-time";
-import { Address, SorobanRpc, nativeToScVal, scValToNative, xdr } from "stellar-sdk";
+import { Address, rpc as SorobanRpc, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
 import {
   ALERT_EVENTS,
   ALERT_VARIABLE_CONTRACT,
