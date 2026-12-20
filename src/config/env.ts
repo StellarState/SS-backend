@@ -2,6 +2,7 @@ import { config } from "dotenv";
 import "dotenv/config";
 import { Networks } from "@stellar/stellar-sdk";
 import { loadJwtKeyRing, type JwtKeyRing } from "../lib/jwt-keyring";
+import { assertValidCorsOrigins } from "../services/cors-origin.service";
 
 config();
 
@@ -24,6 +25,7 @@ export interface AppConfig {
   http: {
     trustProxy: boolean | number | string;
     corsAllowedOrigins: string[];
+    corsNextAllowedOrigins?: string[];
     corsAllowCredentials: boolean;
     bodySizeLimit: string;
     shutdownTimeoutMs: number;
@@ -314,7 +316,14 @@ export function getConfig(): AppConfig {
 
     http: {
       trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
-      corsAllowedOrigins: parseCsv(process.env.CORS_ALLOWED_ORIGINS),
+      corsAllowedOrigins: assertValidCorsOrigins(
+        parseCsv(process.env.CORS_ALLOWED_ORIGINS),
+        "CORS_ALLOWED_ORIGINS"
+      ),
+      corsNextAllowedOrigins: assertValidCorsOrigins(
+        parseCsv(process.env.CORS_NEXT_ALLOWED_ORIGINS),
+        "CORS_NEXT_ALLOWED_ORIGINS"
+      ),
       corsAllowCredentials: parseBoolean(
         process.env.CORS_ALLOW_CREDENTIALS,
         true,

@@ -12,6 +12,7 @@ import { createRequestObservabilityMiddleware } from "./middleware/request-obser
 import { sanitizeInputMiddleware } from "./middleware/sanitize-input.middleware";
 import { createMaintenanceModeMiddleware } from "./middleware/maintenance-mode.middleware";
 import { MaintenanceModeService } from "./services/maintenance-mode.service";
+import { CorsOriginService } from "./services/cors-origin.service";
 import { createDownloadsRouter } from "./routes/downloads.routes";
 
 import { logger, type AppLogger } from "./observability/logger";
@@ -306,6 +307,7 @@ export interface AppDependencies {
   readinessChecks?: ReadinessChecks;
   config?: import("./config/env").AppConfig;
   maintenanceMode?: MaintenanceModeService;
+  corsOriginService?: CorsOriginService;
   /** Optional: enables waitlist management endpoints (issue #599) */
   waitlistService?: WaitlistService;
 
@@ -313,6 +315,7 @@ export interface AppDependencies {
     trustProxy?: boolean | number | string;
     nodeEnv?: string;
     corsAllowedOrigins?: string[];
+    corsNextAllowedOrigins?: string[];
     corsAllowCredentials?: boolean;
     rateLimit?: {
       enabled?: boolean;
@@ -386,11 +389,18 @@ export function createApp({
   readinessChecks,
   config,
   maintenanceMode: configuredMaintenanceMode,
+  corsOriginService: configuredCorsOrigins,
   http,
 }: AppDependencies) {
   const app = express();
   const maintenanceMode =
     configuredMaintenanceMode ?? new MaintenanceModeService(config?.maintenance);
+  const corsOrigins =
+    configuredCorsOrigins ??
+    new CorsOriginService({
+      currentOrigins: http?.corsAllowedOrigins ?? config?.http?.corsAllowedOrigins ?? [],
+      nextOrigins: http?.corsNextAllowedOrigins ?? config?.http?.corsNextAllowedOrigins ?? [],
+    });
   setSettlementMetricsRegistry(metricsRegistry);
   setReliabilityMetricsRegistry(metricsRegistry);
 
@@ -414,10 +424,14 @@ export function createApp({
 
   app.use(
     cors({
-      origin: http?.corsAllowedOrigins && http.corsAllowedOrigins.length > 0
-        ? http.corsAllowedOrigins
-        : false,
-      credentials: http?.corsAllowCredentials ?? false,
+      origin: (origin, callback) => {
+        if (!origin) {
+          callback(null, false);
+          return;
+        }
+        callback(null, corsOrigins.isOriginAllowed(origin));
+      },
+      credentials: http?.corsAllowCredentials ?? config?.http?.corsAllowCredentials ?? false,
     })
   );
 
@@ -861,6 +875,7 @@ export function createApp({
         waitlistService,
         notificationDispatcher,
         maintenanceMode,
+        corsOrigins,
         eventIndexer,
         workerHealthRegistry,
         logger: appLogger,

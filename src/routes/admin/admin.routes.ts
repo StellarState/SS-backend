@@ -47,6 +47,8 @@ import { listInvoices } from "./list-invoices";
 import { reviewInvoice } from "./review-invoice";
 import { createMaintenanceRouter } from "./maintenance.routes";
 import type { MaintenanceModeService } from "@/services/maintenance-mode.service";
+import { createAdminCorsRouter } from "./cors.routes";
+import type { CorsOriginService } from "@/services/cors-origin.service";
 import type { WaitlistService } from "@/services/waitlist.service";
 import type { NotificationDispatcher } from "@/lib/notification-dispatcher";
 import { createIndexerControlRouter } from "./indexer-control.routes";
@@ -78,6 +80,8 @@ export interface AdminRouterDependencies {
   notificationService?: import("@/services/notification.service").NotificationService;
   notificationDispatcher?: NotificationDispatcher;
   maintenanceMode?: MaintenanceModeService;
+  /** Optional: enables /cors origin rotation and validation controls (issue #911). */
+  corsOrigins?: CorsOriginService;
   logger?: typeof logger;
   /** Optional: submits approved pool rebalances (issue #900). Without it, execute returns 503. */
   poolRebalanceExecutor?: PoolRebalanceExecutor;
@@ -145,6 +149,7 @@ export function createAdminRouter({
   notificationService: _notificationService,
   notificationDispatcher,
   maintenanceMode,
+  corsOrigins,
   logger: appLogger = logger,
   poolRebalanceExecutor,
   eventIndexer,
@@ -185,6 +190,10 @@ export function createAdminRouter({
 
   if (maintenanceMode) {
     router.use("/maintenance", createMaintenanceRouter(maintenanceMode, appLogger));
+  }
+
+  if (corsOrigins) {
+    router.use("/cors", createAdminCorsRouter(corsOrigins, appLogger));
   }
 
   if (eventIndexer) {
