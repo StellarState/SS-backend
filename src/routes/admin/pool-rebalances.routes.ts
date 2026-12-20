@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import type { PoolRebalancePlanService } from "@/services/pool-rebalance-plan.service";
+import type { PoolRebalanceIntentService } from "@/services/pool-rebalance-intent.service";
 import type { AuthenticatedRequest } from "@/types/auth";
 import { ServiceError } from "@/utils/service-error";
 import { PublicAppError } from "@/utils/http-error";
@@ -15,7 +16,10 @@ import { logger } from "@/observability/logger";
  *      Body { snapshot_id, total_value }. Rejected with 409 REBALANCE_STALE
  *      when the snapshot no longer matches the live proposal.
  */
-export function createAdminPoolRebalancesRouter(planService: PoolRebalancePlanService): Router {
+export function createAdminPoolRebalancesRouter(
+  planService: PoolRebalancePlanService,
+  intentService?: PoolRebalanceIntentService
+): Router {
   const router = Router();
 
   const toPublic = (error: unknown): unknown =>
@@ -68,6 +72,36 @@ export function createAdminPoolRebalancesRouter(planService: PoolRebalancePlanSe
       }
     }
   );
+
+  if (intentService) {
+    router.get("/rebalance-intents", async (_req: Request, res: Response, next: NextFunction) => {
+      try {
+        const outcomes = await intentService.listOutcomes();
+        res.status(200).json({ success: true, data: { intents: outcomes } });
+      } catch (error) {
+        next(toPublic(error));
+      }
+    });
+
+    router.get(
+      "/rebalance-intents/:intentId",
+      async (req: Request, res: Response, next: NextFunction) => {
+        try {
+          const outcome = await intentService.getOutcome(String(req.params.intentId));
+          if (!outcome) {
+            res.status(404).json({
+              success: false,
+              error: { code: "REBALANCE_INTENT_NOT_FOUND", message: "Rebalance intent not found." },
+            });
+            return;
+          }
+          res.status(200).json({ success: true, data: outcome });
+        } catch (error) {
+          next(toPublic(error));
+        }
+      }
+    );
+  }
 
   return router;
 }
