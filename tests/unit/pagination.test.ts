@@ -180,7 +180,7 @@ describe("queryInvoicesPage", () => {
     const page1Ids = new Set(page1.data.map((i) => i.id));
 
     // Insert a new invoice with a created_at newer than all existing ones
-    const newInvoice = makeInvoice({
+    const _newInvoice = makeInvoice({
       id: "invoice-new",
       createdAt: new Date("2024-01-11T00:00:00.000Z"),
     });

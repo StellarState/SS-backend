@@ -3,7 +3,7 @@ import { Investment } from "../src/models/Investment.model";
 import { Transaction } from "../src/models/Transaction.model";
 import { VerifyPaymentService } from "../src/services/stellar/verify-payment.service";
 import { InvestmentStatus, TransactionStatus, TransactionType } from "../src/types/enums";
-import { ServiceError } from "../src/utils/service-error";
+import { ServiceError as _ServiceError } from "../src/utils/service-error";
 import { createInvestmentFundingMemo } from "../src/utils/stellar-memo";
 
 interface MockResponseInit {

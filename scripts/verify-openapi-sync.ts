@@ -24,7 +24,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-interface RouteInfo {
+interface _RouteInfo {
   method: string;
   path: string;
   parameters: string[];
@@ -105,14 +105,14 @@ function extractRoutesFromSpec(): Set<string> {
  * Normalize paths to match OpenAPI format
  * Converts Express format :param to {param}
  */
-function normalizePathForOpenAPI(expressPath: string): string {
+function _normalizePathForOpenAPI(expressPath: string): string {
   return expressPath.replace(/:([a-zA-Z_]\w*)/g, "{$1}").replace(/\?/g, ""); // Remove optional markers
 }
 
 /**
  * Extract path parameters from a path string
  */
-function extractPathParameters(path: string): string[] {
+function _extractPathParameters(path: string): string[] {
   const matches = path.match(/{([^}]+)}/g) || [];
   return matches.map((m) => m.slice(1, -1));
 }
@@ -177,7 +177,7 @@ function validateOpenAPIDrift(): boolean {
 
       // Extract the base path (first segment after /api/v1)
       const pathParts = specPath.split("/").filter((p) => p);
-      const basePath = "/" + pathParts.slice(0, 3).join("/"); // e.g., /api/v1/invoices
+      const _basePath = "/" + pathParts.slice(0, 3).join("/"); // e.g., /api/v1/invoices
 
       // Check if this is registered in the app
       const isRegistered = Array.from(registeredRoutes).some(

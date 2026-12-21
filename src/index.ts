@@ -1,6 +1,8 @@
 import { rpc as PayoutRpc } from "@stellar/stellar-sdk";
 import { reconcilePayoutOutcomes } from "./workers/payout-outcomes.worker";
 import { PayoutClaimsService } from "./services/payout-claims.service";
+import { getPayoutAddressPolicy, PayoutAddressService } from "./services/payout-address.service";
+import { IssuerSuspensionAppealService } from "./services/issuer-suspension-appeal.service";
 import { DividendReconciliationService } from "./services/dividend-reconciliation.service";
 import { RoyaltyStatementsService } from "./services/royalty-statements.service";
 import { createInvoiceCacheService } from "./services/invoice-cache.service";
@@ -47,6 +49,12 @@ import { PaymentDistributorContractService } from "./services/stellar/payment-di
 import { createOnchainProjections } from "./services/onchain-projections.service";
 import { InvoiceEscrowContractService } from "./services/stellar/invoice-escrow-contract.service";
 import { getSorobanConfig } from "./config/stellar";
+import { getContractAbiConfig } from "./config/contract-abi";
+import {
+  ContractAbiDriftService,
+  createRpcInterfaceFetcher,
+  setActiveAbiVerifier,
+} from "./services/stellar/contract-abi-drift.service";
 import { EventIndexerService } from "./services/stellar/event-indexer.service";
 import { createInvoiceMaturityWorker, SettlementEventBus } from "./workers/invoice-maturity.worker";
 import { createRatingsLeaderboardService } from "./services/ratings-leaderboard.service";
@@ -97,6 +105,12 @@ import { InvoiceUploadService } from "./services/invoice-upload.service";
 import { createInvoiceDocumentService } from "./services/invoice-document.service";
 import { createDocumentExportService } from "./services/document-export.service";
 import { PendingStellarConfirmationWorker } from "./workers/reconcile-pending-stellar-state.worker";
+import {
+  FileHorizonCursorCheckpointStore,
+  HorizonCursorHealthGuard,
+} from "./services/stellar/horizon-cursor-health.service";
+import { InvoiceFraudReportService } from "./services/invoice-fraud-report.service";
+import { CreatorRevenueAnomalyService } from "./services/creator-revenue-anomaly.service";
 
 export async function bootstrap(): Promise<{
   server: Server;
@@ -110,6 +124,15 @@ export async function bootstrap(): Promise<{
 
   const metricsRegistry = new MetricsRegistry();
   const workerHealthRegistry = new WorkerHealthRegistry();
+  const horizonCursorHealth = new HorizonCursorHealthGuard({
+    store: new FileHorizonCursorCheckpointStore(
+      path.resolve(process.cwd(), ".data", "horizon-cursor-checkpoints.json")
+    ),
+    logger,
+    lagAlertThresholdLedgers: config.sorobanIndexer.lagAlertThresholdLedgers,
+  });
+  const fraudReportService = new InvoiceFraudReportService();
+  const revenueAnomalyService = new CreatorRevenueAnomalyService();
 
   const authService = createAuthService(dataSource, config, logger, metricsRegistry);
   const notificationService = createNotificationService(dataSource);
@@ -118,8 +141,7 @@ export async function bootstrap(): Promise<{
     dataSource,
     ipfsService,
     tempDir: path.resolve(
-      process.env.DOCUMENT_EXPORT_SHARED_DIR ??
-        path.join(process.cwd(), "tmp", "document-exports"),
+      process.env.DOCUMENT_EXPORT_SHARED_DIR ?? path.join(process.cwd(), "tmp", "document-exports")
     ),
     signingSecret: config.jwt.secret,
     urlTtlMinutes: 60,
@@ -127,7 +149,7 @@ export async function bootstrap(): Promise<{
     logger,
   });
   const documentExportCleanup = documentExportService.startCleanupSchedule(
-    parsePositiveIntegerEnv("DOCUMENT_EXPORT_CLEANUP_INTERVAL_MS", 60 * 60 * 1000),
+    parsePositiveIntegerEnv("DOCUMENT_EXPORT_CLEANUP_INTERVAL_MS", 60 * 60 * 1000)
   );
   setImmediate(() => void documentExportService.drainQueue());
   // One state machine shared by every service that changes invoice status,
@@ -226,6 +248,30 @@ export async function bootstrap(): Promise<{
           logger
         )
       : undefined;
+
+  // Issue #889 — verify deployed contract interfaces before serving traffic,
+  // then on a schedule. Drifted or unverified methods fail closed.
+  const abiConfig = getContractAbiConfig({
+    escrowContractId: invoiceEscrowContract?.contractId ?? "",
+    paymentDistributorContractId: distributor?.contractId,
+  });
+  let abiTimer: NodeJS.Timeout | undefined;
+  if (abiConfig.enabled && abiConfig.contracts.length > 0) {
+    const abiDrift = new ContractAbiDriftService({
+      contracts: abiConfig.contracts,
+      fetchInterface: createRpcInterfaceFetcher(
+        sorobanConfig.rpcUrl,
+        sorobanConfig.networkPassphrase
+      ),
+      logger,
+    });
+    setActiveAbiVerifier(abiDrift);
+    await abiDrift.verifyAll();
+    if (abiConfig.intervalMs > 0) {
+      abiTimer = setInterval(() => void abiDrift.verifyAll(), abiConfig.intervalMs);
+      abiTimer.unref();
+    }
+  }
 
   const settlementService = createSettlementService(
     dataSource,
@@ -382,9 +428,13 @@ export async function bootstrap(): Promise<{
   const depthSweep = setInterval(async () => {
     if (sweepingDepth) return;
     sweepingDepth = true;
-    try { await secondaryDepthService.sweep(); }
-    catch (error) { logger.error("Secondary depth sweep failed", { error }); }
-    finally { sweepingDepth = false; }
+    try {
+      await secondaryDepthService.sweep();
+    } catch (error) {
+      logger.error("Secondary depth sweep failed", { error });
+    } finally {
+      sweepingDepth = false;
+    }
   }, DEPTH_SWEEP_INTERVAL_MS);
   depthSweep.unref();
   const secondaryMarketService = createSecondaryMarketService(dataSource, notificationService, {
@@ -459,11 +509,19 @@ export async function bootstrap(): Promise<{
     kycService,
     invoiceSearchService: createInvoiceSearchService(dataSource),
     adminUserService: createAdminUserService(dataSource, logger),
+    suspensionAppealService: new IssuerSuspensionAppealService(
+      dataSource,
+      notificationService,
+      logger
+    ),
+    payoutAddressService: new PayoutAddressService(dataSource, getPayoutAddressPolicy(), logger),
     ratingsLeaderboardService,
     dividendCycleService,
     dividendDistributionService: projections.dividendDistributionService,
     royaltyEarningsService: projections.royaltyEarningsService,
-    payoutClaimsService: new PayoutClaimsService(dataSource),
+    payoutClaimsService: new PayoutClaimsService(dataSource, {
+      requireApprovedPayoutAddress: getPayoutAddressPolicy().enforce,
+    }),
     dividendReconciliationService,
     royaltyStatementsService: new RoyaltyStatementsService(dataSource),
     subscriptionStatusService,
@@ -501,6 +559,9 @@ export async function bootstrap(): Promise<{
     logger,
     metricsEnabled: config.observability.metricsEnabled,
     workerHealthRegistry,
+    horizonCursorHealth,
+    fraudReportService,
+    revenueAnomalyService,
   });
 
   const server = app.listen(config.port, () => {
@@ -509,6 +570,7 @@ export async function bootstrap(): Promise<{
   server.on("close", () => {
     eventIndexer?.stop();
     clearInterval(reconciliationTimer);
+    clearInterval(abiTimer);
     clearInterval(depthSweep);
   });
 

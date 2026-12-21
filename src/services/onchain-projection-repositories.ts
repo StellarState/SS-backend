@@ -510,5 +510,48 @@ export function createKeyMergeProposalRepository(
         order: { votedAt: "DESC" },
       });
     },
+
+    async findExpiredPending({
+      asOf,
+      gracePeriodMs,
+      limit,
+    }: {
+      asOf: Date;
+      gracePeriodMs: number;
+      limit: number;
+    }) {
+      // A proposal is eligible for backend expiry when:
+      //   (a) it has an explicit expires_at that has passed, OR
+      //   (b) its on-chain voting_deadline + grace period has passed.
+      // Only pending proposals are considered.
+      return proposals()
+        .createQueryBuilder("p")
+        .where("p.status = :status", { status: "pending" })
+        .andWhere(
+          `(
+            (p.expires_at IS NOT NULL AND p.expires_at <= :asOf)
+            OR
+            (p.voting_deadline IS NOT NULL AND p.voting_deadline + (:gracePeriodMs || ' milliseconds')::interval <= :asOf)
+          )`,
+          { asOf, gracePeriodMs }
+        )
+        .orderBy("LEAST(COALESCE(p.expires_at, 'infinity'::timestamptz), COALESCE(p.voting_deadline, 'infinity'::timestamptz))", "ASC")
+        .take(limit)
+        .getMany();
+    },
+
+    async expireProposal({
+      proposalId,
+      expiredAt,
+    }: {
+      proposalId: string;
+      expiredAt: Date;
+    }): Promise<boolean> {
+      const result = await proposals().update(
+        { proposalId, status: "pending" as const },
+        { status: "expired" as const, expiredAt }
+      );
+      return (result.affected ?? 0) > 0;
+    },
   };
 }

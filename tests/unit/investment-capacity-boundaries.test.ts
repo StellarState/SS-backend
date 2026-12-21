@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { DataSource, EntityManager } from "typeorm";
+import { DataSource, EntityManager as _EntityManager } from "typeorm";
 import { Decimal } from "decimal.js";
 import { InvestmentService } from "../../src/services/investment.service";
 import { Invoice } from "../../src/models/Invoice.model";
@@ -41,7 +41,7 @@ describe("Investment Capacity Boundaries & Concurrency Hardening", () => {
 
     const manager = {
       createQueryBuilder: (_entity?: unknown, _alias?: string) => {
-        let updateParams: Record<string, unknown> = {};
+        const updateParams: Record<string, unknown> = {};
         const builder = {
           setLock: () => builder,
           where: (_clause: string, params: { id: string }) => {
@@ -339,14 +339,18 @@ describe("Investment Capacity Boundaries & Concurrency Hardening", () => {
       ]);
 
       const fulfilled = [res1, res2].filter((r) => r.status === "fulfilled");
-      const rejected = [res1, res2].filter((r): r is PromiseRejectedResult => r.status === "rejected");
+      const rejected = [res1, res2].filter(
+        (r): r is PromiseRejectedResult => r.status === "rejected"
+      );
 
       expect(fulfilled).toHaveLength(1);
       expect(rejected).toHaveLength(1);
 
       // The losing request fails with conflict or insufficient capacity, never commits over capacity
       const failureReason = rejected[0].reason as ServiceError;
-      expect(["CONCURRENT_INVESTMENT_CONFLICT", "INSUFFICIENT_CAPACITY"]).toContain(failureReason.code);
+      expect(["CONCURRENT_INVESTMENT_CONFLICT", "INSUFFICIENT_CAPACITY"]).toContain(
+        failureReason.code
+      );
 
       // Only 1 investment row committed
       expect(investments.size).toBe(1);

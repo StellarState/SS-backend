@@ -35,7 +35,6 @@ import { logger } from "../observability/logger";
 import { stroopsToXlm } from "../lib/stellar-format";
 import { createInvestmentFundingMemo } from "../utils/stellar-memo";
 import { truncateWalletAddress } from "../lib/kyc";
-import { createInvestmentFundingMemo } from "../utils/stellar-memo";
 import type { InvestorRiskProfileService } from "./investor-risk-profile.service";
 
 // Formula for expected return:
@@ -1196,20 +1195,6 @@ export class InvestmentService {
               share_percent: sharePercent,
               committed_at: savedInvestment.createdAt?.toISOString() ?? new Date().toISOString(),
             });
-          // 8. Create investment
-          const investmentId = randomUUID();
-          const fundingMemo = createInvestmentFundingMemo(invoiceId, investmentId);
-          const investment = transactionalEntityManager.create(Investment, {
-            id: investmentId,
-            invoiceId,
-            investorId,
-            investorWallet,
-            stellarMemoType: fundingMemo.type,
-            stellarMemo: fundingMemo.value,
-            investmentAmount: amount.toFixed(4),
-            expectedReturn: expectedReturn.toFixed(4),
-            status: InvestmentStatus.PENDING,
-          });
 
             let fundedTransition: InvoiceTransition | null = null;
             if (newTotalInvested.gte(netAmount)) {

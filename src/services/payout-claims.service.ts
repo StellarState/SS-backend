@@ -7,6 +7,13 @@ import { RoyaltyClaim } from "../models/RoyaltyClaim.model";
 import { RoyaltyEvent } from "../models/RoyaltyEvent.model";
 import { PayoutAttempt, PayoutKind } from "../models/PayoutAttempt.model";
 import { AppError } from "../utils/http-error";
+import { assertCycleNotFrozen } from "./dividend-cycle-freeze.service";
+import { resolvePayoutDestination } from "./payout-address.service";
+
+export interface PayoutClaimsOptions {
+  /** Issue #894 — refuse payouts to wallets without an approved payout address. */
+  requireApprovedPayoutAddress?: boolean;
+}
 
 export function claimKey(
   kind: PayoutKind,
@@ -38,7 +45,24 @@ export async function lockPayoutScope(m: EntityManager, scope: string): Promise<
 }
 
 export class PayoutClaimsService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly options: PayoutClaimsOptions = {}
+  ) {}
+
+  /** Issue #894 — binds the payout to the wallet's approved address version. */
+  private async payoutBinding(m: EntityManager, wallet: string) {
+    const destination = await resolvePayoutDestination(
+      m,
+      wallet,
+      this.options.requireApprovedPayoutAddress === true
+    );
+    return {
+      payoutAddressId: destination.payoutAddressId,
+      payoutAddress: destination.payoutAddressId ? destination.address : null,
+      payoutAddressVersion: destination.payoutAddressVersion,
+    };
+  }
 
   async requestDividend(
     wallet: string,
@@ -58,6 +82,7 @@ export class PayoutClaimsService {
       const key = claimKey("dividend", wallet, snapshot.id, revision);
       const original = await m.findOneBy(PayoutAttempt, { key });
       if (original) return original;
+      await assertCycleNotFrozen(m, snapshot.contractId, snapshot.cycleId);
       if (
         snapshot.locked ||
         !snapshot.isCurrent ||
@@ -77,6 +102,7 @@ export class PayoutClaimsService {
       });
       const remaining = earned.minus(paid.reduce((sum, c) => sum.plus(c.amount), new Decimal(0)));
       if (remaining.lte(0)) throw new AppError(409, "No claimable entitlement", "NO_ENTITLEMENT");
+      const binding = await this.payoutBinding(m, wallet);
       return m.save(
         PayoutAttempt,
         m.create(PayoutAttempt, {
@@ -92,6 +118,7 @@ export class PayoutClaimsService {
           status: "pending",
           txHash: null,
           failureCode: null,
+          ...binding,
         })
       );
     });
@@ -126,6 +153,7 @@ export class PayoutClaimsService {
         .minus(fee)
         .minus(paid.reduce((sum, c) => sum.plus(c.amount), new Decimal(0)));
       if (net.lte(0)) throw new AppError(409, "No claimable entitlement", "NO_ENTITLEMENT");
+      const binding = await this.payoutBinding(m, wallet);
       return m.save(
         PayoutAttempt,
         m.create(PayoutAttempt, {
@@ -141,6 +169,7 @@ export class PayoutClaimsService {
           status: "pending",
           txHash: null,
           failureCode: null,
+          ...binding,
         })
       );
     });
@@ -158,6 +187,17 @@ export class PayoutClaimsService {
       if (p.txHash && p.txHash !== txHash)
         throw new AppError(409, "Claim is bound to another transaction", "TRANSACTION_CONFLICT");
       if (p.status !== "pending") return p;
+      // Issue #898 — a dividend reserved before a freeze cannot be submitted
+      // while the cycle is frozen. Lock the snapshot row the freeze also locks.
+      if (p.kind === "dividend" && p.snapshotId && !p.txHash) {
+        const qb = m
+          .getRepository(DividendSnapshot)
+          .createQueryBuilder("s")
+          .where("s.id = :id", { id: p.snapshotId });
+        if (this.dataSource.options.type === "postgres") qb.setLock("pessimistic_write");
+        const snapshot = await qb.getOne();
+        if (snapshot) await assertCycleNotFrozen(m, snapshot.contractId, snapshot.cycleId);
+      }
       p.txHash = txHash;
       return m.save(p);
     });

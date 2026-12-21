@@ -1,4 +1,5 @@
 import { AddPayoutSnapshotsAndStatements1795500000000 } from "../../src/migrations/1795500000000-AddPayoutSnapshotsAndStatements";
+import { AddPayoutAttemptAddressBinding1797600000001 } from "../../src/migrations/1797600000001-AddPayoutAttemptAddressBinding";
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
@@ -13,6 +14,7 @@ import { DividendDistribution } from "../../src/models/DividendDistribution.mode
 import { RoyaltyClaim } from "../../src/models/RoyaltyClaim.model";
 import { RoyaltyEvent } from "../../src/models/RoyaltyEvent.model";
 import { PayoutAttempt } from "../../src/models/PayoutAttempt.model";
+import { DividendCycleFreeze } from "../../src/models/DividendCycleFreeze.model";
 import { PayoutClaimsService } from "../../src/services/payout-claims.service";
 import { DividendReconciliationService } from "../../src/services/dividend-reconciliation.service";
 import {
@@ -48,6 +50,8 @@ const entities = [
   RoyaltyClaim,
   RoyaltyEvent,
   PayoutAttempt,
+  // Issue #898 — claims and snapshot writes check the cycle's freeze state.
+  DividendCycleFreeze,
 ];
 const pgDescribe = process.env.DATABASE_URL ? describe : describe.skip;
 
@@ -448,6 +452,8 @@ pgDescribe("Payout reliability against PostgreSQL (845, 846, 847, 848)", () => {
       await q.startTransaction();
       await migration.down(q);
       await migration.up(q);
+      // Later migrations extend the recreated tables; re-apply them too.
+      await new AddPayoutAttemptAddressBinding1797600000001().up(q);
       await q.commitTransaction();
     } finally {
       if (q.isTransactionActive) await q.rollbackTransaction();
