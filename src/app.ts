@@ -80,6 +80,7 @@ import type { AuthService } from "./services/auth.service";
 import type { WaitlistService } from "./services/waitlist.service";
 import type { NotificationService } from "./services/notification.service";
 import type { NotificationDispatcher } from "./lib/notification-dispatcher";
+import type { AuditService } from "./services/audit.service";
 import type { InvoiceService } from "./services/invoice.service";
 import type { InvestmentService } from "./services/investment.service";
 import type { SettlementService } from "./services/settlement.service";
@@ -240,6 +241,7 @@ export interface AppDependencies {
   kycService?: KycService;
   invoiceSearchService?: InvoiceSearchService;
   adminUserService?: AdminUserService;
+  auditService?: AuditService;
   /** Defaults to reading users.is_suspended from the app data source. */
   suspensionLookup?: SuspensionLookup;
   ratingsLeaderboardService?: RatingsLeaderboardService;
@@ -321,6 +323,7 @@ export function createApp({
   kycService,
   invoiceSearchService,
   adminUserService,
+  auditService,
   suspensionLookup,
   ratingsLeaderboardService,
   dividendCycleService,
@@ -772,7 +775,7 @@ export function createApp({
     app.use("/swaps", swapRouter);
   }
 
-  if (config?.admin?.ipWhitelist?.length) {
+  if (config?.admin) {
     app.use(
       "/api/v1/admin",
       createAdminRouter({
@@ -783,6 +786,7 @@ export function createApp({
         invoiceService,
         kycService,
         adminUserService,
+        auditService,
         extensionService,
         metricsService: adminMetricsService,
         adminSettlementService,

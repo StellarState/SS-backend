@@ -40,6 +40,8 @@ import { listInvoices } from "./list-invoices";
 import { reviewInvoice } from "./review-invoice";
 import type { WaitlistService } from "@/services/waitlist.service";
 import type { NotificationDispatcher } from "@/lib/notification-dispatcher";
+import { AuditService } from "@/services/audit.service";
+import { createAuditLogsRouter } from "./audit-logs.routes";
 
 export interface AdminRouterDependencies {
   dataSource: DataSource;
@@ -63,6 +65,7 @@ export interface AdminRouterDependencies {
   waitlistService?: WaitlistService;
   notificationService?: import("@/services/notification.service").NotificationService;
   notificationDispatcher?: NotificationDispatcher;
+  auditService?: AuditService;
 }
 
 interface ExtensionReviewBody {
@@ -121,8 +124,10 @@ export function createAdminRouter({
   waitlistService: _waitlistService,
   notificationService: _notificationService,
   notificationDispatcher,
+  auditService: providedAuditService,
 }: AdminRouterDependencies): Router {
   const router = Router();
+  const auditService = providedAuditService ?? new AuditService(dataSource);
 
   // ---- Gate 1: IP whitelist (issue #478) ----
   // With no CIDRs configured the gate is open, so an unconfigured deployment
@@ -156,15 +161,15 @@ export function createAdminRouter({
   });
 
   router.post("/approve-kyc", (req, res) => {
-    approveKYC(req, res, dataSource);
+    approveKYC(req, res, dataSource, auditService);
   });
 
   router.post("/reject-kyc", (req, res) => {
-    rejectKYC(req, res, dataSource);
+    rejectKYC(req, res, dataSource, auditService);
   });
 
   router.post("/revoke-kyc", (req, res) => {
-    revokeKYC(req, res, dataSource);
+    revokeKYC(req, res, dataSource, auditService);
   });
 
   if (investorInsightsService) {
@@ -179,7 +184,7 @@ export function createAdminRouter({
   }
 
   router.patch("/kyc/:id/review", (req, res, next) => {
-    const service = kycService ?? new KycService(dataSource, process.env.KYC_WEBHOOK_SECRET || "");
+    const service = kycService ?? new KycService(dataSource, process.env.KYC_WEBHOOK_SECRET || "", undefined, undefined, auditService);
     const controller = createKycController(service);
     return controller.review(req, res, next);
   });
@@ -271,6 +276,8 @@ export function createAdminRouter({
   if (adminUserService) {
     router.use("/users", createAdminUsersRouter(adminUserService, authService));
   }
+
+  router.use("/audit-logs", createAuditLogsRouter(auditService));
 
   // ---- Integration ACL projected from ACLUpdated events ----
   if (aclService) {
@@ -366,12 +373,12 @@ export function createAdminRouter({
   );
 
   if (adminSettlementService) {
-    router.use("/", createAdminSettlementRouter({ adminSettlementService }));
+    router.use("/", createAdminSettlementRouter({ adminSettlementService, auditService }));
   }
 
   // ---- Fee schedule management (issue #592) ----
   if (feeScheduleService) {
-    router.use("/", createAdminFeesRouter(feeScheduleService));
+    router.use("/", createAdminFeesRouter(feeScheduleService, auditService));
   }
 
   // ---- Waitlist management (issue #599) ----

@@ -9,6 +9,7 @@ import { HttpError } from "../utils/http-error";
 import { logger, type AppLogger } from "../observability/logger";
 import type { NotificationService } from "./notification.service";
 import { logKYCStatusChange } from "../lib/kyc-status-log";
+import type { AuditService } from "./audit.service";
 
 export interface KycProviderData {
   verificationType?: KYCVerificationType;
@@ -111,7 +112,8 @@ export class KycService {
     private readonly dataSource: DataSource,
     private readonly webhookSecret: string,
     private readonly appLogger: AppLogger = logger,
-    private readonly notificationService?: NotificationService
+    private readonly notificationService?: NotificationService,
+    private readonly auditService?: AuditService
   ) {}
 
   /**
@@ -1016,6 +1018,14 @@ export class KycService {
       await userRepository.update(user.id, {
         kycStatus: decision,
         isKycVerified: isApproved,
+      });
+
+      await this.auditService?.recordWithManager(manager, {
+        actor: input.reviewerId ?? "admin",
+        action: isApproved ? "kyc.approved" : "kyc.rejected",
+        resource: `kyc-verification:${saved.id}`,
+        before: { status: previousStatus },
+        after: { status: decision, reviewerId: input.reviewerId, reason: isApproved ? null : reason },
       });
 
       // Audit log

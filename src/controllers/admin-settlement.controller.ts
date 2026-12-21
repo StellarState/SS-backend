@@ -2,11 +2,17 @@ import { Response } from "express";
 import { AdminSettlementService } from "../services/admin-settlement.service";
 import { AuthenticatedRequest } from "../types/auth";
 import { ServiceError } from "../utils/service-error";
+import type { AuditService } from "../services/audit.service";
+import { Audited } from "../utils/audited.decorator";
 
 export class AdminSettlementController {
-  constructor(private readonly adminSettlementService: AdminSettlementService) {}
+  constructor(
+    private readonly adminSettlementService: AdminSettlementService,
+    readonly auditService?: AuditService
+  ) {}
 
-  settleInvoice = async (req: AuthenticatedRequest, res: Response) => {
+  @Audited("settlement.manual")
+  async settleInvoice(req: AuthenticatedRequest, res: Response) {
     try {
       if (!req.user || req.user.role !== "admin") {
         return res.status(403).json({
@@ -28,6 +34,10 @@ export class AdminSettlementController {
           },
         });
       }
+
+      (req as AuthenticatedRequest & { auditBefore?: unknown }).auditBefore = {
+        status: "funded",
+      };
 
       const result = await this.adminSettlementService.settleInvoice({
         invoiceId,

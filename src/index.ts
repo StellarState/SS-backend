@@ -40,6 +40,7 @@ import { createAdminSettlementService } from "./services/admin-settlement.servic
 import { createMarketplaceService } from "./services/marketplace.service";
 import { createInvoiceSearchService } from "./services/invoice-search.service";
 import { createAdminUserService } from "./services/admin-user.service";
+import { AuditService } from "./services/audit.service";
 import { KycService } from "./services/kyc.service";
 import { PaymentDistributorContractService } from "./services/stellar/payment-distributor-contract.service";
 import { createOnchainProjections } from "./services/onchain-projections.service";
@@ -223,11 +224,13 @@ export async function bootstrap(): Promise<{
       : undefined;
 
   const marketplaceService = createMarketplaceService(dataSource);
+  const auditService = new AuditService(dataSource);
   const kycService = new KycService(
     dataSource,
     config.kyc.webhookSecret ?? "",
     logger,
-    notificationService
+    notificationService,
+    auditService
   );
 
   // Keep process.env.TERMS_VERSION aligned with resolved config for services
@@ -356,7 +359,8 @@ export async function bootstrap(): Promise<{
     marketplaceService,
     kycService,
     invoiceSearchService: createInvoiceSearchService(dataSource),
-    adminUserService: createAdminUserService(dataSource, logger),
+    adminUserService: createAdminUserService(dataSource, logger, auditService),
+    auditService,
     ratingsLeaderboardService,
     dividendCycleService,
     dividendDistributionService: projections.dividendDistributionService,

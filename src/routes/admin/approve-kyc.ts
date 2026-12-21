@@ -5,6 +5,7 @@ import { KYCStatus } from "@/types/enums";
 import { logKYCStatusChange, logKYCReviewFailure } from "@/lib/kyc-status-log";
 import { logger } from "@/observability/logger";
 import { isValidAdminAuth } from "@/lib/admin-auth-helper";
+import type { AuditService } from "@/services/audit.service";
 
 interface ApproveKYCBody {
   userId: string;
@@ -14,7 +15,8 @@ interface ApproveKYCBody {
 export async function approveKYC(
   req: Request<unknown, unknown, ApproveKYCBody>,
   res: Response,
-  dataSource: DataSource
+  dataSource: DataSource,
+  auditService?: AuditService
 ) {
   try {
     const correlationId = req.headers["x-request-id"] as string | undefined;
@@ -50,7 +52,18 @@ export async function approveKYC(
     const previousStatus = user.kycStatus;
     const reviewer = await userRepo.findOneBy({ id: reviewerId });
 
-    await userRepo.update(userId, { kycStatus: KYCStatus.APPROVED });
+    if (auditService) {
+      await dataSource.transaction(async (manager) => {
+        await manager.update(User, userId, { kycStatus: KYCStatus.APPROVED });
+        await auditService.recordWithManager(manager, {
+          actor: (req as Request & { user?: { id?: string } }).user?.id ?? "admin-key",
+          action: "kyc.approved",
+          resource: `user:${userId}`,
+          before: { status: previousStatus },
+          after: { status: KYCStatus.APPROVED, reviewerId },
+        });
+      });
+    } else await userRepo.update(userId, { kycStatus: KYCStatus.APPROVED });
 
     // Logged only after the DB update succeeds, so the audit trail never
     // records a decision that didn't actually persist.

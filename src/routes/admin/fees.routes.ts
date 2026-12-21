@@ -1,10 +1,11 @@
 import { Router } from "express";
 import { createFeeScheduleController } from "@/controllers/fee-schedule.controller";
 import type { FeeScheduleService } from "@/services/fee-schedule.service";
+import type { AuditService } from "@/services/audit.service";
 
-export function createAdminFeesRouter(feeScheduleService: FeeScheduleService): Router {
+export function createAdminFeesRouter(feeScheduleService: FeeScheduleService, auditService?: AuditService): Router {
   const router = Router();
-  const controller = createFeeScheduleController(feeScheduleService);
+  const controller = createFeeScheduleController(feeScheduleService, auditService);
 
   // GET /admin/fees - current fee schedule with all rates
   router.get("/fees", (req, res, next) => {

@@ -4,6 +4,7 @@ import { User } from "@/models/User.model";
 import { KYCStatus } from "@/types/enums";
 import { logKYCStatusChange, logKYCReviewFailure } from "@/lib/kyc-status-log";
 import { logger } from "@/observability/logger";
+import type { AuditService } from "@/services/audit.service";
 
 interface RevokeKYCBody {
   userId: string;
@@ -23,7 +24,8 @@ interface RevokeKYCBody {
 export async function revokeKYC(
   req: Request<unknown, unknown, RevokeKYCBody>,
   res: Response,
-  dataSource: DataSource
+  dataSource: DataSource,
+  auditService?: AuditService
 ) {
   try {
     const adminKey = req.headers["x-admin-key"];
@@ -75,7 +77,18 @@ export async function revokeKYC(
 
     const reviewer = await userRepo.findOneBy({ id: reviewerId });
 
-    await userRepo.update(userId, { kycStatus: KYCStatus.PENDING });
+    if (auditService) {
+      await dataSource.transaction(async (manager) => {
+        await manager.update(User, userId, { kycStatus: KYCStatus.PENDING });
+        await auditService.recordWithManager(manager, {
+          actor: (req as Request & { user?: { id?: string } }).user?.id ?? "admin-key",
+          action: "kyc.revoked",
+          resource: `user:${userId}`,
+          before: { status: previousStatus },
+          after: { status: KYCStatus.PENDING, reviewerId, revocationReason },
+        });
+      });
+    } else await userRepo.update(userId, { kycStatus: KYCStatus.PENDING });
 
     // Logged only after the DB update succeeds, so the audit trail never
     // records a decision that didn't actually persist.

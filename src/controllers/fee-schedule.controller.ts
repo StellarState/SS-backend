@@ -3,9 +3,14 @@ import { FeeScheduleService, UpdateFeeScheduleInput } from "../services/fee-sche
 import { AppError } from "../utils/http-error";
 import { logger } from "../observability/logger";
 import type { AuthenticatedRequest } from "../types/auth";
+import type { AuditService } from "../services/audit.service";
+import { Audited } from "../utils/audited.decorator";
 
 export class FeeScheduleController {
-  constructor(private readonly feeScheduleService: FeeScheduleService) {}
+  constructor(
+    private readonly feeScheduleService: FeeScheduleService,
+    readonly auditService?: AuditService
+  ) {}
 
   /**
    * GET /admin/fees - Returns current fee schedule with all rates.
@@ -25,6 +30,7 @@ export class FeeScheduleController {
   /**
    * PUT /admin/fees - Updates fee rates, admin only, validates rate bounds.
    */
+  @Audited("fee_schedule.updated")
   async updateFeeSchedule(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const body = req.body || {};
@@ -38,6 +44,9 @@ export class FeeScheduleController {
         secondaryMarketFeeBps: body.secondaryMarketFeeBps,
         changeReason: body.changeReason,
       };
+
+      (req as AuthenticatedRequest & { auditBefore?: unknown }).auditBefore =
+        await this.feeScheduleService.getCurrentFeeSchedule();
 
       const updatedSchedule = await this.feeScheduleService.updateFeeSchedule(input, actorWallet, actorRole);
 
@@ -88,6 +97,9 @@ export class FeeScheduleController {
   }
 }
 
-export function createFeeScheduleController(feeScheduleService: FeeScheduleService): FeeScheduleController {
-  return new FeeScheduleController(feeScheduleService);
+export function createFeeScheduleController(
+  feeScheduleService: FeeScheduleService,
+  auditService?: AuditService
+): FeeScheduleController {
+  return new FeeScheduleController(feeScheduleService, auditService);
 }

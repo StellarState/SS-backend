@@ -5,6 +5,7 @@ import { UserType } from "../types/enums";
 import { AppError } from "../utils/http-error";
 import { decodeCursor, encodeCursor } from "../utils/cursor-pagination.utils";
 import { logger as defaultLogger, type AppLogger } from "../observability/logger";
+import type { AuditService } from "./audit.service";
 
 export const ADMIN_USER_LIST_DEFAULT_LIMIT = 20;
 export const ADMIN_USER_LIST_MAX_LIMIT = 100;
@@ -62,7 +63,8 @@ export function toAdminUserView(user: User): AdminUserView {
 export class AdminUserService {
   constructor(
     private readonly dataSource: DataSource,
-    private readonly log: AppLogger = defaultLogger
+    private readonly log: AppLogger = defaultLogger,
+    private readonly auditService?: AuditService
   ) {}
 
   async getUser(id: string): Promise<AdminUserView> {
@@ -206,6 +208,13 @@ export class AdminUserService {
           reason: reason?.trim() || null,
         })
       );
+      await this.auditService?.recordWithManager(manager, {
+        actor: actor.id,
+        action: `admin_user.${action}`,
+        resource: `user:${user.id}`,
+        before: { value: values[0] },
+        after: { value: values[1], reason: reason?.trim() || null },
+      });
       return { user, values };
     });
 
@@ -226,6 +235,10 @@ export class AdminUserService {
   }
 }
 
-export function createAdminUserService(dataSource: DataSource, log?: AppLogger): AdminUserService {
-  return new AdminUserService(dataSource, log);
+export function createAdminUserService(
+  dataSource: DataSource,
+  log?: AppLogger,
+  auditService?: AuditService
+): AdminUserService {
+  return new AdminUserService(dataSource, log, auditService);
 }
