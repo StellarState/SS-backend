@@ -21,6 +21,13 @@ export class PayoutAttempt {
     string | null;
   @Column({ name: "last_checked_at", type: "timestamptz", nullable: true })
   lastCheckedAt!: Date | null;
+  /** Issue #894 — approved payout address version this payout is bound to. */
+  @Column({ name: "payout_address_id", type: "uuid", nullable: true }) payoutAddressId!:
+    string | null;
+  @Column({ name: "payout_address", type: "varchar", length: 56, nullable: true }) payoutAddress!:
+    string | null;
+  @Column({ name: "payout_address_version", type: "integer", nullable: true })
+  payoutAddressVersion!: number | null;
 
   @CreateDateColumn({ name: "created_at" }) createdAt!: Date;
 }

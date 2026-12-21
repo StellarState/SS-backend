@@ -83,6 +83,7 @@ export enum NotificationType {
   KYC_STATUS_CHANGE = "kyc_status_change",
   SUBSCRIPTION = "subscription",
   SUBSCRIPTION_EXPIRING = "subscription_expiring",
+  KEY_MERGE_PROPOSAL_EXPIRED = "key_merge_proposal_expired",
 }
 
 /** Seller funding-deadline extension request lifecycle (issue #477). */

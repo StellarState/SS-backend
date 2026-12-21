@@ -5,7 +5,7 @@ import { InvestmentService } from "../../src/services/investment.service";
 import { Invoice } from "../../src/models/Invoice.model";
 import { Investment } from "../../src/models/Investment.model";
 import { InvoiceStatus, InvestmentStatus } from "../../src/types/enums";
-import { ServiceError } from "../../src/utils/service-error";
+import { ServiceError as _ServiceError } from "../../src/utils/service-error";
 
 /**
  * Minimal in-memory TypeORM stand-in so this test exercises the real
@@ -80,7 +80,11 @@ function createFakeDataSource(invoice: Invoice) {
   const dataSource = {
     transaction: async (callback: (manager: FakeManager) => Promise<unknown>) => callback(manager),
     getRepository: () => ({
-      findOne: jest.fn().mockResolvedValue({ walletAddress: "test", termsVersion: "1", acknowledgedAt: new Date() }),
+      findOne: jest.fn().mockResolvedValue({
+        walletAddress: "test",
+        termsVersion: "1",
+        acknowledgedAt: new Date(),
+      }),
       find: jest.fn().mockResolvedValue([]),
     }),
   } as unknown as DataSource;

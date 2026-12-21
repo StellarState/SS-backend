@@ -3,7 +3,7 @@ import { InvoiceService } from "../../src/services/invoice.service";
 import type { InvoiceRepositoryContract } from "../../src/services/invoice.service";
 import { Invoice } from "../../src/models/Invoice.model";
 import { InvoiceStatus } from "../../src/types/enums";
-import { ServiceError } from "../../src/utils/service-error";
+import { ServiceError as _ServiceError } from "../../src/utils/service-error";
 import type { IPFSService } from "../../src/services/ipfs.service";
 
 // ── In-memory InvoiceRepository ──

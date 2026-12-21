@@ -1,11 +1,11 @@
 import crypto from "crypto";
 import { InvoiceService, InvoiceServiceDependencies } from "../../src/services/invoice.service";
-import { InvestmentService } from "../../src/services/investment.service";
+import { InvestmentService as _InvestmentService } from "../../src/services/investment.service";
 import { Invoice } from "../../src/models/Invoice.model";
 import { Investment } from "../../src/models/Investment.model";
 import { User } from "../../src/models/User.model";
 import { InvoiceStatus, InvestmentStatus, UserType, KYCStatus } from "../../src/types/enums";
-import { ServiceError } from "../../src/utils/service-error";
+import { ServiceError as _ServiceError } from "../../src/utils/service-error";
 import type { IPFSService } from "../../src/services/ipfs.service";
 import { createInvestmentFundingMemo } from "../../src/utils/stellar-memo";
 
@@ -37,7 +37,11 @@ class InMemoryInvoiceRepository implements InvoiceRepository {
   }
 
   async find(options: {
-    where: { sellerId?: string; status?: InvoiceStatus; id?: ReturnType<typeof import("typeorm").In<string>> };
+    where: {
+      sellerId?: string;
+      status?: InvoiceStatus;
+      id?: ReturnType<typeof import("typeorm").In<string>>;
+    };
     skip?: number;
     take?: number;
     order?: Record<string, "ASC" | "DESC">;
@@ -82,15 +86,20 @@ class InMemoryInvestmentRepository {
     });
   }
 
-  createQueryBuilder(alias: string) {
-    const self = this;
+  createQueryBuilder(_alias: string) {
     const queryBuilder: any = {
-      leftJoinAndSelect: function() { return queryBuilder; },
-      where: function(condition: string, params: { invoiceId: string }) {
-        queryBuilder.filtered = [...self.investments.values()].filter((inv) => inv.invoiceId === params.invoiceId);
+      leftJoinAndSelect: function () {
         return queryBuilder;
       },
-      andWhere: function() { return queryBuilder; },
+      where: (condition: string, params: { invoiceId: string }) => {
+        queryBuilder.filtered = [...this.investments.values()].filter(
+          (inv) => inv.invoiceId === params.invoiceId
+        );
+        return queryBuilder;
+      },
+      andWhere: function () {
+        return queryBuilder;
+      },
       getMany: async () => queryBuilder.filtered || [],
       filtered: [] as Investment[],
     };

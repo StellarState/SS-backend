@@ -50,6 +50,11 @@ export interface AuthMiddlewareOptions {
   logger?: AppLogger;
   /** Override for the user lookup timeout. */
   timeoutMs?: number;
+  /**
+   * Lets suspended users through, for the few routes a suspended account
+   * must still reach (issue #891: submitting a suspension appeal).
+   */
+  allowSuspended?: boolean;
 }
 
 type BearerTokenResult =
@@ -124,7 +129,11 @@ function nonEmptyString(value: unknown): string | null {
 
 export function createAuthMiddleware(
   authService: AuthService,
-  { logger = globalLogger, timeoutMs = DEFAULT_AUTH_LOOKUP_TIMEOUT_MS }: AuthMiddlewareOptions = {}
+  {
+    logger = globalLogger,
+    timeoutMs = DEFAULT_AUTH_LOOKUP_TIMEOUT_MS,
+    allowSuspended = false,
+  }: AuthMiddlewareOptions = {}
 ) {
   if (typeof authService?.getCurrentUser !== "function") {
     throw new Error("createAuthMiddleware requires an authService with getCurrentUser().");
@@ -148,7 +157,7 @@ export function createAuthMiddleware(
         Promise.resolve().then(() => authService.getCurrentUser(token)),
         timeoutMs
       );
-      if (user.isSuspended) {
+      if (user.isSuspended && !allowSuspended) {
         next(new AppError(403, "This account has been suspended.", "ACCOUNT_SUSPENDED"));
         return;
       }

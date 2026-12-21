@@ -47,7 +47,7 @@ describe("Marketplace cursor pagination stable ordering (issue #226)", () => {
   let dataSource: DataSource;
   let service: MarketplaceService;
   let sellerId: string;
-  let seededInvoiceIds: string[];
+  let _seededInvoiceIds: string[];
 
   beforeAll(async () => {
     patchEntityMetadataForSQLite();

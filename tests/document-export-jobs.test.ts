@@ -25,33 +25,43 @@ function makeDocuments(count: number): InvoiceDocument[] {
   })) as unknown as InvoiceDocument[];
 }
 
-function makeService(
-  documents: InvoiceDocument[],
-  fetchFile: jest.Mock,
-  tempDir: string,
-) {
+function makeService(documents: InvoiceDocument[], fetchFile: jest.Mock, tempDir: string) {
   const jobs: DocumentExportJob[] = [];
   const dataSource = {
     getRepository: (entity: unknown) => {
       if (entity === DocumentExportJob) {
         return {
-          create: (input: Partial<DocumentExportJob>) => Object.assign(new DocumentExportJob(), input),
+          create: (input: Partial<DocumentExportJob>) =>
+            Object.assign(new DocumentExportJob(), input),
           save: async (job: DocumentExportJob) => {
             job.createdAt = new Date();
             jobs.push(job);
             return job;
           },
           findOneBy: async (criteria: Partial<DocumentExportJob>) =>
-            jobs.find((job) => Object.entries(criteria).every(([key, value]) => job[key as keyof DocumentExportJob] === value)) ?? null,
+            jobs.find((job) =>
+              Object.entries(criteria).every(
+                ([key, value]) => job[key as keyof DocumentExportJob] === value
+              )
+            ) ?? null,
           findOneByOrFail: async (criteria: Partial<DocumentExportJob>) => {
             const job = jobs.find((candidate) =>
-              Object.entries(criteria).every(([key, value]) => candidate[key as keyof DocumentExportJob] === value));
+              Object.entries(criteria).every(
+                ([key, value]) => candidate[key as keyof DocumentExportJob] === value
+              )
+            );
             if (!job) throw new Error("job not found");
             return job;
           },
-          update: async (criteria: Partial<DocumentExportJob>, changes: Partial<DocumentExportJob>) => {
+          update: async (
+            criteria: Partial<DocumentExportJob>,
+            changes: Partial<DocumentExportJob>
+          ) => {
             const job = jobs.find((candidate) =>
-              Object.entries(criteria).every(([key, value]) => candidate[key as keyof DocumentExportJob] === value));
+              Object.entries(criteria).every(
+                ([key, value]) => candidate[key as keyof DocumentExportJob] === value
+              )
+            );
             if (!job) return { affected: 0 };
             Object.assign(job, changes);
             return { affected: 1 };
@@ -86,7 +96,10 @@ function makeService(
   });
 }
 
-async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs = 3000): Promise<void> {
+async function waitFor(
+  condition: () => boolean | Promise<boolean>,
+  timeoutMs = 3000
+): Promise<void> {
   const start = Date.now();
   while (!(await condition())) {
     if (Date.now() - start > timeoutMs) throw new Error("timed out waiting for condition");
@@ -94,7 +107,7 @@ async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs = 
   }
 }
 
-function expectServiceError(fn: () => unknown, code: string, statusCode?: number): void {
+function _expectServiceError(fn: () => unknown, code: string, statusCode?: number): void {
   let caught: { code?: string; statusCode?: number } | undefined;
   try {
     fn();
@@ -126,7 +139,11 @@ describe("DocumentExportService jobs", () => {
   });
 
   it("starts queued with zero progress", async () => {
-    const service = makeService(makeDocuments(1), jest.fn(async () => Buffer.from("x")), tempDir);
+    const service = makeService(
+      makeDocuments(1),
+      jest.fn(async () => Buffer.from("x")),
+      tempDir
+    );
 
     const { jobId } = await service.requestExport(INVOICE_ID, OWNER);
     const job = (await service.getJobStatus(jobId, OWNER))!;
@@ -140,13 +157,12 @@ describe("DocumentExportService jobs", () => {
 
   it("reports monotonic, bounded progress and reaches 100 only on completion", async () => {
     const seen: number[] = [];
-    let service!: DocumentExportService;
     let jobId = "";
     const fetchFile = jest.fn(async () => {
       seen.push((await service.getJobStatus(jobId, OWNER))!.progress);
       return Buffer.from("x");
     });
-    service = makeService(makeDocuments(4), fetchFile, tempDir);
+    const service = makeService(makeDocuments(4), fetchFile, tempDir);
 
     ({ jobId } = await service.requestExport(INVOICE_ID, OWNER));
     await waitFor(async () => (await service.getJobStatus(jobId, OWNER))!.status === "completed");
@@ -162,12 +178,18 @@ describe("DocumentExportService jobs", () => {
   });
 
   it("hides jobs from users other than the requester", async () => {
-    const service = makeService(makeDocuments(1), jest.fn(async () => Buffer.from("x")), tempDir);
+    const service = makeService(
+      makeDocuments(1),
+      jest.fn(async () => Buffer.from("x")),
+      tempDir
+    );
     const { jobId } = await service.requestExport(INVOICE_ID, OWNER);
 
     expect(await service.getJobStatus(jobId, OTHER)).toBeUndefined();
     expect(await service.getJobStatus("exp_missing", OWNER)).toBeUndefined();
-    await expect(service.cancelJob(jobId, OTHER)).rejects.toMatchObject({ code: "export_job_not_found" });
+    await expect(service.cancelJob(jobId, OTHER)).rejects.toMatchObject({
+      code: "export_job_not_found",
+    });
     // The failed attempt did not cancel the owner's job.
     expect((await service.getJobStatus(jobId, OWNER))!.status).not.toBe("cancelled");
 
@@ -204,12 +226,18 @@ describe("DocumentExportService jobs", () => {
     expect(job.downloadToken).toBeUndefined();
     expect(job.zipPath).toBeUndefined();
     expect(fetchFile).toHaveBeenCalledTimes(1);
-    await expect(service.getDownloadPath(jobId, "any")).rejects.toMatchObject({ code: "export_not_ready" });
+    await expect(service.getDownloadPath(jobId, "any")).rejects.toMatchObject({
+      code: "export_not_ready",
+    });
     expect(await fs.readdir(tempDir)).toEqual([]);
   });
 
   it("treats a repeated cancel as a no-op", async () => {
-    const service = makeService(makeDocuments(1), jest.fn(async () => Buffer.from("x")), tempDir);
+    const service = makeService(
+      makeDocuments(1),
+      jest.fn(async () => Buffer.from("x")),
+      tempDir
+    );
     const { jobId } = await service.requestExport(INVOICE_ID, OWNER);
 
     const first = await service.cancelJob(jobId, OWNER);
@@ -220,11 +248,18 @@ describe("DocumentExportService jobs", () => {
   });
 
   it("refuses to cancel a completed job", async () => {
-    const service = makeService(makeDocuments(1), jest.fn(async () => Buffer.from("x")), tempDir);
+    const service = makeService(
+      makeDocuments(1),
+      jest.fn(async () => Buffer.from("x")),
+      tempDir
+    );
     const { jobId } = await service.requestExport(INVOICE_ID, OWNER);
     await waitFor(async () => (await service.getJobStatus(jobId, OWNER))!.status === "completed");
 
-    await expect(service.cancelJob(jobId, OWNER)).rejects.toMatchObject({ code: "export_not_cancellable", statusCode: 409 });
+    await expect(service.cancelJob(jobId, OWNER)).rejects.toMatchObject({
+      code: "export_not_cancellable",
+      statusCode: 409,
+    });
     expect((await service.getJobStatus(jobId, OWNER))!.status).toBe("completed");
   });
 
@@ -239,7 +274,10 @@ describe("DocumentExportService jobs", () => {
     const job = (await service.getJobStatus(jobId, OWNER))!;
     expect(job.error).toBe("gateway down");
     expect(job.progress).toBeLessThan(100);
-    await expect(service.cancelJob(jobId, OWNER)).rejects.toMatchObject({ code: "export_not_cancellable", statusCode: 409 });
+    await expect(service.cancelJob(jobId, OWNER)).rejects.toMatchObject({
+      code: "export_not_cancellable",
+      statusCode: 409,
+    });
   });
 
   it("fails a job whose invoice has no documents", async () => {

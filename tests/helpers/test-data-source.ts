@@ -20,7 +20,7 @@ import { Watchlist } from "../../src/models/Watchlist.model";
 function patchEntityMetadataForSQLite(): void {
   const columns = getMetadataArgsStorage().columns;
   for (const col of columns) {
-    if (col.options.type === "timestamptz") {
+    if (col.options.type === "timestamptz" || col.options.type === "timestamp") {
       col.options.type = "datetime" as unknown as typeof col.options.type;
     }
     if (col.options.type === "jsonb") {

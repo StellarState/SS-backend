@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { DataSource, EntityManager } from "typeorm";
+import { DataSource, EntityManager as _EntityManager } from "typeorm";
 import { InvestmentService } from "../../src/services/investment.service";
 import { Invoice } from "../../src/models/Invoice.model";
 import { Investment } from "../../src/models/Investment.model";
@@ -37,7 +37,11 @@ function createFakeDataSource(invoice: Invoice) {
   const dataSource = {
     transaction: (callback: (em: typeof manager) => Promise<unknown>) => callback(manager),
     getRepository: () => ({
-      findOne: jest.fn().mockResolvedValue({ walletAddress: "test", termsVersion: "1", acknowledgedAt: new Date() }),
+      findOne: jest.fn().mockResolvedValue({
+        walletAddress: "test",
+        termsVersion: "1",
+        acknowledgedAt: new Date(),
+      }),
       find: jest.fn().mockResolvedValue([]),
     }),
   } as unknown as DataSource;

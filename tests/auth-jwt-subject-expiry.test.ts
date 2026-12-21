@@ -7,7 +7,7 @@ import type {
   UserRepositoryContract,
 } from "../src/services/auth.service";
 import { KYCStatus, UserType } from "../src/types/enums";
-import { HttpError } from "../src/utils/http-error";
+import { HttpError as _HttpError } from "../src/utils/http-error";
 
 // Import app for full integration test
 import request from "supertest";
@@ -192,7 +192,7 @@ class InMemoryChallengeRepository implements ChallengeRepositoryContract {
 
 const TEST_SECRET = "test-secret-for-jwt-tests";
 
-function createAuthServiceWithTtl(ttlString: string, challengeTtlMs = 60_000): AuthService {
+function _createAuthServiceWithTtl(ttlString: string, challengeTtlMs = 60_000): AuthService {
   return new AuthService({
     userRepository: new InMemoryUserRepository(),
     challengeRepository: new InMemoryChallengeRepository(),

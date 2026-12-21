@@ -80,6 +80,8 @@ function makeProposal(overrides: Partial<KeyMergeProposal> = {}): KeyMergePropos
     thresholdReached: false,
     votingDeadline: new Date("2026-03-01T00:00:00.000Z"),
     timelockExpiry: new Date("2026-03-01T00:00:00.000Z"),
+    expiresAt: null,
+    expiredAt: null,
     migrationSummary: null,
     proposedAt: new Date("2026-02-01T00:00:00.000Z"),
     executedAt: null,
@@ -245,6 +247,14 @@ function fakeMergeProposalRepository(
 
     async findVotesByProposalId(proposalId: string) {
       return votes.filter((v) => v.proposalId === proposalId);
+    },
+
+    async findExpiredPending() {
+      return [];
+    },
+
+    async expireProposal() {
+      return false;
     },
   };
 }
