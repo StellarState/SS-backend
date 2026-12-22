@@ -38,7 +38,7 @@ function createFakeDataSource(boosts: YieldBoost[] = [], invoices: Invoice[] = [
           create: (data: Partial<YieldBoost>) => ({ ...data }) as YieldBoost,
           save: async (row: YieldBoost) => {
             const idx = rows.findIndex(
-              (b) => b.invoiceId === row.invoiceId && b.wallet === row.wallet,
+              (b) => b.invoiceId === row.invoiceId && b.wallet === row.wallet
             );
             const full = {
               ...row,

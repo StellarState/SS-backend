@@ -45,6 +45,7 @@ function makePublishableInvoice(status: InvoiceStatus): Invoice {
     seller,
     investments: [],
     transactions: [],
+    uploadComplete: true,
   } as unknown as Invoice;
 }
 

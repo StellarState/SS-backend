@@ -24,9 +24,7 @@ import { ServiceError } from "../src/utils/service-error";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function makeIntentView(
-  overrides: Partial<RebalanceIntentView> = {}
-): RebalanceIntentView {
+function makeIntentView(overrides: Partial<RebalanceIntentView> = {}): RebalanceIntentView {
   return {
     id: "intent-1",
     rebalance_id: "rb-1",
@@ -74,12 +72,7 @@ function buildApp(intentService: Partial<PoolRebalanceIntentService>) {
   app.use("/admin/pools", router);
   // Map ServiceError to HTTP status (matches existing admin error handling)
   app.use(
-    (
-      err: unknown,
-      _req: express.Request,
-      res: express.Response,
-      _next: express.NextFunction
-    ) => {
+    (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
       const se = err as { statusCode?: number; code?: string; message?: string; status?: number };
       const status = se.statusCode ?? se.status ?? 500;
       res.status(status).json({ success: false, error: { code: se.code, message: se.message } });
@@ -122,9 +115,7 @@ describe("GET /admin/pools/:poolId/rebalances/intents", () => {
     };
     const app = buildApp(intentService);
 
-    await request(app).get(
-      "/admin/pools/pool-abc/rebalances/intents?status=compensation_failed"
-    );
+    await request(app).get("/admin/pools/pool-abc/rebalances/intents?status=compensation_failed");
     expect(intentService.listIntents).toHaveBeenCalledWith(
       expect.objectContaining({ status: "compensation_failed" })
     );
@@ -180,9 +171,7 @@ describe("GET /admin/pools/:poolId/rebalances/intents/:intentId", () => {
     };
     const app = buildApp(intentService);
 
-    const res = await request(app).get(
-      "/admin/pools/pool-abc/rebalances/intents/intent-1"
-    );
+    const res = await request(app).get("/admin/pools/pool-abc/rebalances/intents/intent-1");
     expect(res.status).toBe(200);
     expect(res.body.data.id).toBe("intent-1");
     expect(res.body.data.steps).toHaveLength(1);
@@ -197,9 +186,7 @@ describe("GET /admin/pools/:poolId/rebalances/intents/:intentId", () => {
     };
     const app = buildApp(intentService);
 
-    const res = await request(app).get(
-      "/admin/pools/pool-abc/rebalances/intents/intent-1"
-    );
+    const res = await request(app).get("/admin/pools/pool-abc/rebalances/intents/intent-1");
     expect(res.status).toBe(404);
   });
 
@@ -212,9 +199,7 @@ describe("GET /admin/pools/:poolId/rebalances/intents/:intentId", () => {
     };
     const app = buildApp(intentService);
 
-    const res = await request(app).get(
-      "/admin/pools/pool-abc/rebalances/intents/no-such-intent"
-    );
+    const res = await request(app).get("/admin/pools/pool-abc/rebalances/intents/no-such-intent");
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe("INTENT_NOT_FOUND");
   });
@@ -242,9 +227,7 @@ describe("GET /admin/pools/:poolId/rebalances/intents/:intentId", () => {
     };
     const app = buildApp(intentService);
 
-    const res = await request(app).get(
-      "/admin/pools/pool-abc/rebalances/intents/intent-1"
-    );
+    const res = await request(app).get("/admin/pools/pool-abc/rebalances/intents/intent-1");
     expect(res.status).toBe(200);
     expect(res.body.data.terminal_reason).toBe("one_or_more_reversals_failed");
     expect(res.body.data.steps[0].status).toBe("reversal_failed");

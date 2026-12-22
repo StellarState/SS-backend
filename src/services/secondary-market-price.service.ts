@@ -1,5 +1,8 @@
 import { Repository, Between, LessThan, IsNull } from "typeorm";
-import { SecondaryMarketPriceHistory, PriceHistoryPoint } from "../models/SecondaryMarketPriceHistory.model";
+import {
+  SecondaryMarketPriceHistory,
+  PriceHistoryPoint,
+} from "../models/SecondaryMarketPriceHistory.model";
 import { SecondaryListing } from "../models/SecondaryListing.model";
 import { ListingStatus } from "../types/enums";
 import Decimal from "decimal.js";
@@ -19,10 +22,7 @@ export class SecondaryMarketPriceService {
     private listingRepo: Repository<SecondaryListing>
   ) {}
 
-  async recordPrice(
-    invoiceId: string,
-    askPrice: Decimal
-  ): Promise<SecondaryMarketPriceHistory> {
+  async recordPrice(invoiceId: string, askPrice: Decimal): Promise<SecondaryMarketPriceHistory> {
     const priceHistory = this.priceHistoryRepo.create({
       invoiceId,
       askPrice,
@@ -64,9 +64,7 @@ export class SecondaryMarketPriceService {
     return { history, currentAvg };
   }
 
-  private aggregatePrices(
-    prices: SecondaryMarketPriceHistory[]
-  ): PriceHistoryPoint[] {
+  private aggregatePrices(prices: SecondaryMarketPriceHistory[]): PriceHistoryPoint[] {
     if (prices.length === 0) return [];
 
     const grouped = new Map<string, Decimal[]>();

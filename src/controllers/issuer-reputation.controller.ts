@@ -36,7 +36,10 @@ export class IssuerReputationController {
         offset: req.query.offset ? parseInt(String(req.query.offset), 10) : 0,
       };
 
-      const historyResult = await this.issuerReputationService.getReputationHistory(wallet, historyQuery);
+      const historyResult = await this.issuerReputationService.getReputationHistory(
+        wallet,
+        historyQuery
+      );
 
       res.status(200).json({
         success: true,

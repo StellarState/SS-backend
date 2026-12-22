@@ -298,7 +298,7 @@ export class MetricsRegistry {
         `stellarsettle_db_pool_max_connections ${this.poolSample.max}`,
         "# HELP stellarsettle_db_pool_acquire_failures_total Total connection-acquisition failures reported by the pool.",
         "# TYPE stellarsettle_db_pool_acquire_failures_total counter",
-        `stellarsettle_db_pool_acquire_failures_total ${this.poolSample.acquireFailures}`,
+        `stellarsettle_db_pool_acquire_failures_total ${this.poolSample.acquireFailures}`
       );
     }
 

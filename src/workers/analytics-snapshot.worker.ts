@@ -88,15 +88,7 @@ export interface ScheduleAnalyticsSnapshotJobOptions {
  */
 export function msUntilMidnightUTC(now: Date = new Date()): number {
   const tomorrow = new Date(
-    Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate() + 1,
-      0,
-      0,
-      0,
-      0
-    )
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0)
   );
   return Math.max(0, tomorrow.getTime() - now.getTime());
 }
@@ -281,9 +273,7 @@ export async function catchUpMissedSnapshots(
   });
   const existingSet = new Set(existingRows.map((row) => row.snapshotDate));
 
-  const missingDates = candidateDates
-    .filter((dateKey) => !existingSet.has(dateKey))
-    .sort();
+  const missingDates = candidateDates.filter((dateKey) => !existingSet.has(dateKey)).sort();
 
   if (missingDates.length === 0) {
     logger.info("AnalyticsSnapshotJob: No missed daily snapshots found", {
@@ -369,10 +359,9 @@ export function scheduleAnalyticsSnapshotJob(
       })
     ).catch((err) => {
       const errInfo = formatError(err);
-      logger.error(
-        "AnalyticsSnapshotJob: Startup catch-up check encountered an error",
-        { error: errInfo.message }
-      );
+      logger.error("AnalyticsSnapshotJob: Startup catch-up check encountered an error", {
+        error: errInfo.message,
+      });
     });
   }
 

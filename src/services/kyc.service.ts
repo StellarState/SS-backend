@@ -163,7 +163,10 @@ export class KycService {
       return await work();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw new HttpError(409, "A KYC verification is already pending or in review for this wallet.");
+        throw new HttpError(
+          409,
+          "A KYC verification is already pending or in review for this wallet."
+        );
       }
       throw error;
     }
@@ -187,7 +190,9 @@ export class KycService {
           verifiedAt: null,
           documents:
             providerData.documents ??
-            (providerData.providerReference ? { providerReference: providerData.providerReference } : null),
+            (providerData.providerReference
+              ? { providerReference: providerData.providerReference }
+              : null),
         });
         const saved = await repository.save(verification);
         await manager
@@ -437,8 +442,7 @@ export class KycService {
           throw new HttpError(409, "KYC webhook verification is not the current attempt.");
         }
 
-        const suppliedWallet =
-          typeof payload.wallet === "string" ? payload.wallet.trim() : null;
+        const suppliedWallet = typeof payload.wallet === "string" ? payload.wallet.trim() : null;
         if (
           (suppliedWallet && suppliedWallet !== user.stellarAddress) ||
           (suppliedWallet && verification.wallet && suppliedWallet !== verification.wallet)
@@ -649,7 +653,9 @@ export class KycService {
 
         const previousDocs = (currentVerification.documents ?? {}) as Record<string, unknown>;
         const previousReason =
-          (typeof previousDocs.rejectionReason === "string" ? previousDocs.rejectionReason : null) ??
+          (typeof previousDocs.rejectionReason === "string"
+            ? previousDocs.rejectionReason
+            : null) ??
           (typeof previousDocs.reason === "string" ? previousDocs.reason : null) ??
           "Resubmitted";
 
@@ -713,159 +719,187 @@ export class KycService {
   async submitKyc(walletOrUserId: string, payload: KycSubmissionInput): Promise<KYCVerification> {
     return this.withAttemptConflictMapping(() =>
       this.dataSource.transaction(async (manager) => {
-      const userRepository = manager.getRepository(User);
-      const verificationRepository = manager.getRepository(KYCVerification);
-      const historyRepository = manager.getRepository(KycHistory);
+        const userRepository = manager.getRepository(User);
+        const verificationRepository = manager.getRepository(KYCVerification);
+        const historyRepository = manager.getRepository(KycHistory);
 
-      const user = await userRepository.findOne({
-        where: [{ stellarAddress: walletOrUserId }, { id: walletOrUserId }],
-        ...(this.dataSource.options?.type === "postgres"
-          ? { lock: { mode: "pessimistic_write" as const } }
-          : {}),
-      });
-      if (!user) {
-        throw new HttpError(404, "User not found.");
-      }
-      await this.lockAttemptScope(manager, user.id);
+        const user = await userRepository.findOne({
+          where: [{ stellarAddress: walletOrUserId }, { id: walletOrUserId }],
+          ...(this.dataSource.options?.type === "postgres"
+            ? { lock: { mode: "pessimistic_write" as const } }
+            : {}),
+        });
+        if (!user) {
+          throw new HttpError(404, "User not found.");
+        }
+        await this.lockAttemptScope(manager, user.id);
 
-      const wallet = user.stellarAddress;
-      const submittedAt = new Date().toISOString();
+        const wallet = user.stellarAddress;
+        const submittedAt = new Date().toISOString();
 
-      // Extract document CIDs
-      let cids: string[] = [];
-      if (Array.isArray(payload.documentCids)) {
-        cids = payload.documentCids.filter(
-          (c): c is string => typeof c === "string" && c.trim().length > 0
-        );
-      } else if (payload.documentCids && typeof payload.documentCids === "object") {
-        cids = Object.values(payload.documentCids).filter(
-          (c): c is string => typeof c === "string" && c.trim().length > 0
-        );
-      } else if (Array.isArray(payload.cids)) {
-        cids = payload.cids.filter(
-          (c): c is string => typeof c === "string" && c.trim().length > 0
-        );
-      } else if (Array.isArray(payload.ipfsCids)) {
-        cids = payload.ipfsCids.filter(
-          (c): c is string => typeof c === "string" && c.trim().length > 0
-        );
-      } else if (typeof payload.documentCid === "string" && payload.documentCid.trim()) {
-        cids = [payload.documentCid.trim()];
-      } else if (typeof payload.ipfsDocumentUrl === "string" && payload.ipfsDocumentUrl.trim()) {
-        cids = [payload.ipfsDocumentUrl.trim()];
-      } else if (Array.isArray(payload.documents)) {
-        cids = payload.documents.filter(
-          (c): c is string => typeof c === "string" && c.trim().length > 0
-        );
-      }
+        // Extract document CIDs
+        let cids: string[] = [];
+        if (Array.isArray(payload.documentCids)) {
+          cids = payload.documentCids.filter(
+            (c): c is string => typeof c === "string" && c.trim().length > 0
+          );
+        } else if (payload.documentCids && typeof payload.documentCids === "object") {
+          cids = Object.values(payload.documentCids).filter(
+            (c): c is string => typeof c === "string" && c.trim().length > 0
+          );
+        } else if (Array.isArray(payload.cids)) {
+          cids = payload.cids.filter(
+            (c): c is string => typeof c === "string" && c.trim().length > 0
+          );
+        } else if (Array.isArray(payload.ipfsCids)) {
+          cids = payload.ipfsCids.filter(
+            (c): c is string => typeof c === "string" && c.trim().length > 0
+          );
+        } else if (typeof payload.documentCid === "string" && payload.documentCid.trim()) {
+          cids = [payload.documentCid.trim()];
+        } else if (typeof payload.ipfsDocumentUrl === "string" && payload.ipfsDocumentUrl.trim()) {
+          cids = [payload.ipfsDocumentUrl.trim()];
+        } else if (Array.isArray(payload.documents)) {
+          cids = payload.documents.filter(
+            (c): c is string => typeof c === "string" && c.trim().length > 0
+          );
+        }
 
-      // Extract seller details
-      const sellerDetails: Record<string, unknown> = {
-        ...(payload.sellerDetails && typeof payload.sellerDetails === "object"
-          ? payload.sellerDetails
-          : {}),
-      };
-      if (payload.businessName) sellerDetails.businessName = payload.businessName;
-      if (payload.companyName) sellerDetails.companyName = payload.companyName;
-      if (payload.businessRegistrationNumber)
-        sellerDetails.businessRegistrationNumber = payload.businessRegistrationNumber;
-      if (payload.registrationNumber) sellerDetails.registrationNumber = payload.registrationNumber;
-      if (payload.taxId) sellerDetails.taxId = payload.taxId;
-      if (payload.contactEmail) sellerDetails.contactEmail = payload.contactEmail;
-      if (payload.contactPhone) sellerDetails.contactPhone = payload.contactPhone;
-      if (payload.address) sellerDetails.address = payload.address;
+        // Extract seller details
+        const sellerDetails: Record<string, unknown> = {
+          ...(payload.sellerDetails && typeof payload.sellerDetails === "object"
+            ? payload.sellerDetails
+            : {}),
+        };
+        if (payload.businessName) sellerDetails.businessName = payload.businessName;
+        if (payload.companyName) sellerDetails.companyName = payload.companyName;
+        if (payload.businessRegistrationNumber)
+          sellerDetails.businessRegistrationNumber = payload.businessRegistrationNumber;
+        if (payload.registrationNumber)
+          sellerDetails.registrationNumber = payload.registrationNumber;
+        if (payload.taxId) sellerDetails.taxId = payload.taxId;
+        if (payload.contactEmail) sellerDetails.contactEmail = payload.contactEmail;
+        if (payload.contactPhone) sellerDetails.contactPhone = payload.contactPhone;
+        if (payload.address) sellerDetails.address = payload.address;
 
-      const docData: Record<string, unknown> = {
-        sellerDetails: Object.keys(sellerDetails).length > 0 ? sellerDetails : null,
-        documentCids: cids,
-        documentType: payload.documentType ?? "business",
-        documentNumber: payload.documentNumber ?? null,
-        ipfsDocumentUrl:
-          payload.ipfsDocumentUrl ??
-          (cids[0]
-            ? cids[0].startsWith("ipfs://") || cids[0].startsWith("http")
-              ? cids[0]
-              : `ipfs://${cids[0]}`
-            : null),
-        providerReference: payload.providerReference ?? null,
-        rejectionReason: null,
-        submittedAt,
-      };
-      const fingerprintData = { ...docData };
-      delete fingerprintData.submittedAt;
-      const submissionFingerprint = crypto
-        .createHash("sha256")
-        .update(stableJson(fingerprintData))
-        .digest("hex");
-      docData.submissionFingerprint = submissionFingerprint;
+        const docData: Record<string, unknown> = {
+          sellerDetails: Object.keys(sellerDetails).length > 0 ? sellerDetails : null,
+          documentCids: cids,
+          documentType: payload.documentType ?? "business",
+          documentNumber: payload.documentNumber ?? null,
+          ipfsDocumentUrl:
+            payload.ipfsDocumentUrl ??
+            (cids[0]
+              ? cids[0].startsWith("ipfs://") || cids[0].startsWith("http")
+                ? cids[0]
+                : `ipfs://${cids[0]}`
+              : null),
+          providerReference: payload.providerReference ?? null,
+          rejectionReason: null,
+          submittedAt,
+        };
+        const fingerprintData = { ...docData };
+        delete fingerprintData.submittedAt;
+        const submissionFingerprint = crypto
+          .createHash("sha256")
+          .update(stableJson(fingerprintData))
+          .digest("hex");
+        docData.submissionFingerprint = submissionFingerprint;
 
-      // Find existing verification
-      const active = await verificationRepository.findOne({
-        where: [
-          { wallet, status: In(ACTIVE_KYC_STATUSES) },
-          { userId: user.id, status: In(ACTIVE_KYC_STATUSES) },
-        ],
-        order: ATTEMPT_ORDER,
-      });
-      const existing =
-        active ??
-        (await verificationRepository.findOne({
+        // Find existing verification
+        const active = await verificationRepository.findOne({
           where: [
-            { wallet, status: In(RESUBMITTABLE_STATUSES) },
-            { userId: user.id, status: In(RESUBMITTABLE_STATUSES) },
+            { wallet, status: In(ACTIVE_KYC_STATUSES) },
+            { userId: user.id, status: In(ACTIVE_KYC_STATUSES) },
           ],
           order: ATTEMPT_ORDER,
-        }));
-
-      if (existing) {
-        const existingDocs = existing.documents as Record<string, unknown> | null;
-        if (existingDocs?.submissionFingerprint === submissionFingerprint) return existing;
-        if (existing.status === KYCStatus.PENDING) {
-          throw new HttpError(409, "A KYC verification is already pending for this wallet.");
-        }
-        if (existing.status === KYCStatus.APPROVED) {
-          throw new HttpError(409, "A KYC verification is already approved for this wallet.");
-        }
-
-        // A resubmission is a new attempt; keep the reviewed attempt immutable.
-        const historyEntry = historyRepository.create({
-          userId: user.id,
-          wallet: existing.wallet ?? wallet,
-          verificationType: existing.verificationType,
-          status: existing.status,
-          documents: existing.documents,
-          rejectionReason:
-            (typeof existingDocs?.rejectionReason === "string"
-              ? existingDocs.rejectionReason
-              : null) ??
-            (typeof existingDocs?.reason === "string" ? existingDocs.reason : null) ??
-            "Resubmitted",
-          providerReference:
-            typeof existingDocs?.providerReference === "string"
-              ? existingDocs.providerReference
-              : null,
-          isArchived: true,
-          archivedAt: new Date(),
         });
-        await historyRepository.save(historyEntry);
+        const existing =
+          active ??
+          (await verificationRepository.findOne({
+            where: [
+              { wallet, status: In(RESUBMITTABLE_STATUSES) },
+              { userId: user.id, status: In(RESUBMITTABLE_STATUSES) },
+            ],
+            order: ATTEMPT_ORDER,
+          }));
 
-        const saved = await verificationRepository.save(
-          verificationRepository.create({
+        if (existing) {
+          const existingDocs = existing.documents as Record<string, unknown> | null;
+          if (existingDocs?.submissionFingerprint === submissionFingerprint) return existing;
+          if (existing.status === KYCStatus.PENDING) {
+            throw new HttpError(409, "A KYC verification is already pending for this wallet.");
+          }
+          if (existing.status === KYCStatus.APPROVED) {
+            throw new HttpError(409, "A KYC verification is already approved for this wallet.");
+          }
+
+          // A resubmission is a new attempt; keep the reviewed attempt immutable.
+          const historyEntry = historyRepository.create({
             userId: user.id,
+            wallet: existing.wallet ?? wallet,
+            verificationType: existing.verificationType,
+            status: existing.status,
+            documents: existing.documents,
+            rejectionReason:
+              (typeof existingDocs?.rejectionReason === "string"
+                ? existingDocs.rejectionReason
+                : null) ??
+              (typeof existingDocs?.reason === "string" ? existingDocs.reason : null) ??
+              "Resubmitted",
+            providerReference:
+              typeof existingDocs?.providerReference === "string"
+                ? existingDocs.providerReference
+                : null,
+            isArchived: true,
+            archivedAt: new Date(),
+          });
+          await historyRepository.save(historyEntry);
+
+          const saved = await verificationRepository.save(
+            verificationRepository.create({
+              userId: user.id,
+              wallet,
+              verificationType: payload.verificationType ?? existing.verificationType,
+              status: KYCStatus.PENDING,
+              documents: docData,
+              verifiedAt: null,
+            })
+          );
+
+          await userRepository.update(user.id, {
+            kycStatus: KYCStatus.PENDING,
+            isKycVerified: false,
+          });
+
+          this.appLogger.info("kyc.resubmission.created", {
+            user_id: user.id,
             wallet,
-            verificationType: payload.verificationType ?? existing.verificationType,
+            verification_id: saved.id,
             status: KYCStatus.PENDING,
-            documents: docData,
-            verifiedAt: null,
-          })
-        );
+          });
+
+          return saved;
+        }
+
+        // No existing verification, create new one
+        const verification = verificationRepository.create({
+          userId: user.id,
+          wallet,
+          verificationType: payload.verificationType ?? KYCVerificationType.IDENTITY,
+          status: KYCStatus.PENDING,
+          documents: docData,
+          verifiedAt: null,
+        });
+
+        const saved = await verificationRepository.save(verification);
 
         await userRepository.update(user.id, {
           kycStatus: KYCStatus.PENDING,
           isKycVerified: false,
         });
 
-        this.appLogger.info("kyc.resubmission.created", {
+        this.appLogger.info("kyc.submission.created", {
           user_id: user.id,
           wallet,
           verification_id: saved.id,
@@ -873,33 +907,6 @@ export class KycService {
         });
 
         return saved;
-      }
-
-      // No existing verification, create new one
-      const verification = verificationRepository.create({
-        userId: user.id,
-        wallet,
-        verificationType: payload.verificationType ?? KYCVerificationType.IDENTITY,
-        status: KYCStatus.PENDING,
-        documents: docData,
-        verifiedAt: null,
-      });
-
-      const saved = await verificationRepository.save(verification);
-
-      await userRepository.update(user.id, {
-        kycStatus: KYCStatus.PENDING,
-        isKycVerified: false,
-      });
-
-      this.appLogger.info("kyc.submission.created", {
-        user_id: user.id,
-        wallet,
-        verification_id: saved.id,
-        status: KYCStatus.PENDING,
-      });
-
-      return saved;
       })
     );
   }

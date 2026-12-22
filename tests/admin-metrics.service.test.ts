@@ -33,9 +33,10 @@ describe("AdminMetricsService", () => {
     await service.getMetrics({});
 
     expect(mockDataSource.transaction).toHaveBeenCalledTimes(1);
-    expect(mockEntityManager.query).toHaveBeenCalledWith("SET LOCAL statement_timeout = $1", [
-      5000,
-    ]);
+    expect(mockEntityManager.query).toHaveBeenCalledWith(
+      "SET LOCAL statement_timeout = $1",
+      [5000]
+    );
   });
 
   it("reads through the transaction's own entity manager, not a connection outside it", async () => {
@@ -71,9 +72,10 @@ describe("AdminMetricsService", () => {
     try {
       const defaultedService = new AdminMetricsService(mockDataSource);
       await defaultedService.getMetrics({});
-      expect(mockEntityManager.query).toHaveBeenCalledWith("SET LOCAL statement_timeout = $1", [
-        9000,
-      ]);
+      expect(mockEntityManager.query).toHaveBeenCalledWith(
+        "SET LOCAL statement_timeout = $1",
+        [9000]
+      );
     } finally {
       process.env.ADMIN_ANALYTICS_STATEMENT_TIMEOUT_MS = original;
     }
@@ -85,9 +87,10 @@ describe("AdminMetricsService", () => {
     try {
       const defaultedService = new AdminMetricsService(mockDataSource);
       await defaultedService.getMetrics({});
-      expect(mockEntityManager.query).toHaveBeenCalledWith("SET LOCAL statement_timeout = $1", [
-        5000,
-      ]);
+      expect(mockEntityManager.query).toHaveBeenCalledWith(
+        "SET LOCAL statement_timeout = $1",
+        [5000]
+      );
     } finally {
       process.env.ADMIN_ANALYTICS_STATEMENT_TIMEOUT_MS = original;
     }

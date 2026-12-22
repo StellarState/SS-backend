@@ -1,6 +1,9 @@
 import request from "supertest";
 import express from "express";
-import { createBenchmarkRouter, createInvoiceBenchmarkRouter } from "../src/routes/benchmark.routes";
+import {
+  createBenchmarkRouter,
+  createInvoiceBenchmarkRouter,
+} from "../src/routes/benchmark.routes";
 import { createReferralTierRouter } from "../src/routes/referral-tier.routes";
 import { createYieldBoostRouter } from "../src/routes/yield-boost.routes";
 import {

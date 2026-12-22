@@ -21,9 +21,10 @@ describe("runWithStatementTimeout", () => {
     const result = await runWithStatementTimeout(mockDataSource, 5000, fn);
 
     expect(result).toBe("rows");
-    expect(mockEntityManager.query).toHaveBeenCalledWith("SET LOCAL statement_timeout = $1", [
-      5000,
-    ]);
+    expect(mockEntityManager.query).toHaveBeenCalledWith(
+      "SET LOCAL statement_timeout = $1",
+      [5000]
+    );
     expect(fn).toHaveBeenCalledWith(mockEntityManager);
   });
 

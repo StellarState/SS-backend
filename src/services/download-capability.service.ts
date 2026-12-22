@@ -66,10 +66,18 @@ export class DownloadCapabilityService {
 
   async createLink(input: CreateDownloadLinkInput): Promise<DownloadLink> {
     if (!input.subjectId || !input.resourceId) {
-      throw new ServiceError("invalid_download_request", "Download subject and resource are required.", 400);
+      throw new ServiceError(
+        "invalid_download_request",
+        "Download subject and resource are required.",
+        400
+      );
     }
     if (input.audience === "investor-export" && input.resourceId !== input.subjectId) {
-      throw new ServiceError("invalid_download_request", "Investor exports must target their owner.", 400);
+      throw new ServiceError(
+        "invalid_download_request",
+        "Investor exports must target their owner.",
+        400
+      );
     }
 
     const maxDownloads = input.maxDownloads ?? 1;
@@ -205,10 +213,10 @@ export class DownloadCapabilityService {
       .createQueryBuilder()
       .update(DownloadGrant)
       .set({ revokedAt })
-      .where(
-        `"job_id" = :jobId AND "subject_id" = :subjectId AND "revoked_at" IS NULL`,
-        { jobId, subjectId }
-      )
+      .where(`"job_id" = :jobId AND "subject_id" = :subjectId AND "revoked_at" IS NULL`, {
+        jobId,
+        subjectId,
+      })
       .execute();
 
     if (result.affected !== 1) {

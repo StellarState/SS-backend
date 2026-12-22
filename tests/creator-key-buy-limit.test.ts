@@ -173,6 +173,9 @@ function fakeMigrationRepository(rows: CurveMigration[]): CurveMigrationReposito
     async findByKeyId(keyId) {
       return rows.filter((row) => row.keyId === keyId);
     },
+    async findByProposalId(proposalId) {
+      return rows.find((row) => row.proposalId === proposalId) ?? null;
+    },
     async recordProposal(input) {
       const existing = rows.find((row) => row.proposalId === input.proposalId);
       if (existing) return existing;

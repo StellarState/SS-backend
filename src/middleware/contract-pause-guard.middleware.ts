@@ -193,11 +193,8 @@ export function checkContractNotPaused({
     const startedAt = Date.now();
 
     try {
-      await withTimeout(
-        processEfficiently(contractGuardService, guardedContractIds),
-        timeoutMs
-      );
-      
+      await withTimeout(processEfficiently(contractGuardService, guardedContractIds), timeoutMs);
+
       // If we reach here, no contract is paused
       next();
     } catch (error) {

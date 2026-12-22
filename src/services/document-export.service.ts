@@ -172,7 +172,11 @@ export class DocumentExportService {
     if (!job) throw new ServiceError("export_job_not_found", "Export job not found", 404);
     if (job.status === "cancelled") return toExportJob(job);
     if (!canTransitionExportState(job.status, "cancelled")) {
-      throw new ServiceError("export_not_cancellable", `A ${job.status} export job cannot be cancelled`, 409);
+      throw new ServiceError(
+        "export_not_cancellable",
+        `A ${job.status} export job cannot be cancelled`,
+        409
+      );
     }
 
     const cancelledAt = new Date();
@@ -188,7 +192,7 @@ export class DocumentExportService {
         leaseOwner: null,
         leaseExpiresAt: null,
         expiresAt: new Date(cancelledAt.getTime() + this.retentionMs),
-      },
+      }
     );
     if (!result.affected) return this.cancelJob(jobId, requestingUserId);
     this.queuedInvoiceNumbers.delete(jobId);
@@ -209,17 +213,26 @@ export class DocumentExportService {
       token !== job.downloadToken ||
       !verifySignedDownloadToken(this.dependencies.signingSecret, jobId, token)
     ) {
-      throw new ServiceError("invalid_download_token", "Download link is invalid or has expired", 403);
+      throw new ServiceError(
+        "invalid_download_token",
+        "Download link is invalid or has expired",
+        403
+      );
     }
     return job.zipPath;
   }
 
-  async cleanupExpiredJobs(now: Date = new Date()): Promise<{ jobsDeleted: number; archivesDeleted: number }> {
+  async cleanupExpiredJobs(
+    now: Date = new Date()
+  ): Promise<{ jobsDeleted: number; archivesDeleted: number }> {
     const candidates = await this.jobs.find({
       where: [
         { status: "running", leaseExpiresAt: LessThanOrEqual(now) },
         { status: In(["completed", "failed", "cancelled"]), expiresAt: LessThanOrEqual(now) },
-        { status: "queued", createdAt: LessThanOrEqual(new Date(now.getTime() - PROCESSING_LEASE_MS)) },
+        {
+          status: "queued",
+          createdAt: LessThanOrEqual(new Date(now.getTime() - PROCESSING_LEASE_MS)),
+        },
       ],
     });
     let jobsDeleted = 0;
@@ -247,7 +260,7 @@ export class DocumentExportService {
             expiresAt: new Date(now.getTime() + this.retentionMs),
             leaseOwner: null,
             leaseExpiresAt: null,
-          },
+          }
         );
         if (result.affected && removed) archivesDeleted++;
         continue;
@@ -311,7 +324,11 @@ export class DocumentExportService {
       where: { invoiceId: invoice.id, investorId: requestingUserId },
     });
     if (!hasInvested) {
-      throw new ServiceError("export_forbidden", "Only the issuer or an investor in this invoice may export its documents", 403);
+      throw new ServiceError(
+        "export_forbidden",
+        "Only the issuer or an investor in this invoice may export its documents",
+        403
+      );
     }
   }
 
@@ -324,7 +341,9 @@ export class DocumentExportService {
     const resolved = path.resolve(job.zipPath);
     const root = path.resolve(this.dependencies.tempDir);
     if (!resolved.startsWith(`${root}${path.sep}`)) {
-      throw new Error(`Export archive path is outside the configured shared directory: ${resolved}`);
+      throw new Error(
+        `Export archive path is outside the configured shared directory: ${resolved}`
+      );
     }
     try {
       await fs.rm(resolved, { force: true });
@@ -401,8 +420,10 @@ export class DocumentExportService {
   }
 
   private async claimNextQueuedJob(
-    preferredJobId?: string,
-  ): Promise<{ kind: "claimed"; job: DocumentExportJob } | { kind: "saturated" } | { kind: "empty" }> {
+    preferredJobId?: string
+  ): Promise<
+    { kind: "claimed"; job: DocumentExportJob } | { kind: "saturated" } | { kind: "empty" }
+  > {
     return withFamilyClaimLock(this.dependencies.dataSource, "document_export", async (manager) => {
       const repo = manager ? manager.getRepository(DocumentExportJob) : this.jobs;
       const now = new Date();
@@ -422,7 +443,7 @@ export class DocumentExportService {
           .createQueryBuilder("job")
           .where(
             "job.status = :running AND (job.leaseExpiresAt IS NULL OR job.leaseExpiresAt > :now)",
-            { running: "running", now },
+            { running: "running", now }
           )
           .getCount();
         if (activeRunning >= this.maxConcurrentJobs) {
@@ -435,7 +456,7 @@ export class DocumentExportService {
             status: "running",
             leaseOwner: this.ownerId,
             leaseExpiresAt,
-          },
+          }
         );
         if (!claimed.affected) return { kind: "empty" };
         const job = await repo.findOneBy({ id: nextQueued.id });
@@ -457,7 +478,7 @@ export class DocumentExportService {
           status: "running",
           leaseOwner: this.ownerId,
           leaseExpiresAt,
-        },
+        }
       );
       if (!claimed.affected) return { kind: "empty" };
       const job = await repo.findOneBy({ id: candidate.id });
@@ -479,7 +500,7 @@ export class DocumentExportService {
 
   private async runExport(
     jobOrId: DocumentExportJob | string,
-    explicitInvoiceNumber?: string,
+    explicitInvoiceNumber?: string
   ): Promise<void> {
     let job: DocumentExportJob | null;
     if (typeof jobOrId === "string") {
@@ -490,7 +511,7 @@ export class DocumentExportService {
           status: "running",
           leaseOwner: this.ownerId,
           leaseExpiresAt: new Date(now.getTime() + PROCESSING_LEASE_MS),
-        },
+        }
       );
       if (!claimed.affected) return;
       job = await this.jobs.findOneBy({ id: jobOrId });
@@ -502,13 +523,17 @@ export class DocumentExportService {
     const jobId = job.id;
     const invoiceNumber = explicitInvoiceNumber ?? (await this.resolveInvoiceNumber(job));
     const heartbeat = setInterval(() => {
-      void this.jobs.update(
-        { id: jobId, status: "running", leaseOwner: this.ownerId },
-        { leaseExpiresAt: new Date(Date.now() + PROCESSING_LEASE_MS) },
-      ).catch((error: unknown) => this.appLogger.error("document_export.lease_renewal.failed", {
-        job_id: jobId,
-        error: error instanceof Error ? error.message : String(error),
-      }));
+      void this.jobs
+        .update(
+          { id: jobId, status: "running", leaseOwner: this.ownerId },
+          { leaseExpiresAt: new Date(Date.now() + PROCESSING_LEASE_MS) }
+        )
+        .catch((error: unknown) =>
+          this.appLogger.error("document_export.lease_renewal.failed", {
+            job_id: jobId,
+            error: error instanceof Error ? error.message : String(error),
+          })
+        );
     }, LEASE_RENEWAL_INTERVAL_MS);
     heartbeat.unref();
 
@@ -516,10 +541,11 @@ export class DocumentExportService {
       const documents = await this.dependencies.dataSource
         .getRepository(InvoiceDocument)
         .find({ where: { invoiceId: job.invoiceId }, order: { createdAt: "ASC" } });
-      if (documents.length === 0) throw new ServiceError("no_documents", "This invoice has no documents to export", 404);
+      if (documents.length === 0)
+        throw new ServiceError("no_documents", "This invoice has no documents to export", 404);
       await this.jobs.update(
         { id: jobId, status: "running", leaseOwner: this.ownerId },
-        { totalDocuments: documents.length },
+        { totalDocuments: documents.length }
       );
       await fs.mkdir(this.dependencies.tempDir, { recursive: true });
       await this.writeZip(job, invoiceNumber, documents);
@@ -537,7 +563,7 @@ export class DocumentExportService {
       const { token, expiresAt } = createSignedDownloadToken(
         this.dependencies.signingSecret,
         jobId,
-        this.dependencies.urlTtlMinutes,
+        this.dependencies.urlTtlMinutes
       );
       const completedAt = new Date();
       await this.jobs.update(
@@ -551,7 +577,7 @@ export class DocumentExportService {
           expiresAt: new Date(Math.max(expiresAt, completedAt.getTime() + this.retentionMs)),
           leaseOwner: null,
           leaseExpiresAt: null,
-        },
+        }
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown error";
@@ -565,7 +591,7 @@ export class DocumentExportService {
           expiresAt: new Date(Date.now() + this.retentionMs),
           leaseOwner: null,
           leaseExpiresAt: null,
-        },
+        }
       );
       this.appLogger.error("document_export.job.failed", { job_id: jobId, error: message });
     } finally {
@@ -576,7 +602,7 @@ export class DocumentExportService {
   private async writeZip(
     job: DocumentExportJob,
     invoiceNumber: string,
-    documents: InvoiceDocument[],
+    documents: InvoiceDocument[]
   ): Promise<void> {
     const output = createWriteStream(job.zipPath!);
     const archive = archiver("zip", { zlib: { level: 9 } });
@@ -611,9 +637,10 @@ export class DocumentExportService {
         const baseName = `${archiveLabel}_${docType}_${dateStamp}${extension}`;
         const count = seenNames.get(baseName) ?? 0;
         seenNames.set(baseName, count + 1);
-        const entryName = count === 0
-          ? baseName
-          : `${archiveLabel}_${docType}_${dateStamp}_${count + 1}${extension}`;
+        const entryName =
+          count === 0
+            ? baseName
+            : `${archiveLabel}_${docType}_${dateStamp}_${count + 1}${extension}`;
         archive.append(fileBuffer, { name: entryName });
 
         const processedDocuments = index + 1;
@@ -623,9 +650,9 @@ export class DocumentExportService {
             processedDocuments,
             progress: advanceProgress(
               current.progress,
-              progressForDocuments(processedDocuments, documents.length),
+              progressForDocuments(processedDocuments, documents.length)
             ),
-          },
+          }
         );
       }
       await archive.finalize();
@@ -643,7 +670,7 @@ export class DocumentExportService {
 }
 
 export function createDocumentExportService(
-  dependencies: DocumentExportServiceDependencies,
+  dependencies: DocumentExportServiceDependencies
 ): DocumentExportService {
   return new DocumentExportService(dependencies);
 }

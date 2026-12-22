@@ -46,7 +46,9 @@ export function normalizeHorizonTransaction(value: unknown): NormalizedHorizonTr
   }
   const transaction = value as Record<string, unknown>;
   if ("memoType" in transaction) {
-    throw new HorizonValidationError("Horizon transaction contains a non-canonical memo_type field");
+    throw new HorizonValidationError(
+      "Horizon transaction contains a non-canonical memo_type field"
+    );
   }
   const memo = normalizeHorizonMemo(transaction.memo_type, transaction.memo);
   return {
@@ -88,11 +90,7 @@ export function normalizeHorizonPayment(value: unknown): NormalizedHorizonPaymen
   };
 }
 
-function normalizeHorizonMemo(
-  memoType: unknown,
-  memoValue: unknown,
-  allowAbsent = false
-) {
+function normalizeHorizonMemo(memoType: unknown, memoValue: unknown, allowAbsent = false) {
   try {
     return validateStellarMemo(memoType, memoValue, allowAbsent);
   } catch (error) {

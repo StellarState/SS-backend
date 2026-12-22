@@ -1,5 +1,8 @@
 import { Request, Response } from "express";
-import { IssuerAnalyticsService, isValidAnalyticsRange } from "../services/issuer-analytics.service";
+import {
+  IssuerAnalyticsService,
+  isValidAnalyticsRange,
+} from "../services/issuer-analytics.service";
 
 export class IssuerAnalyticsController {
   constructor(private readonly issuerAnalyticsService: IssuerAnalyticsService) {}
@@ -26,9 +29,7 @@ export class IssuerAnalyticsController {
       });
     } catch (err: unknown) {
       const statusCode =
-        (err as { statusCode?: number }).statusCode ||
-        (err as { status?: number }).status ||
-        500;
+        (err as { statusCode?: number }).statusCode || (err as { status?: number }).status || 500;
       return res.status(statusCode).json({
         error: {
           code: (err as { code?: string }).code || "INTERNAL_ERROR",

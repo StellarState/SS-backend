@@ -173,7 +173,7 @@ export class PaymentDistributorContractService {
       (sum, recipient) => sum + BigInt(recipient.amountStroops),
       0n
     );
-    const fee = (input.totalAmountStroops * BigInt(input.feeBps)) / 10_000n;
+    const fee = (recipientTotal * BigInt(input.feeBps)) / 10_000n;
     if (recipientTotal + fee > input.totalAmountStroops) {
       throw new Error("Payout recipients and protocol fee exceed the settlement total.");
     }

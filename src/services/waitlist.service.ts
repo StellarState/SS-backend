@@ -34,10 +34,7 @@ export class WaitlistService {
       query.where("w.status = :status", { status });
     }
 
-    const [entries, total] = await query
-      .skip(skip)
-      .take(pageSize)
-      .getManyAndCount();
+    const [entries, total] = await query.skip(skip).take(pageSize).getManyAndCount();
 
     return {
       entries,
@@ -71,10 +68,7 @@ export class WaitlistService {
   }
 
   async bulkApproveTop(count: number): Promise<WaitlistEntry[]> {
-    const entries = await orderWaitlistQueue(
-      this.repository.createQueryBuilder("w"),
-      "w",
-    )
+    const entries = await orderWaitlistQueue(this.repository.createQueryBuilder("w"), "w")
       .where("w.status = :status", { status: "pending" })
       .take(count)
       .getMany();

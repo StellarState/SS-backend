@@ -8,11 +8,7 @@ import {
   type UpdateEvent,
 } from "typeorm";
 import { EnumQuarantine } from "../models/EnumQuarantine.model";
-import {
-  VARCHAR_ENUMS,
-  isEnumValue,
-  requireEnumValue,
-} from "../utils/enum-validation";
+import { VARCHAR_ENUMS, isEnumValue, requireEnumValue } from "../utils/enum-validation";
 import { getCorrelationId } from "../observability/request-context";
 import { recordReliabilityMetric } from "../observability/reliability-metrics";
 import { logger } from "../observability/logger";
@@ -27,8 +23,7 @@ interface EnumColumnDescriptor {
 
 function getEnumColumns(metadata: EntityMetadata): EnumColumnDescriptor[] {
   return metadata.columns.flatMap((column) => {
-    const allowed =
-      column.enum ?? VARCHAR_ENUMS[metadata.tableName]?.[column.propertyName];
+    const allowed = column.enum ?? VARCHAR_ENUMS[metadata.tableName]?.[column.propertyName];
     return allowed ? [{ column, allowed: Array.from(allowed) }] : [];
   });
 }
@@ -112,9 +107,7 @@ export class EnumValidationSubscriber implements EntitySubscriberInterface {
       const correlationId = getCorrelationId() ?? randomUUID();
       const rawValue = formatRawValue(value);
       const id = createHash("sha256")
-        .update(
-          `${event.metadata.tableName}:${column.databaseName}:${recordId}:${rawValue}`
-        )
+        .update(`${event.metadata.tableName}:${column.databaseName}:${recordId}:${rawValue}`)
         .digest("hex");
 
       try {
@@ -141,9 +134,7 @@ export class EnumValidationSubscriber implements EntitySubscriberInterface {
         continue;
       }
 
-      if (column.isNullable) {
-        column.setEntityValue(entity, null);
-      }
+      column.setEntityValue(entity, null);
 
       recordReliabilityMetric("enum_quarantined_values");
       logger.warn("enum.projection.quarantined", {

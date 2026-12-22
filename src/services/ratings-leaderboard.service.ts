@@ -88,10 +88,7 @@ export class RatingsLeaderboardService {
    * Keys below minRatingCount threshold are excluded.
    * Result is cached with a 5-minute TTL.
    */
-  async getLeaderboard(
-    limit = 50,
-    minRatingCountOverride?: number
-  ): Promise<LeaderboardResult> {
+  async getLeaderboard(limit = 50, minRatingCountOverride?: number): Promise<LeaderboardResult> {
     const minRatingCount = this.getMinRatingCount(minRatingCountOverride);
     const cacheKey = `${LEADERBOARD_CACHE_KEY}:${limit}:${minRatingCount}`;
 

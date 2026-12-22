@@ -34,7 +34,7 @@ function parseBoundedInteger(
   name: string,
   min: number,
   max: number,
-  fallback: number,
+  fallback: number
 ): number {
   if (raw === undefined || raw.trim() === "") return fallback;
   const value = Number(raw);
@@ -50,13 +50,33 @@ function parseBoundedInteger(
  * `AUDIT_RETENTION_DAYS`, `AUDIT_RETENTION_BATCH_SIZE` and
  * `AUDIT_RETENTION_MAX_BATCHES`; see docs/AUDIT_LOG_RETENTION.md.
  */
-export function resolveAuditRetentionPolicy(env: NodeJS.ProcessEnv = process.env): AuditRetentionPolicy {
+export function resolveAuditRetentionPolicy(
+  env: NodeJS.ProcessEnv = process.env
+): AuditRetentionPolicy {
   const defaultDays =
     env.NODE_ENV === "production" ? PRODUCTION_RETENTION_DAYS : NON_PRODUCTION_RETENTION_DAYS;
   return {
-    retentionDays: parseBoundedInteger(env.AUDIT_RETENTION_DAYS, "AUDIT_RETENTION_DAYS", 1, 3650, defaultDays),
-    batchSize: parseBoundedInteger(env.AUDIT_RETENTION_BATCH_SIZE, "AUDIT_RETENTION_BATCH_SIZE", 1, 5000, 500),
-    maxBatches: parseBoundedInteger(env.AUDIT_RETENTION_MAX_BATCHES, "AUDIT_RETENTION_MAX_BATCHES", 1, 1000, 20),
+    retentionDays: parseBoundedInteger(
+      env.AUDIT_RETENTION_DAYS,
+      "AUDIT_RETENTION_DAYS",
+      1,
+      3650,
+      defaultDays
+    ),
+    batchSize: parseBoundedInteger(
+      env.AUDIT_RETENTION_BATCH_SIZE,
+      "AUDIT_RETENTION_BATCH_SIZE",
+      1,
+      5000,
+      500
+    ),
+    maxBatches: parseBoundedInteger(
+      env.AUDIT_RETENTION_MAX_BATCHES,
+      "AUDIT_RETENTION_MAX_BATCHES",
+      1,
+      1000,
+      20
+    ),
   };
 }
 
@@ -127,7 +147,7 @@ export function createTypeOrmPurgeBatch(dataSource: DataSource): PurgeBatch {
         )
         SELECT COUNT(*)::int AS deleted FROM removed
         `,
-        [cutoff, batchSize],
+        [cutoff, batchSize]
       );
       const deleted = rows[0]?.deleted ?? 0;
       if (deleted > 0) {
@@ -135,7 +155,7 @@ export function createTypeOrmPurgeBatch(dataSource: DataSource): PurgeBatch {
           `INSERT INTO audit_retention_deletions
              (run_id, batch_index, category, cutoff, deleted_count)
            VALUES ($1, $2, $3, $4, $5)`,
-          [runId, batchIndex, USER_AUDIT_CATEGORY, cutoff, deleted],
+          [runId, batchIndex, USER_AUDIT_CATEGORY, cutoff, deleted]
         );
       }
       return deleted;
@@ -144,7 +164,7 @@ export function createTypeOrmPurgeBatch(dataSource: DataSource): PurgeBatch {
 
 export async function placeAuditHold(
   dataSource: DataSource,
-  input: { subjectUserId: string; reason: string; placedByUserId: string | null },
+  input: { subjectUserId: string; reason: string; placedByUserId: string | null }
 ): Promise<AuditLogHold> {
   const reason = input.reason.trim();
   if (!reason) {
@@ -157,14 +177,14 @@ export async function placeAuditHold(
       placedByUserId: input.placedByUserId,
       reason,
       releasedAt: null,
-    }),
+    })
   );
 }
 
 export async function releaseAuditHold(
   dataSource: DataSource,
   holdId: string,
-  now: Date,
+  now: Date
 ): Promise<boolean> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(holdId)) {
     return false;

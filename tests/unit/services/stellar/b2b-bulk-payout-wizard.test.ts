@@ -30,10 +30,12 @@ describe("BulkPayoutWizard (Enterprise Bulk Affiliate Payout Distribution)", () 
       chunkSize: number;
     }> = {}
   ) {
+    const rpc = createMockRpc(overrides.rpcStatus ?? "SUCCESS");
     const _rpc = createMockRpc(overrides.rpcStatus ?? "SUCCESS");
     return new BulkPayoutWizard({
       contractId,
       rpcUrl,
+      server: rpc,
       networkPassphrase,
       platformSecretKey,
       feeRecipient,

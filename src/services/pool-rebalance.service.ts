@@ -173,11 +173,7 @@ export class PoolRebalanceService implements ContractEventHandler {
   }
 
   /** GET /pools/:pool_id/rebalances/history */
-  async getHistory(
-    poolId: string,
-    page = 1,
-    limit = 20,
-  ): Promise<RebalanceHistoryPage> {
+  async getHistory(poolId: string, page = 1, limit = 20): Promise<RebalanceHistoryPage> {
     const cacheKey = `history:${poolId}:${page}:${limit}`;
     const cached = this.getCached<RebalanceHistoryPage>(cacheKey);
     if (cached) return cached;
@@ -212,7 +208,7 @@ export class PoolRebalanceService implements ContractEventHandler {
 
 export function createPoolRebalanceService(
   dataSource: DataSource,
-  now?: () => Date,
+  now?: () => Date
 ): PoolRebalanceService {
   return new PoolRebalanceService(dataSource, now);
 }

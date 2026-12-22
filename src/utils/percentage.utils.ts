@@ -113,8 +113,5 @@ export function percentageNumber(
 
 /** Converts a percentage (e.g. `"5.00"` or `"5.25"`) to integer basis points. */
 export function percentageToBasisPoints(rate: PercentageInput): number {
-  return toDecimal(rate, "rate")
-    .times(100)
-    .toDecimalPlaces(0, PERCENTAGE_ROUNDING)
-    .toNumber();
+  return toDecimal(rate, "rate").times(100).toDecimalPlaces(0, PERCENTAGE_ROUNDING).toNumber();
 }

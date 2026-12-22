@@ -25,12 +25,14 @@ describe("InvestorInsightsService", () => {
         else rows.push(input);
         return input;
       }),
-      findOne: jest.fn(async ({ where }: any) => rows.find((row) =>
-        Object.entries(where).some(([key, value]) => row[key] === value),
-      ) ?? null),
-      find: jest.fn(async ({ where }: any) => rows.filter((row) =>
-        Object.entries(where).every(([key, value]) => row[key] === value),
-      )),
+      findOne: jest.fn(
+        async ({ where }: any) =>
+          rows.find((row) => Object.entries(where).some(([key, value]) => row[key] === value)) ??
+          null
+      ),
+      find: jest.fn(async ({ where }: any) =>
+        rows.filter((row) => Object.entries(where).every(([key, value]) => row[key] === value))
+      ),
     });
 
     repositories = new Map<any, any>([
@@ -47,7 +49,7 @@ describe("InvestorInsightsService", () => {
   function event(
     topic: string,
     data: Record<string, unknown>,
-    id = "event-1",
+    id = "event-1"
   ): DecodedSorobanEvent {
     return {
       id,
@@ -77,11 +79,13 @@ describe("InvestorInsightsService", () => {
     const service = new InvestorInsightsService(dataSource);
     expect((await service.getOnboardingBonus("G-wallet")).is_claimed).toBe(false);
 
-    await service.processEvent(event("OnboardingBonusClaimed", {
-      wallet: "G-wallet",
-      bonus_amount: "12.5000000",
-      invoice_id: "invoice-1",
-    }));
+    await service.processEvent(
+      event("OnboardingBonusClaimed", {
+        wallet: "G-wallet",
+        bonus_amount: "12.5000000",
+        invoice_id: "invoice-1",
+      })
+    );
 
     await expect(service.getOnboardingBonus("G-wallet")).resolves.toMatchObject({
       is_claimed: true,
@@ -93,10 +97,12 @@ describe("InvestorInsightsService", () => {
   it("records a zero adjustment when rating data is present without a bps adjustment", async () => {
     const service = new InvestorInsightsService(dataSource);
 
-    await service.processEvent(event("SettlementCompleted", {
-      invoice_id: "invoice-1",
-      basis_rating: "2.5",
-    }));
+    await service.processEvent(
+      event("SettlementCompleted", {
+        invoice_id: "invoice-1",
+        basis_rating: "2.5",
+      })
+    );
 
     await expect(service.getYieldAdjustment("invoice-1")).resolves.toMatchObject({
       adjustment_bps: 0,
@@ -107,10 +113,12 @@ describe("InvestorInsightsService", () => {
   it("indexes preference updates while keeping omitted notification types enabled", async () => {
     const service = new InvestorInsightsService(dataSource);
 
-    await service.processEvent(event("AlertPreferenceUpdated", {
-      wallet: "G-wallet",
-      preferences: { maturity: false },
-    }));
+    await service.processEvent(
+      event("AlertPreferenceUpdated", {
+        wallet: "G-wallet",
+        preferences: { maturity: false },
+      })
+    );
 
     await expect(service.getAlertPreferences("G-wallet")).resolves.toEqual({
       settlement: true,
@@ -131,12 +139,14 @@ describe("InvestorInsightsService", () => {
   it("preserves negative adjustment basis points in the settlement history", async () => {
     const service = new InvestorInsightsService(dataSource);
 
-    await service.processEvent(event("SettlementCompleted", {
-      invoice_id: "invoice-1",
-      adjustment_bps: -125,
-      basis_rating: "2.1",
-      adjusted_yield: "7.375",
-    }));
+    await service.processEvent(
+      event("SettlementCompleted", {
+        invoice_id: "invoice-1",
+        adjustment_bps: -125,
+        basis_rating: "2.1",
+        adjusted_yield: "7.375",
+      })
+    );
 
     await expect(service.getYieldAdjustmentHistory("invoice-1")).resolves.toMatchObject([
       { invoice_id: "invoice-1", adjustment_bps: -125, adjusted_yield: "7.375" },
@@ -149,7 +159,7 @@ describe("InvestorInsightsService", () => {
       dataSource,
       { notificationServiceUrl: "https://notify.example.test" },
       undefined,
-      request,
+      request
     );
 
     await service.processEvent(event("MaturityReached", { wallet: "G-wallet" }));
@@ -159,7 +169,7 @@ describe("InvestorInsightsService", () => {
       expect.objectContaining({
         method: "POST",
         body: expect.stringContaining('"event_type":"maturity"'),
-      }),
+      })
     );
   });
 });

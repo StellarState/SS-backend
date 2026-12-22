@@ -21,7 +21,13 @@ import { Transaction } from "../../src/models/Transaction.model";
 import { KYCVerification } from "../../src/models/KYCVerification.model";
 import { Notification } from "../../src/models/Notification.model";
 import { InvestorPayout } from "../../src/models/InvestorPayout.model";
-import { InvoiceStatus, InvestmentStatus, KYCStatus, UserType, NotificationType } from "../../src/types/enums";
+import {
+  InvoiceStatus,
+  InvestmentStatus,
+  KYCStatus,
+  UserType,
+  NotificationType,
+} from "../../src/types/enums";
 import { InvestorPayoutStatus } from "../../src/models/InvestorPayout.model";
 import { KycHistory } from "../../src/models/KycHistory.model";
 import { SecondaryListing } from "../../src/models/SecondaryListing.model";
@@ -51,7 +57,7 @@ function patchEntityMetadataForSQLite(): void {
 function createMockInvoiceEscrowContract(): InvoiceEscrowContractService {
   // Create a mock that simulates successful on-chain settlement
   const mockRpcServer = {
-    getAccount: jest.fn().mockResolvedValue({ 
+    getAccount: jest.fn().mockResolvedValue({
       accountId: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
       sequenceNumber: "1",
       balances: [],
@@ -62,18 +68,23 @@ function createMockInvoiceEscrowContract(): InvoiceEscrowContractService {
       numSubEntries: 0,
     }),
     prepareTransaction: jest.fn().mockImplementation(async (tx) => tx),
-    sendTransaction: jest.fn().mockResolvedValue({ status: "PENDING", hash: "mock-tx-hash-" + crypto.randomUUID() }),
+    sendTransaction: jest
+      .fn()
+      .mockResolvedValue({ status: "PENDING", hash: "mock-tx-hash-" + crypto.randomUUID() }),
     getTransaction: jest.fn().mockResolvedValue({ status: "SUCCESS", ledger: 12345 }),
   } as any;
 
-  return new InvoiceEscrowContractService({
-    contractId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
-    server: mockRpcServer,
-    networkPassphrase: "Test SDF Network ; September 2015",
-    platformSecretKey: "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-    confirmationPollMs: 0,
-    confirmationAttempts: 1,
-  }, logger);
+  return new InvoiceEscrowContractService(
+    {
+      contractId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+      server: mockRpcServer,
+      networkPassphrase: "Test SDF Network ; September 2015",
+      platformSecretKey: "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      confirmationPollMs: 0,
+      confirmationAttempts: 1,
+    },
+    logger
+  );
 }
 
 /**
@@ -124,33 +135,39 @@ describe("Admin Settlement Endpoint Integration", () => {
         shutdownTimeoutMs: 15000,
         rateLimit: { enabled: false, windowMs: 60000, max: 1000 },
       },
-      reconciliation: { enabled: false, intervalMs: 30000, batchSize: 25, gracePeriodMs: 60000, maxRuntimeMs: 10000 },
+      reconciliation: {
+        enabled: false,
+        intervalMs: 30000,
+        batchSize: 25,
+        gracePeriodMs: 60000,
+        maxRuntimeMs: 10000,
+      },
       stellar: { network: "testnet", networkPassphrase: "Test SDF Network ; September 2015" },
-      sorobanEscrow: { 
-        enabled: true, 
-        contractId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM", 
-        fundingMode: "wallet_xdr", 
+      sorobanEscrow: {
+        enabled: true,
+        contractId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+        fundingMode: "wallet_xdr",
         settlementMode: "wallet_xdr",
-        rpcUrl: "https://soroban-testnet.stellar.org"
+        rpcUrl: "https://soroban-testnet.stellar.org",
       },
       ipfs: {
         apiUrl: "https://ipfs.example.com",
         jwt: "test-ipfs-jwt",
         maxFileSizeMB: 10,
         allowedMimeTypes: ["application/pdf", "image/jpeg"],
-        uploadRateLimit: { windowMs: 15 * 60 * 1000, maxUploads: 10 }
+        uploadRateLimit: { windowMs: 15 * 60 * 1000, maxUploads: 10 },
       },
       kyc: {
         skipVerification: true,
-        webhookSecret: "test-kyc-webhook"
+        webhookSecret: "test-kyc-webhook",
       },
       admin: { apiKey: "test-admin-key", ipWhitelist: ["127.0.0.1", "::1"] },
       cache: {
         redisUrl: undefined,
         invoicesListTtlSeconds: 30,
         invoiceDetailTtlSeconds: 60,
-        enabled: true
-      }
+        enabled: true,
+      },
     } as unknown as AppConfig;
 
     patchEntityMetadataForSQLite();
@@ -181,9 +198,11 @@ describe("Admin Settlement Endpoint Integration", () => {
     await dataSource.initialize();
 
     const authService = createAuthService(dataSource, config);
-    
+
     const mockIPFSService = {
-      async uploadFile() { return { hash: "QmMockHash", size: 1024, timestamp: new Date().toISOString() }; }
+      async uploadFile() {
+        return { hash: "QmMockHash", size: 1024, timestamp: new Date().toISOString() };
+      },
     } as unknown as IPFSService;
 
     const invoiceService = createInvoiceService(dataSource, mockIPFSService);
@@ -211,7 +230,7 @@ describe("Admin Settlement Endpoint Integration", () => {
       logger,
       metricsEnabled: false,
     });
-    
+
     // Create seller
     const seller = new User();
     seller.id = crypto.randomUUID();
@@ -239,7 +258,7 @@ describe("Admin Settlement Endpoint Integration", () => {
       config.jwt.secret,
       { subject: sellerKeypair.publicKey(), expiresIn: "1h" }
     );
-    
+
     // Generate admin token with admin role. authenticateAdminJWT verifies with
     // ADMIN_JWT_SECRET, so the token must be signed with that secret.
     adminToken = jwt.sign(
@@ -315,7 +334,9 @@ describe("Admin Settlement Endpoint Integration", () => {
     expect(updatedInvoice?.status).toBe(InvoiceStatus.SETTLED);
 
     // Assert investor payouts were recorded
-    const payouts = await dataSource.getRepository(InvestorPayout).find({ where: { invoiceId: invoice.id } });
+    const payouts = await dataSource
+      .getRepository(InvestorPayout)
+      .find({ where: { invoiceId: invoice.id } });
     expect(payouts.length).toBe(3);
     for (const payout of payouts) {
       expect(payout.status).toBe(InvestorPayoutStatus.COMPLETED);
@@ -324,14 +345,18 @@ describe("Admin Settlement Endpoint Integration", () => {
     }
 
     // Assert investments updated
-    const investments = await dataSource.getRepository(Investment).find({ where: { invoiceId: invoice.id } });
+    const investments = await dataSource
+      .getRepository(Investment)
+      .find({ where: { invoiceId: invoice.id } });
     for (const inv of investments) {
       expect(inv.status).toBe(InvestmentStatus.SETTLED);
       expect(Number(inv.actualReturn)).toBe(3000);
     }
 
     // Assert notifications created
-    const notifications = await dataSource.getRepository(Notification).find({ where: { type: NotificationType.PAYMENT } });
+    const notifications = await dataSource
+      .getRepository(Notification)
+      .find({ where: { type: NotificationType.PAYMENT } });
     expect(notifications.length).toBe(3);
   });
 
@@ -500,7 +525,7 @@ describe("Admin Settlement Endpoint Integration", () => {
   it("should return 502 when on-chain settlement fails", async () => {
     // Create a new mock that simulates on-chain failure
     const mockRpcServerFail = {
-      getAccount: jest.fn().mockResolvedValue({ 
+      getAccount: jest.fn().mockResolvedValue({
         accountId: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
         sequenceNumber: "1",
         balances: [],
@@ -511,18 +536,25 @@ describe("Admin Settlement Endpoint Integration", () => {
         numSubEntries: 0,
       }),
       prepareTransaction: jest.fn().mockImplementation(async (tx) => tx),
-      sendTransaction: jest.fn().mockResolvedValue({ status: "ERROR", hash: "mock-tx-hash-fail", errorResult: "tx_failed" }),
+      sendTransaction: jest.fn().mockResolvedValue({
+        status: "ERROR",
+        hash: "mock-tx-hash-fail",
+        errorResult: "tx_failed",
+      }),
       getTransaction: jest.fn().mockResolvedValue({ status: "FAILED", ledger: 12345 }),
     } as any;
 
-    const failingInvoiceEscrowContract = new InvoiceEscrowContractService({
-      contractId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
-      server: mockRpcServerFail,
-      networkPassphrase: "Test SDF Network ; September 2015",
-      platformSecretKey: "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-      confirmationPollMs: 0,
-      confirmationAttempts: 1,
-    }, logger);
+    const failingInvoiceEscrowContract = new InvoiceEscrowContractService(
+      {
+        contractId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+        server: mockRpcServerFail,
+        networkPassphrase: "Test SDF Network ; September 2015",
+        platformSecretKey: "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        confirmationPollMs: 0,
+        confirmationAttempts: 1,
+      },
+      logger
+    );
 
     const notificationService = createNotificationService(dataSource);
     const failingAdminSettlementService = createAdminSettlementService(
@@ -534,7 +566,9 @@ describe("Admin Settlement Endpoint Integration", () => {
     const failingApp = createApp({
       authService: createAuthService(dataSource, config),
       invoiceService: createInvoiceService(dataSource, {
-        async uploadFile() { return { hash: "QmMockHash", size: 1024, timestamp: new Date().toISOString() }; }
+        async uploadFile() {
+          return { hash: "QmMockHash", size: 1024, timestamp: new Date().toISOString() };
+        },
       } as unknown as IPFSService),
       investmentService: createInvestmentService(dataSource),
       settlementService: createSettlementService(dataSource),
@@ -574,7 +608,9 @@ describe("Admin Settlement Endpoint Integration", () => {
     expect(updatedInvoice?.status).toBe(InvoiceStatus.FUNDED);
 
     // No investor payouts should be recorded
-    const payouts = await dataSource.getRepository(InvestorPayout).find({ where: { invoiceId: invoice.id } });
+    const payouts = await dataSource
+      .getRepository(InvestorPayout)
+      .find({ where: { invoiceId: invoice.id } });
     expect(payouts.length).toBe(0);
   });
 });

@@ -374,7 +374,7 @@ describe("NotificationJobStore ownership and retention", () => {
         now: new Date(claimedAt.getTime() + 500),
         limit: 1,
         leaseMs: 1_000,
-      }),
+      })
     ).toHaveLength(0);
 
     const [reclaimed] = await jobs.claimDue({

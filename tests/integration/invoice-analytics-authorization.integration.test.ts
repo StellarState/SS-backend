@@ -76,9 +76,20 @@ describe("Integration: Invoice Token Holders Authorization", () => {
         shutdownTimeoutMs: 15000,
         rateLimit: { enabled: false, windowMs: 60000, max: 1000 },
       },
-      reconciliation: { enabled: false, intervalMs: 30000, batchSize: 25, gracePeriodMs: 60000, maxRuntimeMs: 10000 },
+      reconciliation: {
+        enabled: false,
+        intervalMs: 30000,
+        batchSize: 25,
+        gracePeriodMs: 60000,
+        maxRuntimeMs: 10000,
+      },
       stellar: { network: "testnet", networkPassphrase: "Test SDF Network ; September 2015" },
-      sorobanEscrow: { enabled: false, contractId: null, fundingMode: "wallet_xdr", settlementMode: "wallet_xdr" },
+      sorobanEscrow: {
+        enabled: false,
+        contractId: null,
+        fundingMode: "wallet_xdr",
+        settlementMode: "wallet_xdr",
+      },
       admin: { apiKey: "test-admin-key" },
       ipfs: {
         pinataJwt: "test",
@@ -109,8 +120,12 @@ describe("Integration: Invoice Token Holders Authorization", () => {
     const userRepo = dataSource.getRepository(User);
     const invoiceRepo = dataSource.getRepository(Invoice);
 
-    const sellerA = await userRepo.save(userRepo.create({ stellarAddress: "GA-SELLER-A", isKycVerified: true }));
-    const sellerB = await userRepo.save(userRepo.create({ stellarAddress: "GA-SELLER-B", isKycVerified: true }));
+    const sellerA = await userRepo.save(
+      userRepo.create({ stellarAddress: "GA-SELLER-A", isKycVerified: true })
+    );
+    const sellerB = await userRepo.save(
+      userRepo.create({ stellarAddress: "GA-SELLER-B", isKycVerified: true })
+    );
 
     const invoice = await invoiceRepo.save(
       invoiceRepo.create({
@@ -126,7 +141,10 @@ describe("Integration: Invoice Token Holders Authorization", () => {
       })
     );
 
-    const tokenB = authService.generateToken({ id: sellerB.id, stellarAddress: sellerB.stellarAddress });
+    const tokenB = authService.generateToken({
+      id: sellerB.id,
+      stellarAddress: sellerB.stellarAddress,
+    });
 
     const res = await request(app)
       .get(`/api/v1/invoices/${invoice.id}/tokens`)
@@ -140,7 +158,9 @@ describe("Integration: Invoice Token Holders Authorization", () => {
     const userRepo = dataSource.getRepository(User);
     const invoiceRepo = dataSource.getRepository(Invoice);
 
-    const sellerA = await userRepo.save(userRepo.create({ stellarAddress: "GA-SELLER-A2", isKycVerified: true }));
+    const sellerA = await userRepo.save(
+      userRepo.create({ stellarAddress: "GA-SELLER-A2", isKycVerified: true })
+    );
 
     const invoice = await invoiceRepo.save(
       invoiceRepo.create({
@@ -156,7 +176,10 @@ describe("Integration: Invoice Token Holders Authorization", () => {
       })
     );
 
-    const tokenA = authService.generateToken({ id: sellerA.id, stellarAddress: sellerA.stellarAddress });
+    const tokenA = authService.generateToken({
+      id: sellerA.id,
+      stellarAddress: sellerA.stellarAddress,
+    });
 
     const res = await request(app)
       .get(`/api/v1/invoices/${invoice.id}/tokens`)
@@ -171,7 +194,9 @@ describe("Integration: Invoice Token Holders Authorization", () => {
     const userRepo = dataSource.getRepository(User);
     const invoiceRepo = dataSource.getRepository(Invoice);
 
-    const sellerA = await userRepo.save(userRepo.create({ stellarAddress: "GA-SELLER-A3", isKycVerified: true }));
+    const sellerA = await userRepo.save(
+      userRepo.create({ stellarAddress: "GA-SELLER-A3", isKycVerified: true })
+    );
 
     const invoice = await invoiceRepo.save(
       invoiceRepo.create({

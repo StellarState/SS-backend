@@ -109,6 +109,7 @@ function seedPublishableInvoice(repo: InMemoryInvoiceRepository, seller: User): 
     dueDate: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
     ipfsHash: "QmValidDocumentHash",
     riskScore: null,
+    uploadComplete: true,
     status: InvoiceStatus.DRAFT,
     smartContractId: null,
     rejectionReason: null,

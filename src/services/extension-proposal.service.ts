@@ -63,7 +63,7 @@ export class ExtensionProposalService {
        FROM extension_proposals
        WHERE invoice_id = $1 AND status = 'active'
        ORDER BY created_at DESC LIMIT 1`,
-      [invoiceId],
+      [invoiceId]
     )) as ExtensionProposalRow[];
 
     if (!rows.length) return null;
@@ -81,7 +81,7 @@ export class ExtensionProposalService {
     const rows = (await this.dataSource.query(
       `SELECT wallet, vote, weight, voted_at
        FROM extension_votes WHERE invoice_id = $1 AND wallet = $2`,
-      [invoiceId, wallet],
+      [invoiceId, wallet]
     )) as ExtensionVoteRow[];
 
     if (!rows.length) return null;
@@ -108,7 +108,7 @@ export class ExtensionProposalService {
        FROM extension_proposals
        WHERE invoice_id = $1 AND status IN ('completed', 'rejected')
        ORDER BY created_at DESC`,
-      [invoiceId],
+      [invoiceId]
     )) as ExtensionProposalRow[];
 
     const proposals = rows.map((row) => this.mapProposal(row));

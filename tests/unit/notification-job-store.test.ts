@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { DataSource, getMetadataArgsStorage } from "typeorm";
 import { NotificationDispatchJob } from "../../src/models/NotificationDispatchJob.model";
+import { NotificationDeadLetterAudit } from "../../src/models/NotificationDeadLetterAudit.model";
 import { TypeOrmNotificationJobStore } from "../../src/services/notification-job-store.service";
 
 const invoice = { id: "inv-1", sellerId: "seller-1", invoiceNumber: "INV-001" };
@@ -28,7 +29,7 @@ describe("TypeOrmNotificationJobStore", () => {
     dataSource = new DataSource({
       type: "sqlite",
       database: ":memory:",
-      entities: [NotificationDispatchJob],
+      entities: [NotificationDispatchJob, NotificationDeadLetterAudit],
       synchronize: true,
       logging: false,
     });
@@ -83,9 +84,9 @@ describe("TypeOrmNotificationJobStore", () => {
     expect(await store.reschedule("evt", "a", 1, retryAt, "db unavailable")).toBe(true);
 
     const replacement = new TypeOrmNotificationJobStore(dataSource);
-    expect(await replacement.claimDue({ workerId: "b", now, limit: 1, leaseMs: 60_000 })).toHaveLength(
-      0
-    );
+    expect(
+      await replacement.claimDue({ workerId: "b", now, limit: 1, leaseMs: 60_000 })
+    ).toHaveLength(0);
     expect(await replacement.nextRunAt(60_000)).toEqual(retryAt);
 
     const [second] = await replacement.claimDue({
@@ -138,8 +139,16 @@ describe("TypeOrmNotificationJobStore", () => {
   it("reports queue depth and oldest-pending age across pending, processing and dead jobs (#1011)", async () => {
     const now = new Date("2026-01-01T00:00:00.000Z");
 
-    await store.create({ eventId: "evt-pending-old", event, nextAttemptAt: new Date(now.getTime() - 120_000) });
-    await store.create({ eventId: "evt-pending-new", event, nextAttemptAt: new Date(now.getTime() - 10_000) });
+    await store.create({
+      eventId: "evt-pending-old",
+      event,
+      nextAttemptAt: new Date(now.getTime() - 120_000),
+    });
+    await store.create({
+      eventId: "evt-pending-new",
+      event,
+      nextAttemptAt: new Date(now.getTime() - 10_000),
+    });
 
     const empty = await store.getQueueStats(now);
     expect(empty).toEqual({

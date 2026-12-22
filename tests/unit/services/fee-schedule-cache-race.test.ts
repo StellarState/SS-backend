@@ -90,7 +90,11 @@ describe("FeeScheduleService - Cache Invalidation Race Condition (#714)", () => 
 
       // Step 4: Demonstrate that an unguarded setex WOULD have repopulated the cache with stale rates
       // (This documents the bug behavior described in #714)
-      await redisClient.setex(FEE_SCHEDULE_CACHE_KEY, FEE_SCHEDULE_CACHE_TTL, JSON.stringify(dtoV1));
+      await redisClient.setex(
+        FEE_SCHEDULE_CACHE_KEY,
+        FEE_SCHEDULE_CACHE_TTL,
+        JSON.stringify(dtoV1)
+      );
       const unguardedPolluted = await redisClient.get(FEE_SCHEDULE_CACHE_KEY);
       expect(JSON.parse(unguardedPolluted!).investmentFeeBps).toBe(100); // Polluted with stale rate!
 

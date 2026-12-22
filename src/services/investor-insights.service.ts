@@ -8,7 +8,13 @@ import { logger as globalLogger } from "../observability/logger";
 import type { DecodedSorobanEvent } from "../types/soroban.types";
 import { HttpError, PublicAppError } from "../utils/http-error";
 import { InvalidLedgerTimeError, parseLedgerTime, processingLagMs } from "../lib/ledger-time";
-import { Address, rpc as SorobanRpc, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
+import {
+  Address,
+  rpc as SorobanRpc,
+  nativeToScVal,
+  scValToNative,
+  xdr,
+} from "@stellar/stellar-sdk";
 import {
   ALERT_EVENTS,
   ALERT_VARIABLE_CONTRACT,
@@ -32,7 +38,11 @@ type AlertKind = AlertEvent;
 /** Boolean column backing each event's on/off switch. */
 const ENABLED_COLUMN: Record<
   AlertEvent,
-  "settlementEnabled" | "kycExpiryEnabled" | "watchlistChangeEnabled" | "autoInvestEnabled" | "maturityEnabled"
+  | "settlementEnabled"
+  | "kycExpiryEnabled"
+  | "watchlistChangeEnabled"
+  | "autoInvestEnabled"
+  | "maturityEnabled"
 > = {
   settlement: "settlementEnabled",
   kyc_expiry: "kycExpiryEnabled",
@@ -134,7 +144,7 @@ function dataObject(value: unknown): Record<string, unknown> {
     return Object.fromEntries(value.map((entry, index) => [String(index), entry]));
   }
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
+    ? (value as Record<string, unknown>)
     : {};
 }
 
@@ -150,7 +160,7 @@ function valueFrom(
   data: Record<string, unknown>,
   aliases: string[],
   topics: unknown[],
-  topicIndex: number,
+  topicIndex: number
 ): unknown {
   for (const alias of aliases) {
     if (data[alias] !== undefined && data[alias] !== null) return data[alias];
@@ -176,16 +186,16 @@ function detectAlertKind(topic: string): AlertKind | null {
     normalized.includes("settled") ||
     normalized.startsWith("settle") ||
     normalized.includes("paymentrecorded")
-  ) return "settlement";
+  )
+    return "settlement";
   if (
     normalized.includes("kycexpiry") ||
     normalized.includes("kycexpired") ||
     normalized.includes("kycexpiration")
-  ) return "kyc_expiry";
-  if (
-    normalized.includes("watchlistchange") ||
-    normalized.includes("watchlistupdated")
-  ) return "watchlist_change";
+  )
+    return "kyc_expiry";
+  if (normalized.includes("watchlistchange") || normalized.includes("watchlistupdated"))
+    return "watchlist_change";
   if (normalized.includes("autoinvest")) return "auto_invest";
   if (normalized.includes("maturity") || normalized.includes("matured")) return "maturity";
   return null;
@@ -199,7 +209,7 @@ function detectAlertKind(topic: string): AlertKind | null {
 export function alertVariablesFromEvent(
   kind: AlertKind,
   data: Record<string, unknown>,
-  wallet: string,
+  wallet: string
 ): Record<string, string> {
   const variables: Record<string, string> = {};
   for (const name of Object.keys(ALERT_VARIABLE_CONTRACT[kind])) {
@@ -231,7 +241,7 @@ export class InvestorInsightsService {
     private readonly dataSource: DataSource,
     private readonly config: InvestorInsightsConfig = {},
     logger: AppLogger = globalLogger,
-    private readonly request: typeof fetch = fetch,
+    private readonly request: typeof fetch = fetch
   ) {
     this.logger = logger;
     if (config.rpcUrl) {
@@ -245,7 +255,9 @@ export class InvestorInsightsService {
     const cached = this.readCache(this.onboardingCache, wallet);
     if (cached) return cached;
 
-    const bonus = await this.dataSource.getRepository(OnboardingBonus).findOne({ where: { wallet } });
+    const bonus = await this.dataSource
+      .getRepository(OnboardingBonus)
+      .findOne({ where: { wallet } });
     const status: OnboardingBonusStatus = bonus
       ? {
           is_claimed: true,
@@ -262,7 +274,9 @@ export class InvestorInsightsService {
     const cached = this.readCache(this.preferenceCache, wallet);
     if (cached) return cached;
 
-    const preferences = await this.dataSource.getRepository(AlertPreference).findOne({ where: { wallet } });
+    const preferences = await this.dataSource
+      .getRepository(AlertPreference)
+      .findOne({ where: { wallet } });
     const view: AlertPreferencesView = preferences
       ? {
           settlement: preferences.settlementEnabled,
@@ -293,7 +307,12 @@ export class InvestorInsightsService {
   async updateAlertPreferences(wallet: string, input: unknown): Promise<AlertPreferencesView> {
     const result = validateAlertPreferenceUpdate(input);
     if (!result.ok) {
-      throw new PublicAppError(422, "Invalid alert preferences.", "VALIDATION_ERROR", result.errors);
+      throw new PublicAppError(
+        422,
+        "Invalid alert preferences.",
+        "VALIDATION_ERROR",
+        result.errors
+      );
     }
 
     const repository = this.dataSource.getRepository(AlertPreference);
@@ -397,11 +416,12 @@ export class InvestorInsightsService {
         contract: contractAddress,
         key: nativeToScVal(this.config.bonusPoolStorageKey ?? "pool_balance", { type: "symbol" }),
         durability: xdr.ContractDataDurability.persistent(),
-      }),
+      })
     );
     const result = await this.rpcServer.getLedgerEntries(ledgerKey);
     const storedEntry = result.entries[0];
-    if (!storedEntry) throw new HttpError(404, "Onboarding bonus pool balance was not found on-chain.");
+    if (!storedEntry)
+      throw new HttpError(404, "Onboarding bonus pool balance was not found on-chain.");
     const entry = storedEntry.val.contractData().val();
     const balance = scValToNative(entry);
     const parsed = scalarString(balance);
@@ -445,13 +465,17 @@ export class InvestorInsightsService {
     event: DecodedSorobanEvent,
     data: Record<string, unknown>,
     topics: unknown[],
-    eventId: string,
+    eventId: string
   ): Promise<void> {
-    const wallet = scalarString(valueFrom(data, ["wallet", "investor", "investor_wallet", "claimer"], topics, 1));
+    const wallet = scalarString(
+      valueFrom(data, ["wallet", "investor", "investor_wallet", "claimer"], topics, 1)
+    );
     const amount = scalarString(valueFrom(data, ["bonus_amount", "amount"], topics, 2));
     const invoiceValue = valueFrom(data, ["invoice_id", "invoice"], topics, 3);
     if (!wallet || amount === null || !Number.isFinite(Number(amount)) || Number(amount) < 0) {
-      throw new Error(`OnboardingBonusClaimed event ${eventId} is missing a valid wallet or bonus amount.`);
+      throw new Error(
+        `OnboardingBonusClaimed event ${eventId} is missing a valid wallet or bonus amount.`
+      );
     }
 
     const claimedAtValue = scalarString(data.claimed_at ?? data.claimedAt) ?? event.ledgerClosedAt;
@@ -461,14 +485,16 @@ export class InvestorInsightsService {
     }
     const repository = this.dataSource.getRepository(OnboardingBonus);
     const existing = await repository.findOne({ where: [{ wallet }, { eventId }] });
-    await repository.save(repository.create({
-      ...(existing ?? {}),
-      wallet,
-      bonusAmount: amount,
-      invoiceId: scalarString(invoiceValue),
-      claimedAt,
-      eventId,
-    }));
+    await repository.save(
+      repository.create({
+        ...(existing ?? {}),
+        wallet,
+        bonusAmount: amount,
+        invoiceId: scalarString(invoiceValue),
+        claimedAt,
+        eventId,
+      })
+    );
     this.onboardingCache.delete(wallet);
   }
 
@@ -476,7 +502,7 @@ export class InvestorInsightsService {
     event: DecodedSorobanEvent,
     data: Record<string, unknown>,
     topics: unknown[],
-    eventId: string,
+    eventId: string
   ): Promise<void> {
     const wallet = scalarString(valueFrom(data, ["wallet", "investor", "owner"], topics, 1));
     if (!wallet) throw new Error(`AlertPreferenceUpdated event ${eventId} is missing its wallet.`);
@@ -494,11 +520,31 @@ export class InvestorInsightsService {
     const preference = repository.create({
       ...(existing ?? {}),
       wallet,
-      settlementEnabled: this.booleanPreference(values, ["settlement", "settlements", "settlement_enabled"], existing?.settlementEnabled),
-      kycExpiryEnabled: this.booleanPreference(values, ["kyc_expiry", "kyc_expired", "kyc_expiry_enabled"], existing?.kycExpiryEnabled),
-      watchlistChangeEnabled: this.booleanPreference(values, ["watchlist_change", "watchlist", "watchlist_change_enabled"], existing?.watchlistChangeEnabled),
-      autoInvestEnabled: this.booleanPreference(values, ["auto_invest", "auto_invest_enabled"], existing?.autoInvestEnabled),
-      maturityEnabled: this.booleanPreference(values, ["maturity", "maturity_enabled"], existing?.maturityEnabled),
+      settlementEnabled: this.booleanPreference(
+        values,
+        ["settlement", "settlements", "settlement_enabled"],
+        existing?.settlementEnabled
+      ),
+      kycExpiryEnabled: this.booleanPreference(
+        values,
+        ["kyc_expiry", "kyc_expired", "kyc_expiry_enabled"],
+        existing?.kycExpiryEnabled
+      ),
+      watchlistChangeEnabled: this.booleanPreference(
+        values,
+        ["watchlist_change", "watchlist", "watchlist_change_enabled"],
+        existing?.watchlistChangeEnabled
+      ),
+      autoInvestEnabled: this.booleanPreference(
+        values,
+        ["auto_invest", "auto_invest_enabled"],
+        existing?.autoInvestEnabled
+      ),
+      maturityEnabled: this.booleanPreference(
+        values,
+        ["maturity", "maturity_enabled"],
+        existing?.maturityEnabled
+      ),
       eventId,
     });
     await repository.save(preference);
@@ -509,14 +555,24 @@ export class InvestorInsightsService {
     event: DecodedSorobanEvent,
     data: Record<string, unknown>,
     topics: unknown[],
-    eventId: string,
+    eventId: string
   ): Promise<void> {
     const invoiceId = scalarString(valueFrom(data, ["invoice_id", "invoice"], topics, 1));
     if (!invoiceId) return;
 
-    const adjustmentValue = valueFrom(data, ["adjustment_bps", "yield_adjustment_bps", "bps"], topics, 2);
+    const adjustmentValue = valueFrom(
+      data,
+      ["adjustment_bps", "yield_adjustment_bps", "bps"],
+      topics,
+      2
+    );
     const basisRatingValue = valueFrom(data, ["basis_rating", "rating"], topics, 3);
-    const adjustedYieldValue = valueFrom(data, ["adjusted_yield", "yield_after_adjustment"], topics, 4);
+    const adjustedYieldValue = valueFrom(
+      data,
+      ["adjusted_yield", "yield_after_adjustment"],
+      topics,
+      4
+    );
     const adjustmentBps = adjustmentValue === undefined ? 0 : Number(adjustmentValue);
     if (!Number.isInteger(adjustmentBps)) {
       throw new Error(`Settlement event ${eventId} has invalid adjustment basis points.`);
@@ -527,19 +583,21 @@ export class InvestorInsightsService {
     if (!ledgerTime.ok) throw new InvalidLedgerTimeError(eventId, ledgerTime.reason);
     const repository = this.dataSource.getRepository(YieldAdjustment);
     const existing = await repository.findOne({ where: { settlementEventId: eventId } });
-    await repository.save(repository.create({
-      ...(existing ?? {}),
-      invoiceId,
-      settlementEventId: eventId,
-      adjustmentBps,
-      basisRating: scalarString(basisRatingValue),
-      adjustedYield: scalarString(adjustedYieldValue),
-      // Issue #812: authoritative timestamps survive replays. settledAt is the
-      // ledger time recorded first; processedAt is the first projection time.
-      settledAt: existing?.settledAt ?? ledgerTime.value,
-      processedAt: existing?.processedAt ?? new Date(),
-      transactionHash: event.txHash,
-    }));
+    await repository.save(
+      repository.create({
+        ...(existing ?? {}),
+        invoiceId,
+        settlementEventId: eventId,
+        adjustmentBps,
+        basisRating: scalarString(basisRatingValue),
+        adjustedYield: scalarString(adjustedYieldValue),
+        // Issue #812: authoritative timestamps survive replays. settledAt is the
+        // ledger time recorded first; processedAt is the first projection time.
+        settledAt: existing?.settledAt ?? ledgerTime.value,
+        processedAt: existing?.processedAt ?? new Date(),
+        transactionHash: event.txHash,
+      })
+    );
     this.currentYieldCache.delete(invoiceId);
     this.yieldHistoryCache.delete(invoiceId);
   }
@@ -548,14 +606,16 @@ export class InvestorInsightsService {
     event: DecodedSorobanEvent,
     data: Record<string, unknown>,
     topics: unknown[],
-    kind: AlertKind,
+    kind: AlertKind
   ): Promise<void> {
-    const primaryWallet = scalarString(valueFrom(
-      data,
-      ["wallet", "investor", "investor_wallet", "owner", "user"],
-      kind === "settlement" ? [] : topics,
-      1,
-    ));
+    const primaryWallet = scalarString(
+      valueFrom(
+        data,
+        ["wallet", "investor", "investor_wallet", "owner", "user"],
+        kind === "settlement" ? [] : topics,
+        1
+      )
+    );
     const listedWallets = Array.isArray(data.wallets)
       ? data.wallets.map(scalarString).filter((wallet): wallet is string => wallet !== null)
       : [];
@@ -567,9 +627,12 @@ export class InvestorInsightsService {
           where: { invoiceId },
           relations: { investor: true },
         });
-        wallets = [...wallets, ...investments
-          .map((investment) => investment.investor?.stellarAddress)
-          .filter((wallet): wallet is string => Boolean(wallet))];
+        wallets = [
+          ...wallets,
+          ...investments
+            .map((investment) => investment.investor?.stellarAddress)
+            .filter((wallet): wallet is string => Boolean(wallet)),
+        ];
       }
     }
     if (wallets.length === 0) return;
@@ -578,48 +641,58 @@ export class InvestorInsightsService {
       throw new Error("NOTIFICATION_SERVICE_URL is required to dispatch opted-in investor alerts.");
     }
 
-    await Promise.all([...new Set(wallets)].map(async (wallet) => {
-      const preferences = await this.getAlertPreferences(wallet);
-      if (!preferences[preferenceFor(kind)]) return;
-      const rendered = this.renderForDelivery(kind, preferences.channels[kind], data, wallet, event.id);
-      if (rendered.length === 0) return;
-      try {
-        const response = await this.request(notificationServiceUrl, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "idempotency-key": `${event.id}:${wallet}`,
-            ...(this.config.notificationServiceToken
-              ? { authorization: `Bearer ${this.config.notificationServiceToken}` }
-              : {}),
-          },
-          body: JSON.stringify({
-            wallet,
-            event_type: kind,
-            event: {
-              id: event.id,
-              topic: event.topic,
-              transaction_hash: event.txHash,
-              ledger: event.ledger,
-              data: event.data,
+    await Promise.all(
+      [...new Set(wallets)].map(async (wallet) => {
+        const preferences = await this.getAlertPreferences(wallet);
+        if (!preferences[preferenceFor(kind)]) return;
+        const rendered = this.renderForDelivery(
+          kind,
+          preferences.channels[kind],
+          data,
+          wallet,
+          event.id
+        );
+        if (rendered.length === 0) return;
+        try {
+          const response = await this.request(notificationServiceUrl, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "idempotency-key": `${event.id}:${wallet}`,
+              ...(this.config.notificationServiceToken
+                ? { authorization: `Bearer ${this.config.notificationServiceToken}` }
+                : {}),
             },
-            channels: rendered.map((message) => message.channel),
-            rendered,
-          }),
-          signal: AbortSignal.timeout(4_500),
-        });
-        if (!response.ok) {
-          throw new Error(`Notification service returned HTTP ${response.status} for ${event.id}.`);
+            body: JSON.stringify({
+              wallet,
+              event_type: kind,
+              event: {
+                id: event.id,
+                topic: event.topic,
+                transaction_hash: event.txHash,
+                ledger: event.ledger,
+                data: event.data,
+              },
+              channels: rendered.map((message) => message.channel),
+              rendered,
+            }),
+            signal: AbortSignal.timeout(4_500),
+          });
+          if (!response.ok) {
+            throw new Error(
+              `Notification service returned HTTP ${response.status} for ${event.id}.`
+            );
+          }
+        } catch (error) {
+          this.logger.error("Investor alert dispatch failed", {
+            eventId: event.id,
+            eventType: kind,
+            error,
+          });
+          throw error;
         }
-      } catch (error) {
-        this.logger.error("Investor alert dispatch failed", {
-          eventId: event.id,
-          eventType: kind,
-          error,
-        });
-        throw error;
-      }
-    }));
+      })
+    );
   }
 
   /**
@@ -633,7 +706,7 @@ export class InvestorInsightsService {
     channels: NotificationChannel[],
     data: Record<string, unknown>,
     wallet: string,
-    eventId: string,
+    eventId: string
   ): RenderedNotification[] {
     const variables = alertVariablesFromEvent(kind, data, wallet);
     const rendered: RenderedNotification[] = [];
@@ -655,7 +728,7 @@ export class InvestorInsightsService {
   private booleanPreference(
     source: Record<string, unknown>,
     keys: string[],
-    fallback: boolean | undefined,
+    fallback: boolean | undefined
   ): boolean {
     for (const key of keys) {
       if (typeof source[key] === "boolean") return source[key] as boolean;
@@ -690,7 +763,7 @@ export class InvestorInsightsService {
     cache: Map<string, CachedValue<T>>,
     key: string,
     value: T,
-    ttl: number,
+    ttl: number
   ): void {
     cache.set(key, { value, expiresAt: Date.now() + ttl });
   }
@@ -699,7 +772,7 @@ export class InvestorInsightsService {
 export function createInvestorInsightsService(
   dataSource: DataSource,
   config?: InvestorInsightsConfig,
-  logger?: AppLogger,
+  logger?: AppLogger
 ): InvestorInsightsService {
   return new InvestorInsightsService(dataSource, config, logger);
 }

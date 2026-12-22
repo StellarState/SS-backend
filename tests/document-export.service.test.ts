@@ -47,36 +47,51 @@ describe("DocumentExportService", () => {
         return job;
       },
       findOneBy: async (criteria: Record<string, unknown>) =>
-        rows.find((job) => Object.entries(criteria).every(([key, value]) => job[key as keyof DocumentExportJob] === value)) ?? null,
+        rows.find((job) =>
+          Object.entries(criteria).every(
+            ([key, value]) => job[key as keyof DocumentExportJob] === value
+          )
+        ) ?? null,
       findOneByOrFail: async (criteria: Record<string, unknown>) => {
         const job = rows.find((candidate) =>
-          Object.entries(criteria).every(([key, value]) => candidate[key as keyof DocumentExportJob] === value));
+          Object.entries(criteria).every(
+            ([key, value]) => candidate[key as keyof DocumentExportJob] === value
+          )
+        );
         if (!job) throw new Error("job not found");
         return job;
       },
-      find: async () => rows.filter((job) =>
-        (job.status === "running" && (job.leaseExpiresAt?.getTime() ?? Infinity) <= Date.now()) ||
-        ((job.status === "completed" || job.status === "failed" || job.status === "cancelled") &&
-          (job.expiresAt?.getTime() ?? Infinity) <= Date.now())
-      ),
+      find: async () =>
+        rows.filter(
+          (job) =>
+            (job.status === "running" &&
+              (job.leaseExpiresAt?.getTime() ?? Infinity) <= Date.now()) ||
+            ((job.status === "completed" ||
+              job.status === "failed" ||
+              job.status === "cancelled") &&
+              (job.expiresAt?.getTime() ?? Infinity) <= Date.now())
+        ),
       update: async (criteria: Record<string, unknown>, changes: Partial<DocumentExportJob>) => {
-        const job = rows.find((candidate) =>
-          candidate.id === criteria.id &&
-          (criteria.status === undefined || candidate.status === criteria.status) &&
-          (criteria.requesterId === undefined || candidate.requesterId === criteria.requesterId) &&
-          (criteria.leaseOwner === undefined || candidate.leaseOwner === criteria.leaseOwner) &&
-          (criteria.leaseExpiresAt === undefined ||
-            (candidate.leaseExpiresAt?.getTime() ?? Infinity) <= Date.now())
+        const job = rows.find(
+          (candidate) =>
+            candidate.id === criteria.id &&
+            (criteria.status === undefined || candidate.status === criteria.status) &&
+            (criteria.requesterId === undefined ||
+              candidate.requesterId === criteria.requesterId) &&
+            (criteria.leaseOwner === undefined || candidate.leaseOwner === criteria.leaseOwner) &&
+            (criteria.leaseExpiresAt === undefined ||
+              (candidate.leaseExpiresAt?.getTime() ?? Infinity) <= Date.now())
         );
         if (!job) return { affected: 0 };
         Object.assign(job, changes, { updatedAt: new Date() });
         return { affected: 1 };
       },
       delete: async (criteria: Record<string, unknown>) => {
-        const index = rows.findIndex((job) =>
-          job.id === criteria.id &&
-          (job.status === "completed" || job.status === "failed" || job.status === "cancelled") &&
-          (job.expiresAt?.getTime() ?? Infinity) <= Date.now()
+        const index = rows.findIndex(
+          (job) =>
+            job.id === criteria.id &&
+            (job.status === "completed" || job.status === "failed" || job.status === "cancelled") &&
+            (job.expiresAt?.getTime() ?? Infinity) <= Date.now()
         );
         if (index < 0) return { affected: 0 };
         rows.splice(index, 1);
@@ -85,7 +100,16 @@ describe("DocumentExportService", () => {
     };
     const repositories = new Map<unknown, unknown>([
       [DocumentExportJob, jobRepository],
-      [Invoice, { findOneBy: async () => ({ id: "invoice-id", invoiceNumber: "INV-001", sellerId: "user-id" }) }],
+      [
+        Invoice,
+        {
+          findOneBy: async () => ({
+            id: "invoice-id",
+            invoiceNumber: "INV-001",
+            sellerId: "user-id",
+          }),
+        },
+      ],
       [User, { findOneBy: async () => ({ id: "user-id", kycStatus: KYCStatus.APPROVED }) }],
       [Investment, { exists: async () => false }],
       [InvoiceDocument, { find: async () => documents }],
@@ -130,7 +154,9 @@ describe("DocumentExportService", () => {
     const { jobId } = await service.requestExport("invoice-id", "user-id");
     const job = await waitForStatus(jobId, "failed");
     expect(job.error).toContain("gateway unavailable");
-    await expect(fs.stat(path.join(tempDir, `${jobId}.zip`))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.stat(path.join(tempDir, `${jobId}.zip`))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
   });
 
   it("marks a simulated disk write failure as failed without leaking the archive", async () => {
@@ -185,6 +211,9 @@ describe("DocumentExportService", () => {
     activeJob.expiresAt = new Date(Date.now() - 1_000);
     const expired = await service.cleanupExpiredJobs(new Date());
     expect(expired.jobsDeleted).toBe(1);
-    expect(await service.cleanupExpiredJobs(new Date())).toEqual({ jobsDeleted: 0, archivesDeleted: 0 });
+    expect(await service.cleanupExpiredJobs(new Date())).toEqual({
+      jobsDeleted: 0,
+      archivesDeleted: 0,
+    });
   });
 });

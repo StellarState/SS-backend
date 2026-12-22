@@ -27,6 +27,7 @@ describe("InvoiceService", () => {
       dueDate: new Date("2024-12-31"),
       ipfsHash: null,
       riskScore: null,
+      uploadComplete: true,
       status: InvoiceStatus.DRAFT,
       smartContractId: null,
       createdAt: new Date(),
@@ -679,16 +680,26 @@ describe("InvoiceService", () => {
   // ============ DELETE INVOICE TESTS ============
   function atomicDeletionService() {
     const manager = {
-      findOne: jest.fn((entity: unknown, options: unknown) => entity === Invoice ? mockInvoiceRepository.findOne(options) : null),
-      save: jest.fn((entity: unknown, value: unknown) => entity === Invoice ? mockInvoiceRepository.save(value) : Promise.resolve(value)),
+      findOne: jest.fn((entity: unknown, options: unknown) =>
+        entity === Invoice ? mockInvoiceRepository.findOne(options) : null
+      ),
+      save: jest.fn((entity: unknown, value: unknown) =>
+        entity === Invoice ? mockInvoiceRepository.save(value) : Promise.resolve(value)
+      ),
       getRepository: jest.fn(() => ({ count: jest.fn().mockResolvedValue(0) })),
       connection: { getMetadata: () => ({ tableName: "dependent" }) },
     };
-    return new InvoiceService({ invoiceRepository: mockInvoiceRepository, ipfsService: mockIPFSService, dataSource: { transaction: async (fn: (m: unknown) => unknown) => fn(manager) } as never });
+    return new InvoiceService({
+      invoiceRepository: mockInvoiceRepository,
+      ipfsService: mockIPFSService,
+      dataSource: { transaction: async (fn: (m: unknown) => unknown) => fn(manager) } as never,
+    });
   }
 
   describe("deleteInvoice", () => {
-    beforeEach(() => { invoiceService = atomicDeletionService(); });
+    beforeEach(() => {
+      invoiceService = atomicDeletionService();
+    });
     it("should soft delete draft invoice", async () => {
       mockInvoiceRepository.findOne.mockResolvedValue(mockInvoice);
       mockInvoiceRepository.save.mockResolvedValue({
@@ -711,10 +722,12 @@ describe("InvoiceService", () => {
       );
       mockInvoiceRepository.save.mockImplementation(async (invoice: Invoice) => invoice);
 
-      await expect(invoiceService.deleteInvoice("invoice-123", "seller-456")).rejects.toMatchObject({
-        code: "invalid_invoice_status",
-        statusCode: 409,
-      });
+      await expect(invoiceService.deleteInvoice("invoice-123", "seller-456")).rejects.toMatchObject(
+        {
+          code: "invalid_invoice_status",
+          statusCode: 409,
+        }
+      );
       expect(mockInvoiceRepository.save).not.toHaveBeenCalled();
     });
 
@@ -1211,31 +1224,31 @@ describe("InvoiceService", () => {
         expect(stateMachine.dispatch).toHaveBeenCalledTimes(1);
       });
     });
-  // ============ REPOSITORY ERROR HANDLING ============
-  describe("repository error handling", () => {
-    it("should return a service error and log when invoice listing fails", async () => {
-      const errorSpy = jest.spyOn(logger, "error");
-      mockInvoiceRepository.find.mockRejectedValue(new Error("Query timeout"));
-      mockInvoiceRepository.count.mockResolvedValue(0);
+    // ============ REPOSITORY ERROR HANDLING ============
+    describe("repository error handling", () => {
+      it("should return a service error and log when invoice listing fails", async () => {
+        const errorSpy = jest.spyOn(logger, "error");
+        mockInvoiceRepository.find.mockRejectedValue(new Error("Query timeout"));
+        mockInvoiceRepository.count.mockResolvedValue(0);
 
-      await expect(
-        invoiceService.getInvoicesBySellerId({ sellerId: "seller-456" }),
-      ).rejects.toMatchObject({ code: "invoice_list_failed", statusCode: 500 });
+        await expect(
+          invoiceService.getInvoicesBySellerId({ sellerId: "seller-456" })
+        ).rejects.toMatchObject({ code: "invoice_list_failed", statusCode: 500 });
 
-      expect(errorSpy).toHaveBeenCalledWith(
-        "Failed to fetch invoices by seller",
-        expect.objectContaining({ sellerId: "seller-456" }),
-      );
-      errorSpy.mockRestore();
-    });
+        expect(errorSpy).toHaveBeenCalledWith(
+          "Failed to fetch invoices by seller",
+          expect.objectContaining({ sellerId: "seller-456" })
+        );
+        errorSpy.mockRestore();
+      });
 
-    it("should propagate database errors on createInvoice", async () => {
-      mockInvoiceRepository.findOneBy.mockResolvedValue(null);
-      mockInvoiceRepository.create.mockReturnValue(mockInvoice);
-      mockInvoiceRepository.save.mockRejectedValue(new Error("Connection refused"));
-    });
+      it("should propagate database errors on createInvoice", async () => {
+        mockInvoiceRepository.findOneBy.mockResolvedValue(null);
+        mockInvoiceRepository.create.mockReturnValue(mockInvoice);
+        mockInvoiceRepository.save.mockRejectedValue(new Error("Connection refused"));
+      });
 
-    it("should record a null actor when the admin is unknown", async () => {
+      it("should record a null actor when the admin is unknown", async () => {
         mockInvoiceRepository.findOne.mockResolvedValue(mockInvoice);
 
         await service.rejectInvoice({ invoiceId: "invoice-123", rejectionReason: "No PO" });
@@ -1373,7 +1386,10 @@ describe("InvoiceService", () => {
     describe("transactional persistence", () => {
       it("should run the transition inside a database transaction and dispatch after it commits", async () => {
         const order: string[] = [];
-        const manager = { save: jest.fn(), findOne: (_entity: unknown, options: unknown) => mockInvoiceRepository.findOne(options) };
+        const manager = {
+          save: jest.fn(),
+          findOne: (_entity: unknown, options: unknown) => mockInvoiceRepository.findOne(options),
+        };
         const dataSource = {
           transaction: jest.fn(async (work: (m: unknown) => Promise<unknown>) => {
             order.push("transaction:start");
@@ -1524,7 +1540,14 @@ describe("InvoiceService", () => {
         dispatch: jest.fn().mockResolvedValue(undefined),
       };
       dataSource = {
-        transaction: jest.fn(async (work: (m: unknown) => Promise<unknown>) => work({ findOne: async (_entity: unknown, { where }: { where: { id: string } }) => (await mockInvoiceRepository.find.mock.results.at(-1)?.value ?? []).find((row: Invoice) => row.id === where.id) ?? null })),
+        transaction: jest.fn(async (work: (m: unknown) => Promise<unknown>) =>
+          work({
+            findOne: async (_entity: unknown, { where }: { where: { id: string } }) =>
+              ((await mockInvoiceRepository.find.mock.results.at(-1)?.value) ?? []).find(
+                (row: Invoice) => row.id === where.id
+              ) ?? null,
+          })
+        ),
       };
       service = new InvoiceService({
         invoiceRepository: mockInvoiceRepository,

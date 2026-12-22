@@ -39,7 +39,10 @@ export class OnboardingService {
    * Marks the tour complete for a wallet, creating the row on first
    * completion. The original timestamp is preserved on repeat calls.
    */
-  async markTourCompleted(wallet: string, completedAt: Date = new Date()): Promise<OnboardingStatusView> {
+  async markTourCompleted(
+    wallet: string,
+    completedAt: Date = new Date()
+  ): Promise<OnboardingStatusView> {
     const existing = await this.repo.findOne({ where: { walletAddress: wallet } });
 
     if (existing) {

@@ -28,11 +28,7 @@ export interface RouteAuthEntry {
 
 const HTTP_METHODS = new Set(["get", "post", "put", "patch", "delete"]);
 
-const ADMIN_MARKERS = [
-  "requireAdminRole",
-  "createAdminAuthMiddleware",
-  "adminAuthMiddleware",
-];
+const ADMIN_MARKERS = ["requireAdminRole", "createAdminAuthMiddleware", "adminAuthMiddleware"];
 
 const AUTH_MARKERS = [
   "createAuthMiddleware",
@@ -50,7 +46,11 @@ function listRouteFiles(dir: string): string[] {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       out.push(...listRouteFiles(full));
-    } else if (entry.isFile() && /\.ts$/.test(entry.name) && !/\.(test|spec)\.ts$/.test(entry.name)) {
+    } else if (
+      entry.isFile() &&
+      /\.ts$/.test(entry.name) &&
+      !/\.(test|spec)\.ts$/.test(entry.name)
+    ) {
       out.push(full);
     }
   }
@@ -132,7 +132,13 @@ const RANK: Record<AuthClassification, number> = { anonymous: 0, authenticated: 
 
 interface FileExtraction {
   relFile: string;
-  routes: { pos: number; method: string; routePath: string; perCallRank: number; matched: string[] }[];
+  routes: {
+    pos: number;
+    method: string;
+    routePath: string;
+    perCallRank: number;
+    matched: string[];
+  }[];
   selfGates: { pos: number; rank: number }[];
   /** `router.use([path,] createFooRouter(...))` sites mounting another route file's router. */
   mounts: { pos: number; targetRelFile: string }[];

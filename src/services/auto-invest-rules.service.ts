@@ -67,7 +67,11 @@ export class AutoInvestRulesService {
       throw new ServiceError("RULE_NOT_FOUND", "Auto-invest rule not found", 404);
     }
     if (rule.investorId !== investorId) {
-      throw new ServiceError("RULE_FORBIDDEN", "You can only delete your own auto-invest rules", 403);
+      throw new ServiceError(
+        "RULE_FORBIDDEN",
+        "You can only delete your own auto-invest rules",
+        403
+      );
     }
     await repo.remove(rule);
   }

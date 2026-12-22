@@ -14,12 +14,14 @@ function createLoggerMock(): LoggerMock {
   };
 }
 
-function createDataSourceMock(overrides: Partial<{
-  isInitialized: boolean;
-  initialize: jest.Mock;
-  destroy: jest.Mock;
-  options: Record<string, unknown>;
-}> = {}) {
+function createDataSourceMock(
+  overrides: Partial<{
+    isInitialized: boolean;
+    initialize: jest.Mock;
+    destroy: jest.Mock;
+    options: Record<string, unknown>;
+  }> = {}
+) {
   return {
     isInitialized: false,
     initialize: jest.fn(async () => {
@@ -107,7 +109,7 @@ describe("data-source module", () => {
             dataSourceInstance.isInitialized = true;
             resolve();
           };
-        }),
+        })
     );
 
     const { mod } = await loadFreshModule();
@@ -125,7 +127,7 @@ describe("data-source module", () => {
     expect(dataSourceInstance.initialize).toHaveBeenCalledTimes(1);
     expect(loggerMock.info).toHaveBeenCalledWith(
       "DataSource initialized successfully",
-      expect.objectContaining({ driver: "sqlite", duration_ms: expect.any(Number) }),
+      expect.objectContaining({ driver: "sqlite", duration_ms: expect.any(Number) })
     );
   });
 
@@ -139,7 +141,7 @@ describe("data-source module", () => {
     expect(dataSourceInstance.initialize).not.toHaveBeenCalled();
     expect(loggerMock.debug).toHaveBeenCalledWith(
       "DataSource already initialized, reusing connection",
-      expect.any(Object),
+      expect.any(Object)
     );
   });
 
@@ -151,13 +153,17 @@ describe("data-source module", () => {
 
     const { mod } = await loadFreshModule();
 
-    await expect(mod.initializeDataSource()).rejects.toMatchObject({ code: "DATASOURCE_INIT_FAILED" });
-    await expect(mod.initializeDataSource()).rejects.toMatchObject({ code: "DATASOURCE_INIT_FAILED" });
+    await expect(mod.initializeDataSource()).rejects.toMatchObject({
+      code: "DATASOURCE_INIT_FAILED",
+    });
+    await expect(mod.initializeDataSource()).rejects.toMatchObject({
+      code: "DATASOURCE_INIT_FAILED",
+    });
 
     expect(dataSourceInstance.initialize).toHaveBeenCalledTimes(2);
     expect(loggerMock.error).toHaveBeenCalledWith(
       "Failed to initialize DataSource",
-      expect.objectContaining({ error: "ECONNREFUSED" }),
+      expect.objectContaining({ error: "ECONNREFUSED" })
     );
   });
 
@@ -170,7 +176,7 @@ describe("data-source module", () => {
     expect(dataSourceInstance.destroy).toHaveBeenCalledTimes(1);
     expect(loggerMock.info).toHaveBeenCalledWith(
       "DataSource closed successfully",
-      expect.any(Object),
+      expect.any(Object)
     );
 
     dataSourceInstance.isInitialized = false;
@@ -197,7 +203,7 @@ describe("data-source module", () => {
     });
     expect(loggerMock.error).toHaveBeenCalledWith(
       "Failed to close DataSource",
-      expect.objectContaining({ error: "pool closed" }),
+      expect.objectContaining({ error: "pool closed" })
     );
   });
 

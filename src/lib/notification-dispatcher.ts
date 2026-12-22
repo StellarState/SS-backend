@@ -32,12 +32,7 @@ import { resolveJobFamilyBudget } from "./job-concurrency";
  */
 
 export type InvoiceLifecycleEventKind =
-  | "funded"
-  | "settled"
-  | "rejected"
-  | "approved"
-  | "deadline_extended"
-  | "matured";
+  "funded" | "settled" | "rejected" | "approved" | "deadline_extended" | "matured";
 
 export type InvoiceEventSubject = Pick<Invoice, "id" | "sellerId" | "invoiceNumber">;
 
@@ -243,13 +238,11 @@ export class NotificationDispatcher {
         setTimeout(work, delayMs).unref?.();
       });
     this.now = options.now ?? (() => new Date());
-    this.jobs =
-      options.jobs ??
-      new InMemoryNotificationJobStore({ now: this.now });
-    this.workerId = options.workerId ?? `worker-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
+    this.jobs = options.jobs ?? new InMemoryNotificationJobStore({ now: this.now });
+    this.workerId =
+      options.workerId ?? `worker-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
     this.leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
-    this.deadLetterRetentionMs =
-      options.deadLetterRetentionMs ?? DEFAULT_DEAD_LETTER_RETENTION_MS;
+    this.deadLetterRetentionMs = options.deadLetterRetentionMs ?? DEFAULT_DEAD_LETTER_RETENTION_MS;
     this.autoDispatch = options.autoDispatch !== false;
   }
 
@@ -257,15 +250,9 @@ export class NotificationDispatcher {
    * Persists an event and returns once it is durably queued. Returns false when
    * the event is already known (pending, in flight, or dead-lettered).
    */
-  async enqueue(
-    event: InvoiceLifecycleEvent,
-    correlationId?: string
-  ): Promise<boolean> {
+  async enqueue(event: InvoiceLifecycleEvent, correlationId?: string): Promise<boolean> {
     const resolvedCorrelationId = sanitizeNotificationText(
-      correlationId ??
-      event.correlationId ??
-      getCorrelationId?.() ??
-      randomUUID()
+      correlationId ?? event.correlationId ?? getCorrelationId?.() ?? randomUUID()
     );
     const eventWithCorrelation = sanitizeNotificationEvent({
       ...event,
@@ -410,8 +397,7 @@ export class NotificationDispatcher {
     const next = await this.jobs.nextRunAt(this.leaseMs);
     if (!next) return;
     const rawDelayMs = Math.max(0, next.getTime() - this.now().getTime());
-    const delayMs =
-      hitEmptyClaim && rawDelayMs === 0 ? this.saturatedPollMs : rawDelayMs;
+    const delayMs = hitEmptyClaim && rawDelayMs === 0 ? this.saturatedPollMs : rawDelayMs;
     this.wakeupScheduled = true;
     this.schedule(() => {
       this.wakeupScheduled = false;
@@ -508,7 +494,10 @@ export class NotificationDispatcher {
     }
   }
 
-  private async deliver({ eventId, event }: Pick<NotificationJob, "eventId" | "event">): Promise<number> {
+  private async deliver({
+    eventId,
+    event,
+  }: Pick<NotificationJob, "eventId" | "event">): Promise<number> {
     const template = TEMPLATES[event.kind];
     const recipients = new Set<string>();
     if (template.audience.includes("seller")) {

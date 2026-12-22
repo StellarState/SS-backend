@@ -26,9 +26,14 @@ export class CreateInvoiceDraftsTable1754300000000 implements MigrationInterface
         error,
       });
       const message = error instanceof Error ? error.message : String(error);
-      throw new AppError(500, `Migration "${MIGRATION_NAME}" failed: ${message}`, "MIGRATION_FAILED", {
-        name: MIGRATION_NAME,
-      });
+      throw new AppError(
+        500,
+        `Migration "${MIGRATION_NAME}" failed: ${message}`,
+        "MIGRATION_FAILED",
+        {
+          name: MIGRATION_NAME,
+        }
+      );
     }
   }
 

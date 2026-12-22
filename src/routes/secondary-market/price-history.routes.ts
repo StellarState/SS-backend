@@ -1,7 +1,10 @@
 import { Router, type Response, type NextFunction } from "express";
 import { createAuthMiddleware } from "../../middleware/auth.middleware";
 import type { AuthService } from "../../services/auth.service";
-import type { SecondaryMarketPriceService, PriceRange } from "../../services/secondary-market-price.service";
+import type {
+  SecondaryMarketPriceService,
+  PriceRange,
+} from "../../services/secondary-market-price.service";
 import type { AuthenticatedRequest } from "../../types/auth";
 import { HttpError } from "../../utils/http-error";
 
@@ -35,10 +38,7 @@ export function createPriceHistoryRouter({
           throw new HttpError(400, "Invalid range parameter");
         }
 
-        const { history, currentAvg } = await priceService.getPriceHistory(
-          invoiceId,
-          range
-        );
+        const { history, currentAvg } = await priceService.getPriceHistory(invoiceId, range);
 
         res.json({
           invoiceId,

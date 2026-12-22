@@ -217,7 +217,7 @@ function createTestServer(logger?: AppLogger) {
   });
 
   return {
-    app: createApp({ authService, logger }),
+    app: createApp({ authService, logger, http: { trustProxy: true } }),
     challengeRepository,
   };
 }

@@ -153,7 +153,7 @@ export async function runStartupCatchUpJob(
 export function scheduleSubscriptionExpiryJob(
   notifier: SubscriptionExpiryNotifierService,
   logger: AppLogger = defaultLogger,
-  _now?: () => Date   // injectable clock – used by tests; production code ignores it
+  _now?: () => Date // injectable clock – used by tests; production code ignores it
 ): { stop: () => void } {
   const nowFn: () => Date = _now ?? (() => new Date());
   let catchUpTimeout: ReturnType<typeof setTimeout> | null = null;

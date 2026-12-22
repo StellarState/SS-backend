@@ -46,9 +46,7 @@ class InMemoryUserRepository implements UserRepositoryContract {
   }
 
   async findByStellarAddress(stellarAddress: string) {
-    return (
-      [...this.users.values()].find((user) => user.stellarAddress === stellarAddress) ?? null
-    );
+    return [...this.users.values()].find((user) => user.stellarAddress === stellarAddress) ?? null;
   }
 
   async findByEmail(email: string) {
@@ -232,9 +230,7 @@ function rawJwt(
 ): string {
   const h = Buffer.from(JSON.stringify(header)).toString("base64url");
   const p = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const sig = createHmac("sha256", signingSecret)
-    .update(`${h}.${p}`)
-    .digest("base64url");
+  const sig = createHmac("sha256", signingSecret).update(`${h}.${p}`).digest("base64url");
   return `${h}.${p}.${sig}`;
 }
 
@@ -744,7 +740,11 @@ describe("JWT validation: token timing edge cases", () => {
 
   it("rejects a structurally valid long-lived token for an unregistered user", async () => {
     const validToken = signedToken(
-      { sub: UNREGISTERED_ADDRESS, stellarAddress: UNREGISTERED_ADDRESS, userId: crypto.randomUUID() },
+      {
+        sub: UNREGISTERED_ADDRESS,
+        stellarAddress: UNREGISTERED_ADDRESS,
+        userId: crypto.randomUUID(),
+      },
       { expiresIn: "365d" }
     );
 
@@ -797,9 +797,7 @@ describe("JWT validation: concurrent requests", () => {
 
     const responses = await Promise.all(
       tokens.map((token) =>
-        request(ctx.app)
-          .get("/api/v1/auth/me")
-          .set("Authorization", `Bearer ${token}`)
+        request(ctx.app).get("/api/v1/auth/me").set("Authorization", `Bearer ${token}`)
       )
     );
 
@@ -818,12 +816,8 @@ describe("JWT validation: concurrent requests", () => {
     const invalidToken = jwt.sign({ sub: "GBAD" }, "bad-secret", { expiresIn: "15m" });
 
     const [validResponse, invalidResponse] = await Promise.all([
-      request(ctx.app)
-        .get("/api/v1/auth/me")
-        .set("Authorization", `Bearer ${validToken}`),
-      request(ctx.app)
-        .get("/api/v1/auth/me")
-        .set("Authorization", `Bearer ${invalidToken}`),
+      request(ctx.app).get("/api/v1/auth/me").set("Authorization", `Bearer ${validToken}`),
+      request(ctx.app).get("/api/v1/auth/me").set("Authorization", `Bearer ${invalidToken}`),
     ]);
 
     expect(validResponse.status).toBe(200);

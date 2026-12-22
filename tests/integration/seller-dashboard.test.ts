@@ -47,7 +47,18 @@ describe("Integration: Seller Invoice Isolation", () => {
     dataSource = new DataSource({
       type: "sqlite",
       database: ":memory:",
-      entities: [User, Invoice, Investment, AuthChallenge, Transaction, KYCVerification, Notification, KycHistory, SecondaryListing, Watchlist],
+      entities: [
+        User,
+        Invoice,
+        Investment,
+        AuthChallenge,
+        Transaction,
+        KYCVerification,
+        Notification,
+        KycHistory,
+        SecondaryListing,
+        Watchlist,
+      ],
       synchronize: true,
       dropSchema: true,
     });
@@ -67,9 +78,20 @@ describe("Integration: Seller Invoice Isolation", () => {
         shutdownTimeoutMs: 15000,
         rateLimit: { enabled: false, windowMs: 60000, max: 1000 },
       },
-      reconciliation: { enabled: false, intervalMs: 30000, batchSize: 25, gracePeriodMs: 60000, maxRuntimeMs: 10000 },
+      reconciliation: {
+        enabled: false,
+        intervalMs: 30000,
+        batchSize: 25,
+        gracePeriodMs: 60000,
+        maxRuntimeMs: 10000,
+      },
       stellar: { network: "testnet", networkPassphrase: "Test SDF Network ; September 2015" },
-      sorobanEscrow: { enabled: false, contractId: null, fundingMode: "wallet_xdr", settlementMode: "wallet_xdr" },
+      sorobanEscrow: {
+        enabled: false,
+        contractId: null,
+        fundingMode: "wallet_xdr",
+        settlementMode: "wallet_xdr",
+      },
       admin: { apiKey: "test-admin-key" },
       ipfs: {
         pinataJwt: "test",
@@ -101,20 +123,51 @@ describe("Integration: Seller Invoice Isolation", () => {
   it("should restrict seller dashboard aggregates (invoice list) to owned invoices", async () => {
     // 1. Setup - Create 2 users
     const userRepo = dataSource.getRepository(User);
-    const sellerA = await userRepo.save(userRepo.create({ stellarAddress: "GA-SELLER-A", isKycVerified: true }));
-    const sellerB = await userRepo.save(userRepo.create({ stellarAddress: "GA-SELLER-B", isKycVerified: true }));
+    const sellerA = await userRepo.save(
+      userRepo.create({ stellarAddress: "GA-SELLER-A", isKycVerified: true })
+    );
+    const sellerB = await userRepo.save(
+      userRepo.create({ stellarAddress: "GA-SELLER-B", isKycVerified: true })
+    );
 
     // 2. Create invoices for each
     const invoiceRepo = dataSource.getRepository(Invoice);
     await invoiceRepo.save([
-      invoiceRepo.create({ sellerId: sellerA.id, invoiceNumber: "INV-A1", amount: "100", customerName: "C1", status: InvoiceStatus.DRAFT, dueDate: new Date() }),
-      invoiceRepo.create({ sellerId: sellerA.id, invoiceNumber: "INV-A2", amount: "200", customerName: "C2", status: InvoiceStatus.FUNDED, dueDate: new Date() }),
-      invoiceRepo.create({ sellerId: sellerB.id, invoiceNumber: "INV-B1", amount: "300", customerName: "C3", status: InvoiceStatus.SETTLED, dueDate: new Date() }),
+      invoiceRepo.create({
+        sellerId: sellerA.id,
+        invoiceNumber: "INV-A1",
+        amount: "100",
+        customerName: "C1",
+        status: InvoiceStatus.DRAFT,
+        dueDate: new Date(),
+      }),
+      invoiceRepo.create({
+        sellerId: sellerA.id,
+        invoiceNumber: "INV-A2",
+        amount: "200",
+        customerName: "C2",
+        status: InvoiceStatus.FUNDED,
+        dueDate: new Date(),
+      }),
+      invoiceRepo.create({
+        sellerId: sellerB.id,
+        invoiceNumber: "INV-B1",
+        amount: "300",
+        customerName: "C3",
+        status: InvoiceStatus.SETTLED,
+        dueDate: new Date(),
+      }),
     ]);
 
     // 3. Mock authentication
-    const tokenA = authService.generateToken({ id: sellerA.id, stellarAddress: sellerA.stellarAddress });
-    const tokenB = authService.generateToken({ id: sellerB.id, stellarAddress: sellerB.stellarAddress });
+    const tokenA = authService.generateToken({
+      id: sellerA.id,
+      stellarAddress: sellerA.stellarAddress,
+    });
+    const tokenB = authService.generateToken({
+      id: sellerB.id,
+      stellarAddress: sellerB.stellarAddress,
+    });
 
     // 4. Request invoices for Seller A
     const resA = await request(app)
@@ -146,7 +199,19 @@ describe("Integration: Seller Dashboard Aggregates", () => {
     dataSource = new DataSource({
       type: "sqlite",
       database: ":memory:",
-      entities: [User, Invoice, Investment, AuthChallenge, Transaction, SettlementRemainder, KYCVerification, Notification, KycHistory, SecondaryListing, Watchlist],
+      entities: [
+        User,
+        Invoice,
+        Investment,
+        AuthChallenge,
+        Transaction,
+        SettlementRemainder,
+        KYCVerification,
+        Notification,
+        KycHistory,
+        SecondaryListing,
+        Watchlist,
+      ],
       synchronize: true,
       dropSchema: true,
     });

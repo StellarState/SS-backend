@@ -60,13 +60,11 @@ describe("Portfolio Keyset Pagination & Filtering Unit Tests", () => {
 
             if (isDesc) {
               return (
-                currentVal < compVal ||
-                (currentVal === compVal && (inv.id as string) < cursorId)
+                currentVal < compVal || (currentVal === compVal && (inv.id as string) < cursorId)
               );
             } else {
               return (
-                currentVal > compVal ||
-                (currentVal === compVal && (inv.id as string) > cursorId)
+                currentVal > compVal || (currentVal === compVal && (inv.id as string) > cursorId)
               );
             }
           });
@@ -256,7 +254,10 @@ describe("Portfolio Keyset Pagination & Filtering Unit Tests", () => {
 
       // Page 2 fetched against the database that now has inv-6
       const { service: concurrentService } = makeMockService(dataWithConcurrentInsert);
-      const page2 = await concurrentService.getPortfolio("u1", { cursor: page1.nextCursor, limit: 2 });
+      const page2 = await concurrentService.getPortfolio("u1", {
+        cursor: page1.nextCursor,
+        limit: 2,
+      });
 
       // Keyset cursor continues strictly after inv-4, so page 2 gets inv-3 and inv-2!
       // inv-4 is NOT duplicated, and inv-3 is NOT skipped!
@@ -288,9 +289,13 @@ describe("Portfolio Keyset Pagination & Filtering Unit Tests", () => {
       });
 
       const { andWhereClauses, andWhereParams } = getClauses();
-      expect(andWhereClauses.some((c) => c.includes("investment.investmentAmount >= :minAmount"))).toBe(true);
+      expect(
+        andWhereClauses.some((c) => c.includes("investment.investmentAmount >= :minAmount"))
+      ).toBe(true);
       expect(andWhereParams.minAmount).toBe("100.0000");
-      expect(andWhereClauses.some((c) => c.includes("investment.investmentAmount <= :maxAmount"))).toBe(true);
+      expect(
+        andWhereClauses.some((c) => c.includes("investment.investmentAmount <= :maxAmount"))
+      ).toBe(true);
       expect(andWhereParams.maxAmount).toBe("500.0000");
     });
 

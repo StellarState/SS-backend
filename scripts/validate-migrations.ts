@@ -26,7 +26,7 @@ async function runUp(dataSource: DataSource, label: string): Promise<void> {
 async function revertAll(dataSource: DataSource): Promise<void> {
   for (;;) {
     const rows = (await dataSource.query(
-      'SELECT name FROM "migrations" ORDER BY timestamp DESC LIMIT 1',
+      'SELECT name FROM "migrations" ORDER BY timestamp DESC LIMIT 1'
     )) as Array<{ name: string }>;
     if (rows.length === 0) {
       return;
@@ -53,7 +53,7 @@ async function main(): Promise<void> {
   const dbName = databaseNameOf(url);
   if (!allowAny && !/test|migration/i.test(dbName)) {
     fail(
-      `refusing to run against database "${dbName}". Use an isolated database whose name contains "test" or "migration", or pass --allow-any.`,
+      `refusing to run against database "${dbName}". Use an isolated database whose name contains "test" or "migration", or pass --allow-any.`
     );
   }
 

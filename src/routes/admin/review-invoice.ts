@@ -32,15 +32,24 @@ export async function reviewInvoice(
     const invoiceId = Array.isArray(rawInvoiceId) ? rawInvoiceId[0] : rawInvoiceId;
 
     if (!invoiceId) {
-      return res.status(400).json({ error: { code: "INVOICE_ID_REQUIRED", message: "Invoice id is required" } });
+      return res
+        .status(400)
+        .json({ error: { code: "INVOICE_ID_REQUIRED", message: "Invoice id is required" } });
     }
 
     if (action === "reject" && (!reason || !reason.trim())) {
-      return res.status(400).json({ error: { code: "REASON_REQUIRED", message: "Reason is required when rejecting an invoice" } });
+      return res.status(400).json({
+        error: {
+          code: "REASON_REQUIRED",
+          message: "Reason is required when rejecting an invoice",
+        },
+      });
     }
 
     if (action !== "approve" && action !== "reject") {
-      return res.status(400).json({ error: { code: "INVALID_ACTION", message: "Action must be approve or reject" } });
+      return res
+        .status(400)
+        .json({ error: { code: "INVALID_ACTION", message: "Action must be approve or reject" } });
     }
 
     if (action === "approve") {
@@ -57,13 +66,23 @@ export async function reviewInvoice(
             sellerAddress: resolveSellerAddress
               ? await resolveSellerAddress(result.sellerId)
               : "UNKNOWN",
-            amountStroops: toStroops(result.amount)
+            amountStroops: toStroops(result.amount),
           });
         } catch (contractError) {
-          logger.error("Failed to register invoice on Soroban contract", { error: contractError, invoiceId });
+          logger.error("Failed to register invoice on Soroban contract", {
+            error: contractError,
+            invoiceId,
+          });
           // Note: Depending on business rules, we might fail the whole request or just log it.
           // In a real app we'd probably fail the whole request and rollback DB state, but for now we'll throw
-          throw new ServiceError("contract_registration_failed", "Failed to register invoice on smart contract", 500, { originalError: contractError instanceof Error ? contractError.message : contractError });
+          throw new ServiceError(
+            "contract_registration_failed",
+            "Failed to register invoice on smart contract",
+            500,
+            {
+              originalError: contractError instanceof Error ? contractError.message : contractError,
+            }
+          );
         }
       }
 

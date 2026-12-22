@@ -59,45 +59,42 @@ export function createWaitlistRouter(
     }
   );
 
-  router.post(
-    "/bulk-approve",
-    async (req: Request, res: Response, next: NextFunction) => {
-      try {
-        const { count } = req.body;
+  router.post("/bulk-approve", async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { count } = req.body;
 
-        if (typeof count !== "number" || count <= 0 || !Number.isInteger(count)) {
-          throw new AppError(400, "Count must be a positive integer", "INVALID_COUNT");
-        }
-
-        if (count > 10000) {
-          throw new AppError(
-            400,
-            "Cannot approve more than 10000 wallets at once",
-            "COUNT_TOO_LARGE"
-          );
-        }
-
-        const approved = await waitlistService.bulkApproveTop(count);
-
-        if (approved.length > 0) {
-          logger.info("waitlist.bulk_approval.emails.queued", {
-            count: approved.length,
-          });
-        }
-
-        res.json({
-          success: true,
-          data: {
-            approved: approved.map((e) => ({ wallet: e.wallet, email: e.email })),
-            count: approved.length,
-          },
-          message: `${approved.length} wallets approved`,
-        });
-      } catch (error) {
-        next(error);
+      if (typeof count !== "number" || count <= 0 || !Number.isInteger(count)) {
+        throw new AppError(400, "Count must be a positive integer", "INVALID_COUNT");
       }
+
+      if (count > 10000) {
+        throw new AppError(
+          400,
+          "Cannot approve more than 10000 wallets at once",
+          "COUNT_TOO_LARGE"
+        );
+      }
+
+      const approved = await waitlistService.bulkApproveTop(count);
+
+      if (approved.length > 0) {
+        logger.info("waitlist.bulk_approval.emails.queued", {
+          count: approved.length,
+        });
+      }
+
+      res.json({
+        success: true,
+        data: {
+          approved: approved.map((e) => ({ wallet: e.wallet, email: e.email })),
+          count: approved.length,
+        },
+        message: `${approved.length} wallets approved`,
+      });
+    } catch (error) {
+      next(error);
     }
-  );
+  });
 
   return router;
 }

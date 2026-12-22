@@ -36,8 +36,12 @@ describe("instrumentedTransaction", () => {
     await instrumentedTransaction(mockDataSource, "test_op", async () => "ok");
 
     const rendered = registry.renderPrometheusMetrics();
-    expect(rendered).toContain('stellarsettle_db_transaction_duration_seconds_count{operation="test_op"');
-    expect(rendered).toContain('stellarsettle_db_transaction_queue_wait_seconds_count{operation="test_op"');
+    expect(rendered).toContain(
+      'stellarsettle_db_transaction_duration_seconds_count{operation="test_op"'
+    );
+    expect(rendered).toContain(
+      'stellarsettle_db_transaction_queue_wait_seconds_count{operation="test_op"'
+    );
   });
 
   it("still records metrics and rethrows when the callback fails", async () => {

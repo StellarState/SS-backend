@@ -18,10 +18,7 @@ describe("KYC webhook controller", () => {
     };
     const controller = createKycController(service as any);
     const res = response();
-    await controller.webhook(
-      { body: Buffer.from("{}"), header: () => "bad" } as any,
-      res
-    );
+    await controller.webhook({ body: Buffer.from("{}"), header: () => "bad" } as any, res);
     expect(res.status).toHaveBeenCalledWith(401);
     expect(service.processWebhook).not.toHaveBeenCalled();
   });

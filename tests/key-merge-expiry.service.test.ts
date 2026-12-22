@@ -29,16 +29,24 @@ class CaptureLogger implements AppLogger {
   private log(level: string, message: string, meta: LogMetadata = {}) {
     this.entries.push({ level, message, meta });
   }
-  debug(m: string, meta?: LogMetadata) { this.log("debug", m, meta); }
-  info(m: string, meta?: LogMetadata) { this.log("info", m, meta); }
-  warn(m: string, meta?: LogMetadata) { this.log("warn", m, meta); }
-  error(m: string, meta?: LogMetadata) { this.log("error", m, meta); }
-  child(): AppLogger { return this; }
+  debug(m: string, meta?: LogMetadata) {
+    this.log("debug", m, meta);
+  }
+  info(m: string, meta?: LogMetadata) {
+    this.log("info", m, meta);
+  }
+  warn(m: string, meta?: LogMetadata) {
+    this.log("warn", m, meta);
+  }
+  error(m: string, meta?: LogMetadata) {
+    this.log("error", m, meta);
+  }
+  child(): AppLogger {
+    return this;
+  }
 
   events(name: string) {
-    return this.entries.filter(
-      (e) => (e.meta as Record<string, unknown>).event === name
-    );
+    return this.entries.filter((e) => (e.meta as Record<string, unknown>).event === name);
   }
 }
 
@@ -85,9 +93,15 @@ function buildRepo(initial: KeyMergeProposal[] = []): KeyMergeProposalRepository
   return {
     _proposals: proposals,
 
-    async findByKeyId() { return { items: [], hasMore: false, total: 0 }; },
-    async findByProposalId(id) { return proposals.find((p) => p.proposalId === id) ?? null; },
-    async findById(id) { return proposals.find((p) => p.id === id) ?? null; },
+    async findByKeyId() {
+      return { items: [], hasMore: false, total: 0 };
+    },
+    async findByProposalId(id) {
+      return proposals.find((p) => p.proposalId === id) ?? null;
+    },
+    async findById(id) {
+      return proposals.find((p) => p.id === id) ?? null;
+    },
 
     async recordProposal(input: KeyMergeProposalInput) {
       const existing = proposals.find((p) => p.proposalId === input.proposalId);
@@ -119,7 +133,9 @@ function buildRepo(initial: KeyMergeProposal[] = []): KeyMergeProposalRepository
       return p;
     },
 
-    async findVotesByProposalId() { return []; },
+    async findVotesByProposalId() {
+      return [];
+    },
 
     async findExpiredPending({ asOf, gracePeriodMs, limit }) {
       return proposals
@@ -127,8 +143,7 @@ function buildRepo(initial: KeyMergeProposal[] = []): KeyMergeProposalRepository
           if (p.status !== "pending") return false;
           const expiresAtHit = p.expiresAt && p.expiresAt <= asOf;
           const deadlineHit =
-            p.votingDeadline &&
-            new Date(p.votingDeadline.getTime() + gracePeriodMs) <= asOf;
+            p.votingDeadline && new Date(p.votingDeadline.getTime() + gracePeriodMs) <= asOf;
           return expiresAtHit || deadlineHit;
         })
         .slice(0, limit);
@@ -150,7 +165,14 @@ function buildNotificationService(): NotificationService & {
   const _sent: Array<{ userId: string; type: NotificationType; dedupeKey?: string | null }> = [];
   return {
     _sent,
-    async createNotification(userId, type, _title, _message, _data, dedupeKey) {
+    async createNotification(
+      userId: string,
+      type: NotificationType,
+      _title: string,
+      _message: string,
+      _data?: Record<string, unknown>,
+      dedupeKey?: string | null
+    ) {
       _sent.push({ userId, type, dedupeKey });
       return { id: "notif-1" } as Notification;
     },
@@ -495,9 +517,7 @@ describe("Expiry notification", () => {
 
     expect(notificationService._sent).toHaveLength(1);
     expect(notificationService._sent[0].userId).toBe("key-notify-1");
-    expect(notificationService._sent[0].type).toBe(
-      NotificationType.KEY_MERGE_PROPOSAL_EXPIRED
-    );
+    expect(notificationService._sent[0].type).toBe(NotificationType.KEY_MERGE_PROPOSAL_EXPIRED);
   });
 
   it("notification is deduped via proposal-scoped dedupe key", async () => {
@@ -579,7 +599,9 @@ describe("Timeouts survive worker restart", () => {
 
     // First "run" — simulate a crash by using a service that throws.
     const crashRepo = { ...repo } as typeof repo;
-    crashRepo.findExpiredPending = async () => { throw new Error("first run crashed"); };
+    crashRepo.findExpiredPending = async () => {
+      throw new Error("first run crashed");
+    };
 
     const service1 = createKeyMergeProposalService({
       keyMergeProposalRepository: crashRepo,
