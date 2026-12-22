@@ -74,8 +74,12 @@ export class SubscriptionLifecycleService implements ContractEventHandler {
 
   constructor(
     private readonly dataSource: DataSource,
-    { policy, now = () => new Date(), logger = globalLogger, batchSize = DEFAULT_SWEEP_BATCH_SIZE }:
-      SubscriptionLifecycleServiceDependencies
+    {
+      policy,
+      now = () => new Date(),
+      logger = globalLogger,
+      batchSize = DEFAULT_SWEEP_BATCH_SIZE,
+    }: SubscriptionLifecycleServiceDependencies
   ) {
     this.policy = policy;
     this.now = now;
@@ -90,7 +94,11 @@ export class SubscriptionLifecycleService implements ContractEventHandler {
   /** Derived state of one row at `now`, using the same rule as the sweep. */
   describe(subscription: KeySubscription, now: Date = this.now()) {
     if (subscription.status === "expired") {
-      return { state: "expired" as const, accessGranted: false, graceEndsAt: subscription.graceEndsAt };
+      return {
+        state: "expired" as const,
+        accessGranted: false,
+        graceEndsAt: subscription.graceEndsAt,
+      };
     }
     if (subscription.status === "grace" && subscription.graceEndsAt) {
       // Grace end is fixed when grace starts; a later policy change does not move it.
@@ -240,11 +248,7 @@ export class SubscriptionLifecycleService implements ContractEventHandler {
       throw new ServiceError("INVALID_RENEWAL", "Renewal expiry date is invalid.", 400);
     }
     if (input.expiryDate.getTime() <= now.getTime()) {
-      throw new ServiceError(
-        "INVALID_RENEWAL",
-        "Renewal expiry date must be in the future.",
-        400
-      );
+      throw new ServiceError("INVALID_RENEWAL", "Renewal expiry date must be in the future.", 400);
     }
 
     return this.dataSource.transaction(async (manager) => {

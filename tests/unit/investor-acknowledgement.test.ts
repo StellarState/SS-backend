@@ -23,9 +23,7 @@ describe("InvestorAcknowledgementService (issue #473)", () => {
       }),
       findOne: jest.fn(async (opts: { where: Record<string, unknown>; order?: unknown }) => {
         const where = opts.where;
-        const matches = store.filter((r) =>
-          Object.entries(where).every(([k, v]) => r[k] === v)
-        );
+        const matches = store.filter((r) => Object.entries(where).every(([k, v]) => r[k] === v));
         matches.sort(
           (a, b) =>
             new Date(b.acknowledgedAt as string).getTime() -

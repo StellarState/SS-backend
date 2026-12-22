@@ -8,12 +8,7 @@ import {
 } from "typeorm";
 
 export type KeyMergeProposalStatus =
-  | "pending"
-  | "approved"
-  | "rejected"
-  | "executed"
-  | "completed"
-  | "expired";
+  "pending" | "approved" | "rejected" | "executed" | "completed" | "expired";
 
 export interface KeyMergeVoteTally {
   votesFor: string;
@@ -108,13 +103,27 @@ export class KeyMergeProposal {
   @Column({ name: "threshold_reached", type: "boolean", default: false })
   thresholdReached!: boolean;
 
-  /** Deadline when holder voting concludes */
+  /**
+   * Deadline when holder voting concludes */
   @Column({ name: "voting_deadline", type: "timestamptz", nullable: true })
   votingDeadline!: Date | null;
 
   /** Timelock unlock time if applicable */
   @Column({ name: "timelock_expiry", type: "timestamptz", nullable: true })
   timelockExpiry!: Date | null;
+
+  /**
+   * Configurable backend expiry deadline (issue #903). Set at proposal
+   * creation time from the operator-configured timeout. When this timestamp
+   * passes on a still-pending proposal the expiry worker marks it `expired`
+   * and notifies the creator.
+   */
+  @Column({ name: "expires_at", type: "timestamptz", nullable: true })
+  expiresAt!: Date | null;
+
+  /** Timestamp written when the expiry worker transitions this proposal to `expired`. */
+  @Column({ name: "expired_at", type: "timestamptz", nullable: true })
+  expiredAt!: Date | null;
 
   /** Migration summary populated when MergeExecuted event fires */
   @Column({ name: "migration_summary", type: "jsonb", nullable: true })

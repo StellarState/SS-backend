@@ -31,7 +31,7 @@ describe("referral-aware waitlist queue", () => {
   async function addEntry(
     wallet: string,
     referralCount = 0,
-    createdAt?: Date,
+    createdAt?: Date
   ): Promise<WaitlistEntry> {
     const repository = dataSource.getRepository(WaitlistEntry);
     const entry = repository.create({
@@ -76,10 +76,7 @@ describe("referral-aware waitlist queue", () => {
     expect((await communityPrograms.waitlistView(third)).position).toBe(2);
 
     const approved = await waitlist.bulkApproveTop(2);
-    expect(approved.map((entry) => entry.wallet)).toEqual([
-      second.wallet,
-      third.wallet,
-    ]);
+    expect(approved.map((entry) => entry.wallet)).toEqual([second.wallet, third.wallet]);
     expect((await communityPrograms.waitlistView(second)).position).toBeNull();
   });
 });

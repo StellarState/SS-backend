@@ -35,6 +35,19 @@ export const ROYALTY_EVENTS = {
   royaltyClaimed: "royalty_claimed",
 } as const;
 
+const ROYALTY_PAID_ARRAY_LAYOUT = {
+  keyAddress: 0,
+  creatorWallet: 1,
+  amount: 2,
+  buyerWallet: 3,
+} as const;
+
+const ROYALTY_CLAIMED_ARRAY_LAYOUT = {
+  creatorWallet: 0,
+  amount: 1,
+  claimId: 2,
+} as const;
+
 export interface RoyaltyPaidInput {
   eventId?: string;
   cycleId?: string | null;
@@ -211,11 +224,7 @@ export class RoyaltyEarningsService implements ContractEventHandler {
       this.royaltyRepository.claimTotalsByCreator(creatorWallet),
     ]);
     // Totals first: the transfer count says how many pages are worth reading.
-    const transfers = await this.listAllTransfers(
-      creatorWallet,
-      earned.transferCount,
-      pageSize
-    );
+    const transfers = await this.listAllTransfers(creatorWallet, earned.transferCount, pageSize);
 
     const totalEarned = this.toAmount(earned.totalEarned);
     const totalClaimed = this.toAmount(claimed.totalClaimed);
@@ -322,11 +331,17 @@ export class RoyaltyEarningsService implements ContractEventHandler {
   }
 
   private async handleRoyaltyPaid(event: DecodedSorobanEvent): Promise<void> {
-    const keyAddress = readEventString(event, ["key_address", "keyAddress", "key", "0"], 1);
+    const keyAddress = readEventString(event, ["key_address", "keyAddress", "key"], {
+      arrayIndex: ROYALTY_PAID_ARRAY_LAYOUT.keyAddress,
+      topicIndex: 1,
+    });
     const creatorWallet = readEventString(
       event,
-      ["creator_wallet", "creatorWallet", "creator", "rights_holder", "1"],
-      2
+      ["creator_wallet", "creatorWallet", "creator", "rights_holder"],
+      {
+        arrayIndex: ROYALTY_PAID_ARRAY_LAYOUT.creatorWallet,
+        topicIndex: 2,
+      }
     );
     if (!keyAddress || !creatorWallet) {
       this.logger.warn("RoyaltyPaid event missing key or creator; skipped", {
@@ -336,7 +351,11 @@ export class RoyaltyEarningsService implements ContractEventHandler {
       return;
     }
 
-    const amount = this.readAmount(event, ["amount", "royalty", "royalty_amount", "2"]);
+    const amount = this.readAmount(
+      event,
+      ["amount", "royalty", "royalty_amount"],
+      ROYALTY_PAID_ARRAY_LAYOUT.amount
+    );
     if (amount === null) {
       this.logger.warn("RoyaltyPaid event missing amount; skipped", {
         txHash: event.txHash,
@@ -345,17 +364,23 @@ export class RoyaltyEarningsService implements ContractEventHandler {
       return;
     }
 
-    const cycleAt = readEventString(event, ["cycle_at", "cycleAt", "cycle_start"]);
+    const cycleAt = readEventString(event, ["cycle_at", "cycleAt", "cycle_start"], {
+      arrayIndex: null,
+    });
     await this.royaltyRepository.recordRoyaltyPaid({
-      eventId: createHash("sha256").update(JSON.stringify([event.contractId, event.id])).digest("hex"),
+      eventId: createHash("sha256")
+        .update(JSON.stringify([event.contractId, event.id]))
+        .digest("hex"),
       cycleId: readEventString(event, ["cycle_id", "cycleId"]),
       cycleAt: cycleAt ? new Date(cycleAt) : this.eventTimestamp(event),
-      revision: Number(readEventString(event, ["revision"]) ?? 1),
-      gross: this.readAmount(event, ["gross", "gross_amount"]) ?? amount,
-      platformFee: this.readAmount(event, ["platform_fee", "platformFee"]) ?? "0.0000",
+      revision: Number(readEventString(event, ["revision"], { arrayIndex: null }) ?? 1),
+      gross: this.readAmount(event, ["gross", "gross_amount"], null) ?? amount,
+      platformFee: this.readAmount(event, ["platform_fee", "platformFee"], null) ?? "0.0000",
       keyAddress,
       creatorWallet,
-      buyerWallet: readEventString(event, ["buyer_wallet", "buyerWallet", "buyer", "payer", "3"]),
+      buyerWallet: readEventString(event, ["buyer_wallet", "buyerWallet", "buyer", "payer"], {
+        arrayIndex: ROYALTY_PAID_ARRAY_LAYOUT.buyerWallet,
+      }),
       amount,
       txHash: event.txHash ?? null,
       ledgerSequence: Number.isFinite(event.ledger) ? String(event.ledger) : null,
@@ -368,8 +393,11 @@ export class RoyaltyEarningsService implements ContractEventHandler {
   private async handleRoyaltyClaimed(event: DecodedSorobanEvent): Promise<void> {
     const creatorWallet = readEventString(
       event,
-      ["creator_wallet", "creatorWallet", "creator", "claimer", "0"],
-      1
+      ["creator_wallet", "creatorWallet", "creator", "claimer"],
+      {
+        arrayIndex: ROYALTY_CLAIMED_ARRAY_LAYOUT.creatorWallet,
+        topicIndex: 1,
+      }
     );
     if (!creatorWallet) {
       this.logger.warn("RoyaltyClaimed event missing creator; skipped", {
@@ -379,18 +407,29 @@ export class RoyaltyEarningsService implements ContractEventHandler {
       return;
     }
 
-    const amount = this.readAmount(event, ["amount", "claimed", "claim_amount", "1"]);
+    const amount = this.readAmount(
+      event,
+      ["amount", "claimed", "claim_amount"],
+      ROYALTY_CLAIMED_ARRAY_LAYOUT.amount
+    );
     if (amount === null) return;
 
     const claimId =
-      readEventString(event, ["claim_id", "claimId", "claim", "2"]) ??
+      readEventString(event, ["claim_id", "claimId", "claim"], {
+        arrayIndex: ROYALTY_CLAIMED_ARRAY_LAYOUT.claimId,
+      }) ??
       (event.txHash ? `claim:${event.txHash}` : `claim:${event.id}`);
 
     await this.royaltyRepository.recordRoyaltyClaim({
       cycleId: readEventString(event, ["cycle_id", "cycleId"]),
-      revision: readEventString(event, ["revision"]) === null ? undefined : Number(readEventString(event, ["revision"])),
+      revision:
+        readEventString(event, ["revision"]) === null
+          ? undefined
+          : Number(readEventString(event, ["revision"])),
       claimId,
-      keyAddress: readEventString(event, ["key_address", "keyAddress", "key"]),
+      keyAddress: readEventString(event, ["key_address", "keyAddress", "key"], {
+        arrayIndex: null,
+      }),
       creatorWallet,
       amount,
       txHash: event.txHash ?? null,
@@ -436,7 +475,11 @@ export class RoyaltyEarningsService implements ContractEventHandler {
    * Reads a monetary field from the event payload without going through
    * `readEventNumber`, which would lose precision on stroop-scale values.
    */
-  private readAmount(event: DecodedSorobanEvent, keys: string[]): string | null {
+  private readAmount(
+    event: DecodedSorobanEvent,
+    keys: string[],
+    arrayIndex?: number | null
+  ): string | null {
     const data = event.data;
     const candidates: unknown[] = [];
 
@@ -447,8 +490,10 @@ export class RoyaltyEarningsService implements ContractEventHandler {
     if (Array.isArray(data)) {
       for (const key of keys) {
         const index = Number(key.replace(/\D/g, ""));
-        if (Number.isInteger(index) && index >= 0 && index < data.length) candidates.push(data[index]);
+        if (Number.isInteger(index) && index >= 0 && index < data.length)
+          candidates.push(data[index]);
       }
+      candidates.push(data[arrayIndex]);
     }
 
     for (const candidate of candidates) {

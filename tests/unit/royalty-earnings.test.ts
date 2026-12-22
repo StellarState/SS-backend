@@ -67,10 +67,17 @@ function fakeRepository() {
               (timeOf(row.claimedAt) === cursor.claimedAt.getTime() && row.id < cursor.id)
           )
         : 0;
-      return sorted.slice(start < 0 ? sorted.length : start, (start < 0 ? sorted.length : start) + limit);
+      return sorted.slice(
+        start < 0 ? sorted.length : start,
+        (start < 0 ? sorted.length : start) + limit
+      );
     },
     async recordRoyaltyPaid(input: RoyaltyPaidInput) {
-      if (transfers.some((row) => row.txHash === input.txHash && row.ledgerSequence === input.ledgerSequence)) {
+      if (
+        transfers.some(
+          (row) => row.txHash === input.txHash && row.ledgerSequence === input.ledgerSequence
+        )
+      ) {
         return;
       }
       sequence += 1;
@@ -302,9 +309,7 @@ describe("RoyaltyEarningsService (issue #537)", () => {
     const { repo } = fakeRepository();
     const service = createRoyaltyEarningsService({ royaltyRepository: repo });
 
-    await service.handle(
-      royaltyPaidEvent({ data: { key_address: "CKEY1", amount: "1.0000" } })
-    );
+    await service.handle(royaltyPaidEvent({ data: { key_address: "CKEY1", amount: "1.0000" } }));
     await service.handle(royaltyClaimedEvent({ data: { amount: "1.0000" } }));
 
     const earnings = await service.getEarnings(CREATOR);

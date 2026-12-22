@@ -51,7 +51,7 @@ export function loadJwtKeyRing(env: NodeJS.ProcessEnv = process.env): JwtKeyRing
     (env.JWT_REVOKED_KEY_IDS ?? "")
       .split(",")
       .map((id) => id.trim())
-      .filter(Boolean),
+      .filter(Boolean)
   );
 
   const previousSecret = env.JWT_PREVIOUS_SECRET?.trim();
@@ -61,10 +61,14 @@ export function loadJwtKeyRing(env: NodeJS.ProcessEnv = process.env): JwtKeyRing
     const validUntilRaw = env.JWT_PREVIOUS_VALID_UNTIL?.trim();
     const validUntil = validUntilRaw ? new Date(validUntilRaw) : null;
     if (!validUntil || Number.isNaN(validUntil.getTime())) {
-      throw new Error("JWT_PREVIOUS_VALID_UNTIL must be an ISO-8601 timestamp when JWT_PREVIOUS_SECRET is set");
+      throw new Error(
+        "JWT_PREVIOUS_VALID_UNTIL must be an ISO-8601 timestamp when JWT_PREVIOUS_SECRET is set"
+      );
     }
     if (previousId === signingId) {
-      throw new Error("JWT_PREVIOUS_KEY_ID must differ from JWT_KEY_ID; bump JWT_KEY_ID when rotating");
+      throw new Error(
+        "JWT_PREVIOUS_KEY_ID must differ from JWT_KEY_ID; bump JWT_KEY_ID when rotating"
+      );
     }
     if (previousSecret === secret) {
       throw new Error("JWT_PREVIOUS_SECRET must differ from JWT_SECRET");
@@ -82,7 +86,7 @@ export function loadJwtKeyRing(env: NodeJS.ProcessEnv = process.env): JwtKeyRing
 export function resolveVerificationKey(
   ring: JwtKeyRing,
   keyId: string | undefined,
-  now: Date,
+  now: Date
 ): JwtKey {
   const id = keyId ?? DEFAULT_JWT_KEY_ID;
   if (ring.revokedKeyIds.has(id)) {
@@ -103,7 +107,7 @@ export function resolveVerificationKey(
 export function signWithKeyRing(
   payload: string | Buffer | object,
   ring: JwtKeyRing,
-  options: jwt.SignOptions,
+  options: jwt.SignOptions
 ): string {
   return jwt.sign(payload, ring.signing.secret, {
     ...options,
@@ -115,7 +119,7 @@ export function signWithKeyRing(
 export function verifyWithKeyRing(
   token: string,
   ring: JwtKeyRing,
-  now: Date = new Date(),
+  now: Date = new Date()
 ): jwt.JwtPayload {
   const decoded = jwt.decode(token, { complete: true });
   const header = decoded?.header as { kid?: unknown } | undefined;

@@ -111,7 +111,7 @@ describe("discount-calculator.utils", () => {
         expect(result.platformFee).toBe("0.0000");
         expect(result.advanceAmount).toBe("0.0001");
         expect(result.investorReturn).toBe("0.0000");
-        
+
         const reconciled = new Decimal(result.advanceAmount)
           .plus(result.investorReturn)
           .plus(result.platformFee);
@@ -127,13 +127,13 @@ describe("discount-calculator.utils", () => {
           discountBps: 0,
           platformFeeBps: 9999, // 99.99% maximum valid fee since 100% throws
         });
-        
+
         // 99.99% of 999999999999999.9999
         // = 999899999999999.99990001
-        
+
         const expectedFee = new Decimal(largeAmount).times(9999).dividedBy(10000).toFixed(4);
         const expectedAdvance = new Decimal(largeAmount).minus(expectedFee).toFixed(4);
-        
+
         expect(result.platformFee).toBe(expectedFee);
         expect(result.investorReturn).toBe("0.0000");
         expect(result.advanceAmount).toBe(expectedAdvance);
@@ -155,7 +155,7 @@ describe("discount-calculator.utils", () => {
         expect(result.platformFee).toBe("1.0000");
         expect(result.investorReturn).toBe("100.0000");
         expect(result.advanceAmount).toBe("9899.0000");
-        
+
         const reconciled = new Decimal(result.advanceAmount)
           .plus(result.investorReturn)
           .plus(result.platformFee);
@@ -170,7 +170,7 @@ describe("discount-calculator.utils", () => {
             referenceDate,
             discountBps: 100,
             platformFeeBps: -1,
-          }),
+          })
         ).toThrow("Platform fee BPS must be between 0 and 10,000");
       });
 
@@ -182,7 +182,7 @@ describe("discount-calculator.utils", () => {
             referenceDate,
             discountBps: 100,
             platformFeeBps: 10001,
-          }),
+          })
         ).toThrow("Platform fee BPS must be between 0 and 10,000");
       });
 
@@ -194,7 +194,7 @@ describe("discount-calculator.utils", () => {
             referenceDate,
             discountBps: 5000,
             platformFeeBps: 5000,
-          }),
+          })
         ).toThrow("Total fee and discount deductions cannot exceed 100% of face value");
       });
     });

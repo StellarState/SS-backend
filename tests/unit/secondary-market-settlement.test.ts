@@ -305,12 +305,12 @@ describe("secondary market numeric domain (issue #746)", () => {
   });
 
   it("rejects a total that overflows the database column", () => {
-    expect(() =>
-      computeTotalPrice(new Decimal("99999999999999.9999"), new Decimal("2"))
-    ).toThrow(expect.objectContaining({ code: "INVALID_TOTAL_PRICE", statusCode: 400 }));
-    expect(
-      computeTotalPrice(new Decimal("99999999999999"), new Decimal("1")).toFixed(4)
-    ).toBe("99999999999999.0000");
+    expect(() => computeTotalPrice(new Decimal("99999999999999.9999"), new Decimal("2"))).toThrow(
+      expect.objectContaining({ code: "INVALID_TOTAL_PRICE", statusCode: 400 })
+    );
+    expect(computeTotalPrice(new Decimal("99999999999999"), new Decimal("1")).toFixed(4)).toBe(
+      "99999999999999.0000"
+    );
   });
 
   it("computes totals with one half-up rule from exact inputs", () => {

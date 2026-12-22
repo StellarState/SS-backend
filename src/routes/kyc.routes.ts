@@ -19,9 +19,8 @@ const KYC_DOCUMENT_TYPES = [
 
 const submitKycSchema = z.object({
   documentType: z.enum(KYC_DOCUMENT_TYPES, {
-    errorMap: () => ({
-      message: "documentType must be one of: passport, national_id, drivers_license, business, identity, address",
-    }),
+    message:
+      "documentType must be one of: passport, national_id, drivers_license, business, identity, address",
   }),
   documentNumber: z.string().trim().min(1, "documentNumber is required").max(255),
   ipfsDocumentUrl: z.string().trim().url("ipfsDocumentUrl must be a valid URL"),
@@ -29,7 +28,7 @@ const submitKycSchema = z.object({
 
 const submitKycFlexibleSchema = z
   .object({
-    sellerDetails: z.record(z.unknown()).optional(),
+    sellerDetails: z.record(z.string(), z.unknown()).optional(),
     businessName: z.string().trim().max(255).optional(),
     companyName: z.string().trim().max(255).optional(),
     businessRegistrationNumber: z.string().trim().max(255).optional(),
@@ -48,7 +47,9 @@ const submitKycFlexibleSchema = z
     cids: z.array(z.string().trim().min(1)).optional(),
     ipfsCids: z.array(z.string().trim().min(1)).optional(),
     ipfsDocumentUrl: z.string().trim().optional(),
-    documents: z.union([z.record(z.unknown()), z.array(z.string().trim().min(1))]).optional(),
+    documents: z
+      .union([z.record(z.string(), z.unknown()), z.array(z.string().trim().min(1))])
+      .optional(),
     documentType: z.enum(KYC_DOCUMENT_TYPES).optional(),
     documentNumber: z.string().trim().max(255).optional(),
     verificationType: z.string().optional(),
@@ -59,13 +60,13 @@ const submitKycFlexibleSchema = z
     (v) =>
       Boolean(
         v.documentCids ||
-          v.documentCid ||
-          v.cids ||
-          v.ipfsCids ||
-          v.ipfsDocumentUrl ||
-          v.documents ||
-          v.documentNumber ||
-          v.providerReference
+        v.documentCid ||
+        v.cids ||
+        v.ipfsCids ||
+        v.ipfsDocumentUrl ||
+        v.documents ||
+        v.documentNumber ||
+        v.providerReference
       ),
     { message: "At least one IPFS document CID or URL is required for KYC submission." }
   );
@@ -73,7 +74,13 @@ const submitKycFlexibleSchema = z
 function validateKycBody(req: Request, _res: Response, next: NextFunction): void {
   const parsed = submitKycSchema.safeParse(req.body);
   if (!parsed.success) {
-    next(new HttpError(422, "Invalid KYC submission.", parsed.error.issues.map((i) => i.message)));
+    next(
+      new HttpError(
+        422,
+        "Invalid KYC submission.",
+        parsed.error.issues.map((i) => i.message)
+      )
+    );
     return;
   }
 
@@ -84,7 +91,13 @@ function validateKycBody(req: Request, _res: Response, next: NextFunction): void
 function validateSubmitKycBody(req: Request, _res: Response, next: NextFunction): void {
   const parsed = submitKycFlexibleSchema.safeParse(req.body);
   if (!parsed.success) {
-    next(new HttpError(422, "Invalid KYC submission.", parsed.error.issues.map((i) => i.message)));
+    next(
+      new HttpError(
+        422,
+        "Invalid KYC submission.",
+        parsed.error.issues.map((i) => i.message)
+      )
+    );
     return;
   }
 
@@ -155,31 +168,15 @@ export function createKycRouter(service: KycService, authService: AuthService): 
   );
 
   // GET /kyc/status - returns current verification status for authenticated wallet
-  router.get(
-    "/status",
-    createAuthMiddleware(authService),
-    controller.getStatus
-  );
+  router.get("/status", createAuthMiddleware(authService), controller.getStatus);
 
   // GET /kyc - alias for /status
-  router.get(
-    "/",
-    createAuthMiddleware(authService),
-    controller.getStatus
-  );
+  router.get("/", createAuthMiddleware(authService), controller.getStatus);
 
   // Admin PATCH /kyc/:id/review - updates status to approved or rejected with reason
-  router.patch(
-    "/:id/review",
-    adminAuth,
-    controller.review
-  );
+  router.patch("/:id/review", adminAuth, controller.review);
 
-  router.patch(
-    "/review/:id",
-    adminAuth,
-    controller.review
-  );
+  router.patch("/review/:id", adminAuth, controller.review);
 
   // POST /kyc/resubmit - resubmission allowed on rejected status
   router.post(
@@ -190,12 +187,7 @@ export function createKycRouter(service: KycService, authService: AuthService): 
   );
 
   // GET /kyc/history - history records
-  router.get(
-    "/history",
-    createAuthMiddleware(authService),
-    controller.getHistory
-  );
+  router.get("/history", createAuthMiddleware(authService), controller.getHistory);
 
   return router;
 }
-

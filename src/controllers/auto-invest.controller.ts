@@ -13,7 +13,8 @@ export class AutoInvestController {
         return res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Unauthorized" } });
       }
 
-      const { category, minYield, maxFaceValue, riskTier, maxPerInvoice, minWalletBalance } = req.body;
+      const { category, minYield, maxFaceValue, riskTier, maxPerInvoice, minWalletBalance } =
+        req.body;
 
       if (!minYield || !maxFaceValue || !maxPerInvoice) {
         return res.status(400).json({

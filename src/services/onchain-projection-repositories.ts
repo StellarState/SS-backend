@@ -142,6 +142,9 @@ export function createCurveMigrationRepository(
     async findByKeyId(keyId) {
       return repo().find({ where: { keyId }, order: { proposedAt: "DESC" } });
     },
+    async findByProposalId(proposalId) {
+      return repo().findOne({ where: { proposalId } });
+    },
     async recordProposal(input: CurveMigrationProposalInput) {
       const existing = await repo().findOne({ where: { proposalId: input.proposalId } });
       if (existing) return existing;
@@ -151,6 +154,9 @@ export function createCurveMigrationRepository(
           keyId: input.keyId,
           proposalId: input.proposalId,
           contractAddress: input.contractAddress,
+          creatorId: input.creatorId ?? null,
+          creatorWallet: input.creatorWallet ?? null,
+          keyConfigVersion: input.keyConfigVersion ?? 0,
           status: "pending",
           proposedParams: input.proposedParams,
           timelockExpiry: input.timelockExpiry,
@@ -163,6 +169,9 @@ export function createCurveMigrationRepository(
     async recordExecution(proposalId: string, input: CurveMigrationExecutionInput) {
       const migration = await repo().findOne({ where: { proposalId } });
       if (!migration) return null;
+
+      // One terminal outcome: only pending proposals may execute.
+      if (migration.status !== "pending") return migration;
 
       migration.status = "executed";
       migration.appliedParams = input.appliedParams;
@@ -282,28 +291,82 @@ export function createRoyaltyEarningsRepository(
       assertRevision(input.revision ?? 1);
       const gross = new Decimal(input.gross ?? input.amount);
       const fee = new Decimal(input.platformFee ?? 0);
-      if (!gross.isFinite() || !fee.isFinite() || gross.lt(0) || fee.lt(0) || !gross.minus(fee).eq(input.amount) ||
-          (input.cycleAt && Number.isNaN(input.cycleAt.getTime()))) throw new AppError(400, "Invalid royalty values", "INVALID_AMOUNT");
-      const eventId = input.eventId ?? createHash("sha256").update(JSON.stringify([input.txHash, input.ledgerSequence, input.keyAddress, input.creatorWallet])).digest("hex");
+      if (
+        !gross.isFinite() ||
+        !fee.isFinite() ||
+        gross.lt(0) ||
+        fee.lt(0) ||
+        !gross.minus(fee).eq(input.amount) ||
+        (input.cycleAt && Number.isNaN(input.cycleAt.getTime()))
+      )
+        throw new AppError(400, "Invalid royalty values", "INVALID_AMOUNT");
+      const eventId =
+        input.eventId ??
+        createHash("sha256")
+          .update(
+            JSON.stringify([
+              input.txHash,
+              input.ledgerSequence,
+              input.keyAddress,
+              input.creatorWallet,
+            ])
+          )
+          .digest("hex");
       await dataSource.transaction(async (m) => {
         await lockPayoutScope(m, `royalty:${input.creatorWallet}:${input.cycleId ?? null}`);
         if (await m.findOneBy(RoyaltyEvent, { eventId })) return;
         if (input.txHash) {
-          const legacy = await m.findOneBy(RoyaltyEvent, { eventId: IsNull(), txHash: input.txHash,
-            ledgerSequence: input.ledgerSequence ?? IsNull(), keyAddress: input.keyAddress, creatorWallet: input.creatorWallet });
+          const legacy = await m.findOneBy(RoyaltyEvent, {
+            eventId: IsNull(),
+            txHash: input.txHash,
+            ledgerSequence: input.ledgerSequence ?? IsNull(),
+            keyAddress: input.keyAddress,
+            creatorWallet: input.creatorWallet,
+          });
           if (legacy && new Decimal(legacy.amount).eq(input.amount)) {
-            await m.update(RoyaltyEvent, { id: legacy.id }, { eventId, cycleId: input.cycleId, cycleAt: input.cycleAt ?? input.paidAt,
-              revision: input.revision ?? 1, gross: gross.toFixed(4), platformFee: fee.toFixed(4) });
+            await m.update(
+              RoyaltyEvent,
+              { id: legacy.id },
+              {
+                eventId,
+                cycleId: input.cycleId,
+                cycleAt: input.cycleAt ?? input.paidAt,
+                revision: input.revision ?? 1,
+                gross: gross.toFixed(4),
+                platformFee: fee.toFixed(4),
+              }
+            );
             return;
           }
         }
-        if (input.cycleId && await m.findOneBy(PayoutAttempt, { kind: "royalty", wallet: input.creatorWallet, cycleId: input.cycleId, revision: input.revision ?? 1 })) {
-          throw new AppError(409, "Reserved royalty cycle values are immutable", "SNAPSHOT_CONFLICT");
+        if (
+          input.cycleId &&
+          (await m.findOneBy(PayoutAttempt, {
+            kind: "royalty",
+            wallet: input.creatorWallet,
+            cycleId: input.cycleId,
+            revision: input.revision ?? 1,
+          }))
+        ) {
+          throw new AppError(
+            409,
+            "Reserved royalty cycle values are immutable",
+            "SNAPSHOT_CONFLICT"
+          );
         }
-        await m.createQueryBuilder().insert().into(RoyaltyEvent).values({
-          ...input, eventId, gross: gross.toFixed(4), platformFee: fee.toFixed(4),
-          cycleAt: input.cycleAt ?? input.paidAt,
-        }).orIgnore().execute();
+        await m
+          .createQueryBuilder()
+          .insert()
+          .into(RoyaltyEvent)
+          .values({
+            ...input,
+            eventId,
+            gross: gross.toFixed(4),
+            platformFee: fee.toFixed(4),
+            cycleAt: input.cycleAt ?? input.paidAt,
+          })
+          .orIgnore()
+          .execute();
       });
     },
     async recordRoyaltyClaim(input) {
@@ -325,17 +388,28 @@ export function createDividendRepository(dataSource: DataSource): DividendReposi
       await new DividendReconciliationService(dataSource).recordSnapshot(input, []);
     },
     async recordAllocations(inputs) {
-      if (inputs.length) await allocations().createQueryBuilder().insert().values(inputs).orIgnore().execute();
+      if (inputs.length)
+        await allocations().createQueryBuilder().insert().values(inputs).orIgnore().execute();
     },
     async recordClaim(input) {
       await recordDividendCallback(dataSource, input);
     },
     async allocationsByWallet(wallet) {
-      const rows = await allocations().find({ where: { recipientWallet: wallet }, order: { distributedAt: "DESC", id: "DESC" } });
-      const ids = rows.flatMap((r) => r.snapshotId ? [r.snapshotId] : []);
-      const snapshots = ids.length ? await dataSource.getRepository(DividendSnapshot).findBy({ id: In(ids) }) : [];
-      return rows.filter((r) => !r.snapshotId || snapshots.find((s) => s.id === r.snapshotId)?.isCurrent)
-        .map((r) => Object.assign(r, { cycleLocked: snapshots.find((s) => s.id === r.snapshotId)?.locked ?? false }));
+      const rows = await allocations().find({
+        where: { recipientWallet: wallet },
+        order: { distributedAt: "DESC", id: "DESC" },
+      });
+      const ids = rows.flatMap((r) => (r.snapshotId ? [r.snapshotId] : []));
+      const snapshots = ids.length
+        ? await dataSource.getRepository(DividendSnapshot).findBy({ id: In(ids) })
+        : [];
+      return rows
+        .filter((r) => !r.snapshotId || snapshots.find((s) => s.id === r.snapshotId)?.isCurrent)
+        .map((r) =>
+          Object.assign(r, {
+            cycleLocked: snapshots.find((s) => s.id === r.snapshotId)?.locked ?? false,
+          })
+        );
     },
     async claimsByWallet(wallet) {
       return claims().find({
@@ -419,6 +493,7 @@ export function createKeyMergeProposalRepository(
           votingDeadline: input.votingDeadline ?? null,
           timelockExpiry: input.timelockExpiry ?? null,
           migrationSummary: null,
+          expiresAt: input.expiresAt ?? null,
           proposedAt: input.proposedAt,
           proposalTxHash: input.proposalTxHash ?? null,
           ledgerSequence: input.ledgerSequence ?? null,
@@ -509,6 +584,52 @@ export function createKeyMergeProposalRepository(
         where: { proposalId },
         order: { votedAt: "DESC" },
       });
+    },
+
+    async findExpiredPending({
+      asOf,
+      gracePeriodMs,
+      limit,
+    }: {
+      asOf: Date;
+      gracePeriodMs: number;
+      limit: number;
+    }) {
+      // A proposal is eligible for backend expiry when:
+      //   (a) it has an explicit expires_at that has passed, OR
+      //   (b) its on-chain voting_deadline + grace period has passed.
+      // Only pending proposals are considered.
+      return proposals()
+        .createQueryBuilder("p")
+        .where("p.status = :status", { status: "pending" })
+        .andWhere(
+          `(
+            (p.expires_at IS NOT NULL AND p.expires_at <= :asOf)
+            OR
+            (p.voting_deadline IS NOT NULL AND p.voting_deadline + (:gracePeriodMs || ' milliseconds')::interval <= :asOf)
+          )`,
+          { asOf, gracePeriodMs }
+        )
+        .orderBy(
+          "LEAST(COALESCE(p.expires_at, 'infinity'::timestamptz), COALESCE(p.voting_deadline, 'infinity'::timestamptz))",
+          "ASC"
+        )
+        .take(limit)
+        .getMany();
+    },
+
+    async expireProposal({
+      proposalId,
+      expiredAt,
+    }: {
+      proposalId: string;
+      expiredAt: Date;
+    }): Promise<boolean> {
+      const result = await proposals().update(
+        { proposalId, status: "pending" as const },
+        { status: "expired" as const, expiredAt }
+      );
+      return (result.affected ?? 0) > 0;
     },
   };
 }

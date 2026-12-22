@@ -14,11 +14,7 @@ export function createAdminSettlementRouter({
   const controller = new AdminSettlementController(adminSettlementService);
 
   // POST /api/v1/admin/invoices/:invoiceId/settle
-  router.post(
-    "/invoices/:invoiceId/settle",
-    authenticateAdminJWT,
-    controller.settleInvoice
-  );
+  router.post("/invoices/:invoiceId/settle", authenticateAdminJWT, controller.settleInvoice);
 
   return router;
 }

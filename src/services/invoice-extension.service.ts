@@ -81,9 +81,7 @@ export function validateProposedDeadline(
 function isPendingUniqueViolation(error: unknown): boolean {
   if (!(error instanceof QueryFailedError)) return false;
   const driverError = error.driverError as { code?: string; constraint?: string } | undefined;
-  return (
-    driverError?.code === "23505" && driverError.constraint === PENDING_EXTENSION_UNIQUE_INDEX
-  );
+  return driverError?.code === "23505" && driverError.constraint === PENDING_EXTENSION_UNIQUE_INDEX;
 }
 
 function pendingConflict(): ServiceError {
@@ -196,85 +194,84 @@ export class InvoiceExtensionService {
     reviewedBy: string;
     reviewNote?: string | null;
   }): Promise<{ request: InvoiceExtensionRequest; invoice: Invoice | null }> {
-    return this.dataSource.transaction(async (manager) => {
-      const requestRepo = manager.getRepository(InvoiceExtensionRequest);
-      const invoiceRepo = manager.getRepository(Invoice);
+    return this.dataSource
+      .transaction(async (manager) => {
+        const requestRepo = manager.getRepository(InvoiceExtensionRequest);
+        const invoiceRepo = manager.getRepository(Invoice);
 
-      // Lock the request so two concurrent reviews cannot both act on it.
-      const request = await requestRepo.findOne({
-        where: { id: input.requestId, invoiceId: input.invoiceId },
-        lock: { mode: "pessimistic_write" },
-      });
-      if (!request) {
-        throw new ServiceError("EXTENSION_NOT_FOUND", "Extension request not found", 404);
-      }
-      if (request.status !== ExtensionRequestStatus.PENDING) {
-        throw new ServiceError(
-          "EXTENSION_NOT_PENDING",
-          `Extension request is already ${request.status}`,
-          409
-        );
-      }
+        // Lock the request so two concurrent reviews cannot both act on it.
+        const request = await requestRepo.findOne({
+          where: { id: input.requestId, invoiceId: input.invoiceId },
+          lock: { mode: "pessimistic_write" },
+        });
+        if (!request) {
+          throw new ServiceError("EXTENSION_NOT_FOUND", "Extension request not found", 404);
+        }
+        if (request.status !== ExtensionRequestStatus.PENDING) {
+          throw new ServiceError(
+            "EXTENSION_NOT_PENDING",
+            `Extension request is already ${request.status}`,
+            409
+          );
+        }
 
-      const invoice = await this.lockInvoice(manager, input.invoiceId);
-      if (!invoice) {
-        throw new ServiceError("INVOICE_NOT_FOUND", "Invoice not found", 404);
-      }
+        const invoice = await this.lockInvoice(manager, input.invoiceId);
+        if (!invoice) {
+          throw new ServiceError("INVOICE_NOT_FOUND", "Invoice not found", 404);
+        }
 
-      if (input.decision === "reject") {
-        request.status = ExtensionRequestStatus.REJECTED;
+        if (input.decision === "reject") {
+          request.status = ExtensionRequestStatus.REJECTED;
+          request.reviewedBy = input.reviewedBy;
+          request.reviewedAt = new Date();
+          request.reviewNote = input.reviewNote ?? null;
+          const saved = await requestRepo.save(request);
+          return { request: saved, invoice };
+        }
+
+        if (BLOCKED_STATUSES.has(invoice.status)) {
+          throw new ServiceError(
+            "EXTENSION_NOT_ALLOWED",
+            `Extension is not permitted on a ${invoice.status} invoice`,
+            422
+          );
+        }
+
+        // Revalidate against the invoice's dates and the clock at review time:
+        // the deadline may have moved, or the proposal may have expired, while
+        // the request waited for review (issue #733).
+        const now = this.now();
+        if (request.proposedDeadline.getTime() <= now.getTime()) {
+          throw new ServiceError(
+            "EXTENSION_EXPIRED",
+            "The proposed deadline passed while the request was awaiting review; reject it and ask the seller for a new proposal",
+            409,
+            { proposedDeadline: request.proposedDeadline.toISOString() }
+          );
+        }
+        validateProposedDeadline(invoice, request.proposedDeadline, now);
+
+        request.previousDeadline = invoice.fundingDeadline ?? request.previousDeadline;
+        invoice.fundingDeadline = request.proposedDeadline;
+        await invoiceRepo.save(invoice);
+
+        request.status = ExtensionRequestStatus.APPROVED;
         request.reviewedBy = input.reviewedBy;
         request.reviewedAt = new Date();
         request.reviewNote = input.reviewNote ?? null;
         const saved = await requestRepo.save(request);
+
         return { request: saved, invoice };
-      }
-
-      if (BLOCKED_STATUSES.has(invoice.status)) {
-        throw new ServiceError(
-          "EXTENSION_NOT_ALLOWED",
-          `Extension is not permitted on a ${invoice.status} invoice`,
-          422
-        );
-      }
-
-      // Revalidate against the invoice's dates and the clock at review time:
-      // the deadline may have moved, or the proposal may have expired, while
-      // the request waited for review (issue #733).
-      const now = this.now();
-      if (request.proposedDeadline.getTime() <= now.getTime()) {
-        throw new ServiceError(
-          "EXTENSION_EXPIRED",
-          "The proposed deadline passed while the request was awaiting review; reject it and ask the seller for a new proposal",
-          409,
-          { proposedDeadline: request.proposedDeadline.toISOString() }
-        );
-      }
-      validateProposedDeadline(invoice, request.proposedDeadline, now);
-
-      request.previousDeadline = invoice.fundingDeadline ?? request.previousDeadline;
-      invoice.fundingDeadline = request.proposedDeadline;
-      await invoiceRepo.save(invoice);
-
-      request.status = ExtensionRequestStatus.APPROVED;
-      request.reviewedBy = input.reviewedBy;
-      request.reviewedAt = new Date();
-      request.reviewNote = input.reviewNote ?? null;
-      const saved = await requestRepo.save(request);
-
-      return { request: saved, invoice };
-    }).then(async (result) => {
-      if (result.request.status === ExtensionRequestStatus.APPROVED && this.notificationService) {
-        await this.notifyInvestors(result.request, result.invoice!);
-      }
-      return result;
-    });
+      })
+      .then(async (result) => {
+        if (result.request.status === ExtensionRequestStatus.APPROVED && this.notificationService) {
+          await this.notifyInvestors(result.request, result.invoice!);
+        }
+        return result;
+      });
   }
 
-  private async notifyInvestors(
-    request: InvoiceExtensionRequest,
-    invoice: Invoice
-  ): Promise<void> {
+  private async notifyInvestors(request: InvoiceExtensionRequest, invoice: Invoice): Promise<void> {
     if (!this.notificationService) return;
 
     const investments = await this.investmentRepo.find({

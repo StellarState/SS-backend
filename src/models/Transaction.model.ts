@@ -105,7 +105,11 @@ export class Transaction {
         userId: this.userId,
         error: error instanceof Error ? error.message : String(error),
       });
-      throw new AppError(400, "Invalid transaction amount formatting", "INVALID_TRANSACTION_AMOUNT");
+      throw new AppError(
+        400,
+        "Invalid transaction amount formatting",
+        "INVALID_TRANSACTION_AMOUNT"
+      );
     }
   }
 
@@ -143,7 +147,12 @@ export class Transaction {
       if (error instanceof AppError) {
         throw error;
       }
-      throw new AppError(500, "Processing transaction batch failed", "TRANSACTION_BATCH_FAILED", error);
+      throw new AppError(
+        500,
+        "Processing transaction batch failed",
+        "TRANSACTION_BATCH_FAILED",
+        error
+      );
     }
   }
 }

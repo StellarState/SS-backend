@@ -2,12 +2,8 @@ import { z } from "zod";
 import { parseInvoiceFundingDeadline } from "../utils/date.utils";
 
 export const submitInvoiceSchema = z.object({
-  title: z
-    .string()
-    .min(1, "title is required"),
-  description: z
-    .string()
-    .min(1, "description is required"),
+  title: z.string().min(1, "title is required"),
+  description: z.string().min(1, "description is required"),
   faceValue: z
     .union([z.number(), z.string()])
     .transform((val: unknown, ctx: z.RefinementCtx) => {
@@ -70,9 +66,7 @@ export const submitInvoiceSchema = z.object({
       }
       return deadline;
     }),
-  ipfsDocumentUrl: z
-    .string()
-    .min(1, "ipfsDocumentUrl is required"),
+  ipfsDocumentUrl: z.string().min(1, "ipfsDocumentUrl is required"),
 });
 
 export type SubmitInvoiceDTO = z.infer<typeof submitInvoiceSchema>;

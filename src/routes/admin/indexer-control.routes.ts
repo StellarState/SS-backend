@@ -21,12 +21,12 @@ export function createIndexerControlRouter(eventIndexer: EventIndexerService): R
   router.post("/pause", async (req: AuthenticatedRequest, res: Response, next) => {
     try {
       const body: unknown = req.body ?? {};
-      const input = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+      const input =
+        typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
 
       if (
         input.reason !== undefined &&
-        (typeof input.reason !== "string" ||
-          input.reason.trim().length > MAX_PAUSE_REASON_LENGTH)
+        (typeof input.reason !== "string" || input.reason.trim().length > MAX_PAUSE_REASON_LENGTH)
       ) {
         next(
           new AppError(

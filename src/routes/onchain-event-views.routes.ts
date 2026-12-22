@@ -34,7 +34,8 @@ export function createOnchainEventViewsRouter(dataSource: DataSource): Router {
       .take(Math.min(Math.max(1, limit || DEFAULT_LIMIT), MAX_LIMIT))
       .getMany();
 
-  const parseLimit = (req: Request) => Math.min(Number(req.query.limit) || DEFAULT_LIMIT, MAX_LIMIT);
+  const parseLimit = (req: Request) =>
+    Math.min(Number(req.query.limit) || DEFAULT_LIMIT, MAX_LIMIT);
 
   // #672 — syndicate events for one invoice.
   router.get("/invoices/:invoiceId/syndicate", async (req: Request, res: Response, next) => {
@@ -43,10 +44,12 @@ export function createOnchainEventViewsRouter(dataSource: DataSource): Router {
         ["syndicate_created", "syndicate_joined", "syndicate_member_exited", "syndicate_executed"],
         "invoice_id",
         String(req.params.invoiceId),
-        parseLimit(req),
+        parseLimit(req)
       );
       res.json({ success: true, data });
-    } catch (error) { forward(next, error); }
+    } catch (error) {
+      forward(next, error);
+    }
   });
 
   // #673 — risk alert events for one invoice.
@@ -59,7 +62,9 @@ export function createOnchainEventViewsRouter(dataSource: DataSource): Router {
         parseLimit(req)
       );
       res.json({ success: true, data });
-    } catch (error) { forward(next, error); }
+    } catch (error) {
+      forward(next, error);
+    }
   });
 
   // #674 — loyalty tier history for one wallet.
@@ -77,7 +82,9 @@ export function createOnchainEventViewsRouter(dataSource: DataSource): Router {
         parseLimit(req)
       );
       res.json({ success: true, data, current: data.at(-1) ?? null });
-    } catch (error) { forward(next, error); }
+    } catch (error) {
+      forward(next, error);
+    }
   });
 
   // #675 — pool creation/investment events for one pool.
@@ -87,10 +94,12 @@ export function createOnchainEventViewsRouter(dataSource: DataSource): Router {
         ["pool_created", "pool_investment_executed"],
         "pool_id",
         String(req.params.poolId),
-        parseLimit(req),
+        parseLimit(req)
       );
       res.json({ success: true, data });
-    } catch (error) { forward(next, error); }
+    } catch (error) {
+      forward(next, error);
+    }
   });
 
   return router;

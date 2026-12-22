@@ -17,6 +17,9 @@ export interface CurveMigrationProposalInput {
   keyId: string;
   proposalId: string;
   contractAddress: string;
+  creatorId?: string | null;
+  creatorWallet?: string | null;
+  keyConfigVersion?: number;
   proposedParams: Record<string, unknown>;
   timelockExpiry: Date | null;
   proposedAt: Date;
@@ -33,6 +36,7 @@ export interface CurveMigrationExecutionInput {
 
 export interface CurveMigrationRepositoryContract {
   findByKeyId(keyId: string): Promise<CurveMigration[]>;
+  findByProposalId(proposalId: string): Promise<CurveMigration | null>;
   recordProposal(input: CurveMigrationProposalInput): Promise<CurveMigration | null>;
   recordExecution(
     proposalId: string,
@@ -78,6 +82,15 @@ export interface AdminNotifier {
 
 export interface CurveMigrationServiceDependencies {
   curveMigrationRepository: CurveMigrationRepositoryContract;
+  /** Optional creator key repository used to revalidate ownership at execution. */
+  creatorKeyRepository?: {
+    findById(id: string): Promise<{
+      creatorId?: string;
+      creatorWallet?: string;
+      configVersion?: number;
+      isActive?: boolean;
+    } | null>;
+  };
   /** Injectable so tests can assert notifications without the global queue. */
   adminNotifier?: AdminNotifier;
   now?: () => Date;
@@ -95,15 +108,18 @@ const defaultAdminNotifier: AdminNotifier = {
  */
 export class CurveMigrationService implements ContractEventHandler {
   private readonly curveMigrationRepository: CurveMigrationRepositoryContract;
+  private readonly creatorKeyRepository: CurveMigrationServiceDependencies["creatorKeyRepository"];
   private readonly adminNotifier: AdminNotifier;
   private readonly now: () => Date;
 
   constructor({
     curveMigrationRepository,
+    creatorKeyRepository,
     adminNotifier = defaultAdminNotifier,
     now = () => new Date(),
   }: CurveMigrationServiceDependencies) {
     this.curveMigrationRepository = curveMigrationRepository;
+    this.creatorKeyRepository = creatorKeyRepository;
     this.adminNotifier = adminNotifier;
     this.now = now;
   }
@@ -142,18 +158,37 @@ export class CurveMigrationService implements ContractEventHandler {
   }
 
   private async recordProposal(event: DecodedSorobanEvent): Promise<void> {
-    const keyId = readEventString(event, ["key_id", "keyId", "creator_key_id"], 1);
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 2);
+    const keyId = readEventString(event, ["key_id", "keyId", "creator_key_id"], {
+      topicIndex: 1,
+    });
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 2,
+    });
     if (!keyId || !proposalId) return;
 
     const timelockSeconds = readEventNumber(event, ["timelock", "timelock_expiry", "delay"]);
     const timelockExpiry = this.resolveTimelockExpiry(event, timelockSeconds);
+
+    let creatorId: string | null = null;
+    let creatorWallet: string | null = null;
+    let keyConfigVersion: number | undefined;
+    if (this.creatorKeyRepository) {
+      const key = await this.creatorKeyRepository.findById(keyId);
+      if (key) {
+        creatorId = key.creatorId ?? null;
+        creatorWallet = key.creatorWallet ?? null;
+        keyConfigVersion = key.configVersion;
+      }
+    }
 
     await this.curveMigrationRepository.recordProposal({
       keyId,
       proposalId,
       contractAddress:
         readEventString(event, ["contract_address", "contractAddress"], 3) ?? event.contractId,
+      creatorId,
+      creatorWallet,
+      keyConfigVersion,
       proposedParams: this.readParams(event, ["proposed_params", "proposedParams", "params"]),
       timelockExpiry,
       proposedAt: this.eventTime(event),
@@ -163,8 +198,34 @@ export class CurveMigrationService implements ContractEventHandler {
   }
 
   private async recordExecution(event: DecodedSorobanEvent): Promise<void> {
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 1);
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 1,
+    });
     if (!proposalId) return;
+
+    const existing = await this.curveMigrationRepository.findByProposalId(proposalId);
+    if (!existing) return;
+
+    // Each proposal has a single terminal outcome: never re-execute.
+    if (existing.status !== "pending") return;
+
+    // Revalidate creator ownership and key state at execution time.
+    if (this.creatorKeyRepository) {
+      const key = await this.creatorKeyRepository.findById(existing.keyId);
+      const ownershipChanged =
+        !key ||
+        key.isActive === false ||
+        (existing.creatorId &&
+          key.creatorId !== undefined &&
+          key.creatorId !== existing.creatorId) ||
+        (existing.creatorWallet &&
+          key.creatorWallet !== undefined &&
+          key.creatorWallet !== existing.creatorWallet) ||
+        (existing.keyConfigVersion &&
+          key.configVersion !== undefined &&
+          key.configVersion !== existing.keyConfigVersion);
+      if (ownershipChanged) return;
+    }
 
     const migration = await this.curveMigrationRepository.recordExecution(proposalId, {
       appliedParams: this.readParams(event, ["applied_params", "appliedParams", "params"]),

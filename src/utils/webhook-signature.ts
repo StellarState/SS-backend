@@ -115,8 +115,7 @@ export interface PreviousWebhookVerificationKey extends WebhookVerificationKey {
   expiresAt: Date | number | string;
 }
 
-export interface VerifyWebhookKeyRingOptions
-  extends Omit<VerifyWebhookHeadersOptions, "secret"> {
+export interface VerifyWebhookKeyRingOptions extends Omit<VerifyWebhookHeadersOptions, "secret"> {
   currentKey: WebhookVerificationKey;
   previousKey?: PreviousWebhookVerificationKey;
 }

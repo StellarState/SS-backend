@@ -124,7 +124,11 @@ export function sanitizeLogMetadata(metadata: LogMetadata | undefined): LogMetad
   }
 
   try {
-    const sanitized = sanitizeMetadataValue(metadata, MAX_METADATA_DEPTH, new WeakSet()) as LogMetadata;
+    const sanitized = sanitizeMetadataValue(
+      metadata,
+      MAX_METADATA_DEPTH,
+      new WeakSet()
+    ) as LogMetadata;
     const keys = Object.keys(sanitized);
     if (keys.length <= MAX_METADATA_KEYS) return sanitized;
 
@@ -155,8 +159,13 @@ class WinstonAppLogger implements AppLogger {
     metadata?: LogMetadata
   ): void {
     try {
-      if (typeof (this.baseLogger as { isLevelEnabled?: (lvl: string) => boolean }).isLevelEnabled === "function") {
-        if (!(this.baseLogger as { isLevelEnabled?: (lvl: string) => boolean }).isLevelEnabled!(level)) {
+      if (
+        typeof (this.baseLogger as { isLevelEnabled?: (lvl: string) => boolean }).isLevelEnabled ===
+        "function"
+      ) {
+        if (
+          !(this.baseLogger as { isLevelEnabled?: (lvl: string) => boolean }).isLevelEnabled!(level)
+        ) {
           return;
         }
       }

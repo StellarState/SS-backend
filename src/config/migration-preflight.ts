@@ -38,7 +38,9 @@ export async function runPreflight(dataSource: DataSource): Promise<PreflightRes
   const table = dataSource.options.migrationsTableName ?? "migrations";
   let tableExists = true;
   if (dataSource.options.type === "postgres") {
-    const rows = (await dataSource.query("SELECT to_regclass($1) AS reg", [`public.${table}`])) as Array<{
+    const rows = (await dataSource.query("SELECT to_regclass($1) AS reg", [
+      `public.${table}`,
+    ])) as Array<{
       reg: string | null;
     }>;
     tableExists = rows[0]?.reg != null;
@@ -54,7 +56,7 @@ export async function runPreflight(dataSource: DataSource): Promise<PreflightRes
   const known = dataSource.migrations.map(migrationName);
   const applied: string[] = tableExists
     ? ((await dataSource.query(`SELECT name FROM "${table}"`)) as Array<{ name: string }>).map(
-        (row) => row.name,
+        (row) => row.name
       )
     : [];
 

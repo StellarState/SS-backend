@@ -1,12 +1,17 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
-import { AuthService, LRUCache, processEfficiently, toPublicUser } from "@/services/auth.service";
+import {
+  AuthService,
+  LRUCache,
+  processEfficiently,
+  toPublicUser as _toPublicUser,
+} from "@/services/auth.service";
 import type { ChallengeRepositoryContract, UserRepositoryContract } from "@/services/auth.service";
 import type { AppLogger, LogMetadata } from "@/observability/logger";
 import { KYCStatus, UserType } from "@/types/enums";
 import { User } from "@/models/User.model";
-import { AppError, HttpError } from "@/utils/http-error";
+import { AppError, HttpError as _HttpError } from "@/utils/http-error";
 
 interface InMemoryChallenge {
   id: string;

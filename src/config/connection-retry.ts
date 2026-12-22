@@ -81,7 +81,8 @@ export function isTransientConnectionError(error: unknown): boolean {
   return false;
 }
 
-const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const defaultSleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Runs `connect` with bounded exponential-backoff retry for transient
@@ -91,7 +92,7 @@ const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => set
  */
 export async function connectWithBoundedRetry(
   connect: () => Promise<void>,
-  options?: ConnectionRetryOptions,
+  options?: ConnectionRetryOptions
 ): Promise<void> {
   const maxAttempts = options?.maxAttempts ?? 5;
   const baseDelayMs = options?.baseDelayMs ?? 500;
@@ -113,7 +114,7 @@ export async function connectWithBoundedRetry(
         logger.error("Database connection failed permanently; not retrying", { reason, attempt });
         throw new PermanentConnectionError(
           `Database connection failed permanently on attempt ${attempt}: ${reason}`,
-          error,
+          error
         );
       }
 
@@ -143,6 +144,6 @@ export async function connectWithBoundedRetry(
   throw new RetriesExhaustedError(
     `Database connection retries exhausted after ${maxAttempts} attempt(s): ${reason}`,
     maxAttempts,
-    lastError,
+    lastError
   );
 }

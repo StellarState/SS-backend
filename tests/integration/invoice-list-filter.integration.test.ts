@@ -73,7 +73,7 @@ describe("Invoice list endpoint filtering by status", () => {
         email: "sellerfilter@test.com",
         userType: UserType.SELLER,
         kycStatus: KYCStatus.APPROVED,
-      }),
+      })
     );
 
     const invoiceRepository = dataSource.getRepository(Invoice);
@@ -94,7 +94,7 @@ describe("Invoice list endpoint filtering by status", () => {
           netAmount: "950.0000",
           dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
           ...overrides,
-        }),
+        })
       );
     }
 
@@ -103,7 +103,7 @@ describe("Invoice list endpoint filtering by status", () => {
     process.env.JWT_SECRET = "test-secret";
     validToken = jwt.sign(
       { sub: seller.id, stellarAddress: seller.stellarAddress },
-      process.env.JWT_SECRET,
+      process.env.JWT_SECRET
     );
 
     app = express();
@@ -113,7 +113,7 @@ describe("Invoice list endpoint filtering by status", () => {
       createInvoiceRouter({
         invoiceService,
         config: mockConfig as any,
-      }),
+      })
     );
     app.use(createErrorMiddleware(logger));
   });
@@ -163,7 +163,7 @@ describe("Invoice list endpoint filtering by status", () => {
 
     expect(response.body.success).toBe(true);
     expect(response.body.data).toHaveLength(4);
-    
+
     const statuses = response.body.data.map((inv: any) => inv.status);
     expect(statuses).toContain(InvoiceStatus.DRAFT);
     expect(statuses).toContain(InvoiceStatus.PUBLISHED);

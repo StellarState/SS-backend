@@ -195,6 +195,8 @@ if (process.env.NODE_ENV !== "test") {
     }
     return null;
   });
+}
+
 // Start pool monitor for production (postgres) connections
 if (!isDevelopment) {
   startPoolMonitor(getRawPool);

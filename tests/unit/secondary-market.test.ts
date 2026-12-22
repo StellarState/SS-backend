@@ -1,14 +1,14 @@
 import express from "express";
 import request from "supertest";
-import { Decimal } from "decimal.js";
+import { Decimal as _Decimal } from "decimal.js";
 import { SecondaryMarketService } from "../../src/services/secondary-market.service";
-import { SecondaryMarketController } from "../../src/controllers/secondary-market.controller";
+import { SecondaryMarketController as _SecondaryMarketController } from "../../src/controllers/secondary-market.controller";
 import { createSecondaryMarketRouter } from "../../src/routes/secondary-market.routes";
 import {
   ListingStatus,
   InvoiceStatus,
   InvestmentStatus,
-  TransactionType,
+  TransactionType as _TransactionType,
   TransactionStatus,
   UserType,
   KYCStatus,

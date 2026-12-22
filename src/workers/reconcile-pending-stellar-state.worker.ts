@@ -42,14 +42,27 @@ export interface ReconciliationTickResult {
   failed: number;
   deferredDueToRuntime: number;
   durationMs: number;
+  horizonCursorResult?: HorizonCursorFetchResult;
 }
 
 import type { EventIndexerService } from "../services/stellar/event-indexer.service";
+import type {
+  HorizonCursorDiagnostic,
+  HorizonCursorFetchResult,
+  HorizonCursorHealthGuard,
+  HorizonPageRecord,
+  HorizonPageResponse,
+} from "../services/stellar/horizon-cursor-health.service";
 
 export interface ReconcilePendingStellarStateWorkerDependencies {
   repository: ReconciliationCandidateRepository;
   paymentVerifier: PaymentVerifier;
   eventIndexer?: EventIndexerService;
+  /** Optional Horizon pagination cursor health guard (issue #888). */
+  horizonCursorHealth?: HorizonCursorHealthGuard;
+  horizonStreamKey?: string;
+  fetchHorizonPage?: (cursor: string | null) => Promise<HorizonPageResponse>;
+  onHorizonRecords?: (records: HorizonPageRecord[]) => Promise<void>;
   config: AppConfig["reconciliation"];
   logger: AppLogger;
   now?: () => Date;
@@ -72,6 +85,10 @@ export class ReconcilePendingStellarStateWorker {
   private readonly repository: ReconciliationCandidateRepository;
   private readonly paymentVerifier: PaymentVerifier;
   private readonly eventIndexer?: EventIndexerService;
+  private readonly horizonCursorHealth?: HorizonCursorHealthGuard;
+  private readonly horizonStreamKey: string;
+  private readonly fetchHorizonPage?: (cursor: string | null) => Promise<HorizonPageResponse>;
+  private readonly onHorizonRecords?: (records: HorizonPageRecord[]) => Promise<void>;
   private readonly config: AppConfig["reconciliation"];
   private readonly logger: AppLogger;
   private readonly now: () => Date;
@@ -86,6 +103,10 @@ export class ReconcilePendingStellarStateWorker {
     this.repository = dependencies.repository;
     this.paymentVerifier = dependencies.paymentVerifier;
     this.eventIndexer = dependencies.eventIndexer;
+    this.horizonCursorHealth = dependencies.horizonCursorHealth;
+    this.horizonStreamKey = dependencies.horizonStreamKey ?? "horizon-payments";
+    this.fetchHorizonPage = dependencies.fetchHorizonPage;
+    this.onHorizonRecords = dependencies.onHorizonRecords;
     this.config = dependencies.config;
     this.logger = dependencies.logger.child({
       component: "stellar-reconciliation-worker",
@@ -201,6 +222,21 @@ export class ReconcilePendingStellarStateWorker {
         await this.yieldControl();
       }
 
+      if (this.horizonCursorHealth && this.fetchHorizonPage) {
+        const cursorResult = await this.horizonCursorHealth.fetchWithBoundedRetry(
+          this.horizonStreamKey,
+          this.fetchHorizonPage
+        );
+        result.horizonCursorResult = cursorResult;
+        if (
+          cursorResult.outcome === "advanced" &&
+          cursorResult.records.length > 0 &&
+          this.onHorizonRecords
+        ) {
+          await this.onHorizonRecords(cursorResult.records);
+        }
+      }
+
       if (this.eventIndexer) {
         try {
           const events = await this.eventIndexer.pollContractEvents();
@@ -238,6 +274,13 @@ export class ReconcilePendingStellarStateWorker {
 
       return result;
     }
+  }
+
+  async getCursorDiagnostics(): Promise<HorizonCursorDiagnostic[]> {
+    if (!this.horizonCursorHealth) {
+      return [];
+    }
+    return this.horizonCursorHealth.getAllDiagnostics();
   }
 
   private async scheduleTick(): Promise<void> {

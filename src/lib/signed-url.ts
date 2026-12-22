@@ -21,7 +21,7 @@ export function createSignedDownloadToken(
   secret: string,
   resource: string,
   ttlMinutes: number,
-  now: Date = new Date(),
+  now: Date = new Date()
 ): SignedToken {
   const expiresAt = now.getTime() + ttlMinutes * 60 * 1000;
   const signature = sign(secret, resource, expiresAt);
@@ -37,7 +37,7 @@ export function verifySignedDownloadToken(
   secret: string,
   resource: string,
   token: string,
-  now: Date = new Date(),
+  now: Date = new Date()
 ): boolean {
   const dot = token.indexOf(".");
   if (dot <= 0) return false;

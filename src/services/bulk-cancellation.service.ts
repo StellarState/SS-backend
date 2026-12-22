@@ -116,11 +116,7 @@ export class BulkCancellationService implements ContractEventHandler {
   }
 
   /** GET /orders/:wallet/cancelled */
-  async getCancelledOrders(
-    wallet: string,
-    page = 1,
-    limit = 20,
-  ): Promise<CancelledOrdersPage> {
+  async getCancelledOrders(wallet: string, page = 1, limit = 20): Promise<CancelledOrdersPage> {
     const normalized = wallet.toLowerCase();
     const cacheKey = `cancelled:${normalized}:${page}:${limit}`;
     const cached = this.getCached<CancelledOrdersPage>(cacheKey);
@@ -153,7 +149,7 @@ export class BulkCancellationService implements ContractEventHandler {
 
 export function createBulkCancellationService(
   dataSource: DataSource,
-  now?: () => Date,
+  now?: () => Date
 ): BulkCancellationService {
   return new BulkCancellationService(dataSource, now);
 }

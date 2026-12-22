@@ -75,7 +75,9 @@ export class HorizonTxSubmissionService {
 
         if (response.status === 429 || response.status >= 500) {
           if (attempt <= this.maxRetries) {
-            this.logger.warn(`Transient Horizon error ${response.status}; retrying in ${delay}ms`, { attempt });
+            this.logger.warn(`Transient Horizon error ${response.status}; retrying in ${delay}ms`, {
+              attempt,
+            });
             await new Promise((resolve) => setTimeout(resolve, delay));
             delay *= 2;
             continue;
@@ -83,16 +85,26 @@ export class HorizonTxSubmissionService {
         }
 
         const errorText = await response.text();
-        throw new ServiceError("HORIZON_SUBMISSION_REJECTED", `Horizon rejected transaction (${response.status}): ${errorText}`, 400);
+        throw new ServiceError(
+          "HORIZON_SUBMISSION_REJECTED",
+          `Horizon rejected transaction (${response.status}): ${errorText}`,
+          400
+        );
       } catch (err) {
         if (err instanceof ServiceError) throw err;
         if (attempt <= this.maxRetries) {
-          this.logger.warn(`Network error during Horizon transaction submission: ${err}`, { attempt });
+          this.logger.warn(`Network error during Horizon transaction submission: ${err}`, {
+            attempt,
+          });
           await new Promise((resolve) => setTimeout(resolve, delay));
           delay *= 2;
           continue;
         }
-        throw new ServiceError("HORIZON_SUBMISSION_FAILED", `Failed to submit transaction after ${attempt} attempts: ${err}`, 503);
+        throw new ServiceError(
+          "HORIZON_SUBMISSION_FAILED",
+          `Failed to submit transaction after ${attempt} attempts: ${err}`,
+          503
+        );
       }
     }
 

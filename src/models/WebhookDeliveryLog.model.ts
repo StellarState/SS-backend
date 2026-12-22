@@ -12,8 +12,7 @@ export class WebhookDeliveryLog {
   eventId!: string | null;
   @Column({ name: "attempt", type: "integer" }) attempt!: number;
   @Column({ name: "response_status", type: "integer", nullable: true }) responseStatus!:
-    | number
-    | null;
+    number | null;
   @Column({ name: "delivered", type: "boolean" }) delivered!: boolean;
   @Column({ name: "error_message", type: "text", nullable: true }) errorMessage!: string | null;
   @CreateDateColumn({ name: "created_at", type: "timestamptz" }) createdAt!: Date;

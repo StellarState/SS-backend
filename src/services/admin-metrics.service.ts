@@ -1,9 +1,13 @@
-import { DataSource } from "typeorm";
+import { DataSource, EntityManager } from "typeorm";
 import { Invoice } from "../models/Invoice.model";
 import { Investment } from "../models/Investment.model";
 import { InvoiceStatus, InvestmentStatus } from "../types/enums";
 import { Decimal } from "decimal.js";
 import { percentageNumber } from "../utils/percentage.utils";
+import { runWithStatementTimeout } from "../utils/db-statement-timeout";
+
+/** Configurable via ADMIN_ANALYTICS_STATEMENT_TIMEOUT_MS; defaults to 5s. */
+const DEFAULT_STATEMENT_TIMEOUT_MS = 5_000;
 
 export interface AdminMetricsQuery {
   from?: Date | null;
@@ -30,8 +34,19 @@ const CACHE_TTL_MS = 60_000;
 
 export class AdminMetricsService {
   private cache = new Map<string, CacheEntry>();
+  private readonly statementTimeoutMs: number;
 
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    statementTimeoutMs: number = Number(
+      process.env.ADMIN_ANALYTICS_STATEMENT_TIMEOUT_MS ?? DEFAULT_STATEMENT_TIMEOUT_MS
+    )
+  ) {
+    this.statementTimeoutMs =
+      Number.isFinite(statementTimeoutMs) && statementTimeoutMs > 0
+        ? statementTimeoutMs
+        : DEFAULT_STATEMENT_TIMEOUT_MS;
+  }
 
   async getMetrics(query: AdminMetricsQuery = {}): Promise<AdminMetricsSummary> {
     const cacheKey = `${query.from?.toISOString() ?? ""}|${query.to?.toISOString() ?? ""}`;
@@ -51,8 +66,17 @@ export class AdminMetricsService {
   }
 
   private async compute(query: AdminMetricsQuery): Promise<AdminMetricsSummary> {
-    const invoiceRepo = this.dataSource.getRepository(Invoice);
-    const investmentRepo = this.dataSource.getRepository(Investment);
+    return runWithStatementTimeout(this.dataSource, this.statementTimeoutMs, (manager) =>
+      this.computeWithManager(query, manager)
+    );
+  }
+
+  private async computeWithManager(
+    query: AdminMetricsQuery,
+    manager: EntityManager
+  ): Promise<AdminMetricsSummary> {
+    const invoiceRepo = manager.getRepository(Invoice);
+    const investmentRepo = manager.getRepository(Investment);
 
     const invoiceQb = invoiceRepo.createQueryBuilder("invoice");
     if (query.from) {
@@ -75,10 +99,7 @@ export class AdminMetricsService {
     for (const invoice of invoices) {
       invoiceStatusCounts[invoice.status] = (invoiceStatusCounts[invoice.status] ?? 0) + 1;
 
-      if (
-        invoice.status === InvoiceStatus.FUNDED ||
-        invoice.status === InvoiceStatus.SETTLED
-      ) {
+      if (invoice.status === InvoiceStatus.FUNDED || invoice.status === InvoiceStatus.SETTLED) {
         const funded = new Decimal(invoice.fundedAmount ?? "0");
         totalFundedVolume = totalFundedVolume.plus(funded);
         // Prefer updatedAt - createdAt as a proxy for time-to-fund when no
@@ -103,10 +124,7 @@ export class AdminMetricsService {
 
     const activeInvestorIds = new Set<string>();
     for (const inv of investments) {
-      if (
-        inv.status === InvestmentStatus.PENDING ||
-        inv.status === InvestmentStatus.CONFIRMED
-      ) {
+      if (inv.status === InvestmentStatus.PENDING || inv.status === InvestmentStatus.CONFIRMED) {
         activeInvestorIds.add(inv.investorId);
       }
     }
@@ -115,10 +133,7 @@ export class AdminMetricsService {
       (invoiceStatusCounts[InvoiceStatus.FUNDED] ?? 0) +
       (invoiceStatusCounts[InvoiceStatus.SETTLED] ?? 0);
     const settled = invoiceStatusCounts[InvoiceStatus.SETTLED] ?? 0;
-    const settlementSuccessRatePercent = percentageNumber(
-      BigInt(settled),
-      BigInt(fundedOrSettled)
-    );
+    const settlementSuccessRatePercent = percentageNumber(BigInt(settled), BigInt(fundedOrSettled));
 
     return {
       invoiceStatusCounts,

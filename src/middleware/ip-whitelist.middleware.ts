@@ -20,9 +20,7 @@ function normalizeIp(rawIp: string | undefined): string | null {
 }
 
 export function ipWhitelistMiddleware(allowedCidrs: string[]) {
-  const normalizedCidrs = allowedCidrs
-    .map((cidr) => cidr.trim())
-    .filter((cidr) => cidr.length > 0);
+  const normalizedCidrs = allowedCidrs.map((cidr) => cidr.trim()).filter((cidr) => cidr.length > 0);
 
   return (req: Request, res: Response, next: NextFunction): void => {
     if (normalizedCidrs.length === 0) {

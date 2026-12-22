@@ -24,6 +24,8 @@ import {
   logSettlementFailure,
   logSettlementSuccess,
 } from "../lib/settlement-observability";
+import { instrumentedTransaction } from "../utils/db-transaction-metrics";
+import { withTransientRetry } from "../utils/db-transient-retry";
 import type { InvoiceTransitionReason } from "../lib/invoice-lifecycle-log";
 import {
   settlementEventEmitter,
@@ -39,6 +41,7 @@ import {
   recordSettlementFailed,
   recordSettlementStarted,
 } from "../lib/settlement-metrics";
+import { getPayoutAddressPolicy, resolvePayoutDestination } from "./payout-address.service";
 
 // settlement.service.ts stores/computes amounts as decimal strings scaled by
 // 10^4 (see decimal-bigint.ts), while stroopsToXlm expects a stroops count
@@ -116,6 +119,9 @@ interface SettlementIntentInvestment {
   investmentAmount: string;
   recipientAddress: string;
   returnAmountStroops: string;
+  /** Issue #894 — approved payout address version the recipient was bound to. */
+  payoutAddressId?: string | null;
+  payoutAddressVersion?: number | null;
 }
 
 interface SettlementIntentPayload {
@@ -129,6 +135,9 @@ interface SettlementIntentPayload {
 }
 
 export class SettlementService {
+  /** Issue #894 — investor payouts go only to approved payout addresses. */
+  private readonly requireApprovedPayoutAddress = getPayoutAddressPolicy().enforce;
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly paymentDistributor?: PaymentDistributorContractService,
@@ -527,13 +536,21 @@ export class SettlementService {
               totalAmountStroops: proceedsScaled * DECIMAL_SCALE_TO_STROOP_FACTOR,
               feeRecipient: this.distributorConfig.feeRecipient,
               feeBps: this.distributorConfig.feeBps,
-              recipients: investments.map((investment) => {
-                const alloc = allocationById.get(investment.id);
-                return {
-                  address: investment.investor?.stellarAddress ?? investment.investorId,
-                  amountStroops: (alloc?.returnAmountScaled ?? 0n) * DECIMAL_SCALE_TO_STROOP_FACTOR,
-                };
-              }),
+              recipients: await Promise.all(
+                investments.map(async (investment) => {
+                  const alloc = allocationById.get(investment.id);
+                  const destination = await resolvePayoutDestination(
+                    transactionalEntityManager,
+                    investment.investor?.stellarAddress ?? investment.investorId,
+                    this.requireApprovedPayoutAddress
+                  );
+                  return {
+                    address: destination.address,
+                    amountStroops:
+                      (alloc?.returnAmountScaled ?? 0n) * DECIMAL_SCALE_TO_STROOP_FACTOR,
+                  };
+                })
+              ),
             });
             transactionHash = distribution.transactionHash;
           }
@@ -771,158 +788,187 @@ export class SettlementService {
       );
     }
 
-    return this.dataSource.transaction(async (manager: EntityManager) => {
-      let invoice: Invoice | null;
-      try {
-        invoice = await manager
-          .createQueryBuilder(Invoice, "invoice")
-          .setLock("pessimistic_write")
-          .where("invoice.id = :id", { id: input.invoiceId })
-          .getOne();
-      } catch {
-        invoice = await manager.findOne(Invoice, { where: { id: input.invoiceId } });
-      }
+    return instrumentedTransaction(
+      this.dataSource,
+      "settlement_prepare_intent",
+      async (manager: EntityManager) => {
+        let invoice: Invoice | null;
+        try {
+          invoice = await manager
+            .createQueryBuilder(Invoice, "invoice")
+            .setLock("pessimistic_write")
+            .where("invoice.id = :id", { id: input.invoiceId })
+            .getOne();
+        } catch {
+          invoice = await manager.findOne(Invoice, { where: { id: input.invoiceId } });
+        }
 
-      if (!invoice) {
-        throw new ServiceError("INVOICE_NOT_FOUND", "Invoice not found", 404);
-      }
-      if (input.sellerId && invoice.sellerId && invoice.sellerId !== input.sellerId) {
-        throw new ServiceError("FORBIDDEN", "Only the seller can settle this invoice", 403);
-      }
-      if (input.actorWallet && invoice.sellerId) {
-        const seller = await manager.findOne(User, { where: { id: invoice.sellerId } });
-        if (seller?.stellarAddress && seller.stellarAddress !== input.actorWallet) {
+        if (!invoice) {
+          throw new ServiceError("INVOICE_NOT_FOUND", "Invoice not found", 404);
+        }
+        if (input.sellerId && invoice.sellerId && invoice.sellerId !== input.sellerId) {
+          throw new ServiceError("FORBIDDEN", "Only the seller can settle this invoice", 403);
+        }
+        if (input.actorWallet && invoice.sellerId) {
+          const seller = await manager.findOne(User, { where: { id: invoice.sellerId } });
+          if (seller?.stellarAddress && seller.stellarAddress !== input.actorWallet) {
+            throw new ServiceError(
+              "FORBIDDEN",
+              "Only the invoice seller can settle this invoice",
+              403
+            );
+          }
+        }
+        if (invoice.status !== InvoiceStatus.FUNDED) {
           throw new ServiceError(
-            "FORBIDDEN",
-            "Only the invoice seller can settle this invoice",
-            403
+            invoice.status === InvoiceStatus.SETTLED
+              ? "invoice_already_settled"
+              : "INVALID_INVOICE_STATUS",
+            `Cannot settle an invoice with status ${invoice.status}`,
+            invoice.status === InvoiceStatus.SETTLED ? 409 : 400
           );
         }
-      }
-      if (invoice.status !== InvoiceStatus.FUNDED) {
-        throw new ServiceError(
-          invoice.status === InvoiceStatus.SETTLED
-            ? "invoice_already_settled"
-            : "INVALID_INVOICE_STATUS",
-          `Cannot settle an invoice with status ${invoice.status}`,
-          invoice.status === InvoiceStatus.SETTLED ? 409 : 400
-        );
-      }
 
-      const existing = await manager.findOne(SettlementIntent, {
-        where: { invoiceId: invoice.id },
-        lock: { mode: "pessimistic_write" },
-      });
-      if (existing) {
-        const payload = JSON.parse(existing.payload) as SettlementIntentPayload;
-        if (
-          payload.proceeds !== input.proceeds ||
-          payload.actorWallet !== input.actorWallet ||
-          payload.sellerId !== input.sellerId ||
-          payload.trigger !== input.trigger ||
-          payload.feeRecipient !== input.feeRecipient ||
-          payload.feeBps !== input.feeBps
-        ) {
+        const existing = await manager.findOne(SettlementIntent, {
+          where: { invoiceId: invoice.id },
+          lock: { mode: "pessimistic_write" },
+        });
+        if (existing) {
+          const payload = JSON.parse(existing.payload) as SettlementIntentPayload;
+          if (
+            payload.proceeds !== input.proceeds ||
+            payload.actorWallet !== input.actorWallet ||
+            payload.sellerId !== input.sellerId ||
+            payload.trigger !== input.trigger ||
+            payload.feeRecipient !== input.feeRecipient ||
+            payload.feeBps !== input.feeBps
+          ) {
+            throw new ServiceError(
+              "SETTLEMENT_INTENT_CONFLICT",
+              "A settlement intent already exists with different parameters",
+              409,
+              { invoiceId: input.invoiceId }
+            );
+          }
+          return { intent: existing, payload };
+        }
+
+        const investments = await manager.find(Investment, {
+          where: { invoiceId: invoice.id, status: InvestmentStatus.CONFIRMED },
+          relations: { investor: true },
+          lock: { mode: "pessimistic_write" },
+        });
+        if (investments.length === 0) {
           throw new ServiceError(
-            "SETTLEMENT_INTENT_CONFLICT",
-            "A settlement intent already exists with different parameters",
-            409,
-            { invoiceId: input.invoiceId }
+            "NO_CONFIRMED_INVESTMENTS",
+            "Invoice has no confirmed investments to settle"
           );
         }
-        return { intent: existing, payload };
-      }
 
-      const investments = await manager.find(Investment, {
-        where: { invoiceId: invoice.id, status: InvestmentStatus.CONFIRMED },
-        relations: { investor: true },
-        lock: { mode: "pessimistic_write" },
-      });
-      if (investments.length === 0) {
-        throw new ServiceError(
-          "NO_CONFIRMED_INVESTMENTS",
-          "Invoice has no confirmed investments to settle"
+        const totalFunded = investments.reduce(
+          (sum, investment) => sum.plus(new Decimal(investment.investmentAmount)),
+          new Decimal(0)
         );
+        const totalFundedScaled = decimalStringToScaledBigInt(totalFunded.toFixed(4));
+        const proceedsScaled = decimalStringToScaledBigInt(input.proceeds);
+        const feeScaled = (proceedsScaled * BigInt(input.feeBps)) / 10_000n;
+        const distributableScaled = proceedsScaled - feeScaled;
+
+        // Allocate distributable proceeds pro-rata using the deterministic
+        // largest-remainder method so every unit is assigned (#841). The intent
+        // payload records the allocated returns so the payout distribution matches.
+        const intentAllocationInputs = investments.map((investment) => ({
+          investmentId: investment.id,
+          investorId: investment.investorId,
+          investmentAmountScaled: decimalStringToScaledBigInt(investment.investmentAmount),
+        }));
+        const { allocations: intentAllocations } = allocateSettlementProceeds(
+          intentAllocationInputs,
+          distributableScaled,
+          totalFundedScaled
+        );
+        const intentAllocationById = new Map(
+          intentAllocations.map((alloc) => [alloc.investmentId, alloc])
+        );
+
+        const payload: SettlementIntentPayload = {
+          proceeds: input.proceeds,
+          actorWallet: input.actorWallet,
+          sellerId: input.sellerId,
+          trigger: input.trigger,
+          feeRecipient: input.feeRecipient,
+          feeBps: input.feeBps,
+          investments: [],
+        };
+        for (const investment of investments) {
+          const alloc = intentAllocationById.get(investment.id);
+          const destination = await resolvePayoutDestination(
+            manager,
+            investment.investor?.stellarAddress ?? investment.investorId,
+            this.requireApprovedPayoutAddress
+          );
+          payload.investments.push({
+            id: investment.id,
+            investorId: investment.investorId,
+            investmentAmount: new Decimal(investment.investmentAmount).toFixed(4),
+            recipientAddress: destination.address,
+            returnAmountStroops: (
+              (alloc?.returnAmountScaled ?? 0n) * DECIMAL_SCALE_TO_STROOP_FACTOR
+            ).toString(),
+            ...(destination.payoutAddressId
+              ? {
+                  payoutAddressId: destination.payoutAddressId,
+                  payoutAddressVersion: destination.payoutAddressVersion,
+                }
+              : {}),
+          });
+        }
+        payload.investments.sort((left, right) => left.id.localeCompare(right.id));
+        const intent = manager.create(SettlementIntent, {
+          invoiceId: invoice.id,
+          status: SettlementIntentStatus.PREPARED,
+          payload: JSON.stringify(payload),
+          transactionHash: null,
+        });
+        return { intent: await manager.save(SettlementIntent, intent), payload };
       }
-
-      const totalFunded = investments.reduce(
-        (sum, investment) => sum.plus(new Decimal(investment.investmentAmount)),
-        new Decimal(0)
-      );
-      const totalFundedScaled = decimalStringToScaledBigInt(totalFunded.toFixed(4));
-      const proceedsScaled = decimalStringToScaledBigInt(input.proceeds);
-      const feeScaled = (proceedsScaled * BigInt(input.feeBps)) / 10_000n;
-      const distributableScaled = proceedsScaled - feeScaled;
-
-      // Allocate distributable proceeds pro-rata using the deterministic
-      // largest-remainder method so every unit is assigned (#841). The intent
-      // payload records the allocated returns so the payout distribution matches.
-      const intentAllocationInputs = investments.map((investment) => ({
-        investmentId: investment.id,
-        investorId: investment.investorId,
-        investmentAmountScaled: decimalStringToScaledBigInt(investment.investmentAmount),
-      }));
-      const { allocations: intentAllocations } = allocateSettlementProceeds(
-        intentAllocationInputs,
-        distributableScaled,
-        totalFundedScaled
-      );
-      const intentAllocationById = new Map(
-        intentAllocations.map((alloc) => [alloc.investmentId, alloc])
-      );
-
-      const payload: SettlementIntentPayload = {
-        proceeds: input.proceeds,
-        actorWallet: input.actorWallet,
-        sellerId: input.sellerId,
-        trigger: input.trigger,
-        feeRecipient: input.feeRecipient,
-        feeBps: input.feeBps,
-        investments: investments
-          .map((investment) => {
-            const alloc = intentAllocationById.get(investment.id);
-            return {
-              id: investment.id,
-              investorId: investment.investorId,
-              investmentAmount: new Decimal(investment.investmentAmount).toFixed(4),
-              recipientAddress: investment.investor?.stellarAddress ?? investment.investorId,
-              returnAmountStroops: (
-                (alloc?.returnAmountScaled ?? 0n) * DECIMAL_SCALE_TO_STROOP_FACTOR
-              ).toString(),
-            };
-          })
-          .sort((left, right) => left.id.localeCompare(right.id)),
-      };
-      const intent = manager.create(SettlementIntent, {
-        invoiceId: invoice.id,
-        status: SettlementIntentStatus.PREPARED,
-        payload: JSON.stringify(payload),
-        transactionHash: null,
-      });
-      return { intent: await manager.save(SettlementIntent, intent), payload };
-    });
+    );
   }
 
   private async claimSettlementIntent(intentId: string): Promise<SettlementIntent> {
-    return this.dataSource.transaction(async (manager: EntityManager) => {
-      const intent = await manager.findOne(SettlementIntent, {
-        where: { id: intentId },
-        lock: { mode: "pessimistic_write" },
-      });
-      if (!intent) {
-        throw new ServiceError("SETTLEMENT_INTENT_NOT_FOUND", "Settlement intent not found", 404);
-      }
-      if (intent.status !== SettlementIntentStatus.PREPARED) {
-        throw new ServiceError(
-          "SETTLEMENT_RECONCILIATION_REQUIRED",
-          "Settlement payout has already been claimed; reconcile it before retrying",
-          409,
-          { invoiceId: intent.invoiceId }
-        );
-      }
-      intent.status = SettlementIntentStatus.SUBMITTING;
-      return manager.save(SettlementIntent, intent);
-    });
+    // Pure read-modify-write with no external calls, so a transient
+    // serialization/deadlock failure (nothing committed) is safe to retry.
+    return withTransientRetry(
+      () =>
+        instrumentedTransaction(
+          this.dataSource,
+          "settlement_claim_intent",
+          async (manager: EntityManager) => {
+            const intent = await manager.findOne(SettlementIntent, {
+              where: { id: intentId },
+              lock: { mode: "pessimistic_write" },
+            });
+            if (!intent) {
+              throw new ServiceError(
+                "SETTLEMENT_INTENT_NOT_FOUND",
+                "Settlement intent not found",
+                404
+              );
+            }
+            if (intent.status !== SettlementIntentStatus.PREPARED) {
+              throw new ServiceError(
+                "SETTLEMENT_RECONCILIATION_REQUIRED",
+                "Settlement payout has already been claimed; reconcile it before retrying",
+                409,
+                { invoiceId: intent.invoiceId }
+              );
+            }
+            intent.status = SettlementIntentStatus.SUBMITTING;
+            return manager.save(SettlementIntent, intent);
+          }
+        ),
+      { operation: "settlement_claim_intent" }
+    );
   }
 
   private async markSettlementDistributed(

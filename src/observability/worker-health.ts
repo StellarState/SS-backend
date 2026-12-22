@@ -84,7 +84,10 @@ export class WorkerHealthRegistry {
         resolvedState = "running";
       } else if (state.lastSuccessAt === null && state.lastErrorAt === null) {
         resolvedState = "unavailable";
-      } else if (secondsSinceLastSuccess !== null && secondsSinceLastSuccess <= state.staleAfterSeconds) {
+      } else if (
+        secondsSinceLastSuccess !== null &&
+        secondsSinceLastSuccess <= state.staleAfterSeconds
+      ) {
         resolvedState = "idle";
       } else {
         resolvedState = "error";

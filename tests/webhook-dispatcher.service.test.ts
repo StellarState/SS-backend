@@ -4,7 +4,7 @@ import {
   isRetryableWebhookStatus,
 } from "../src/services/webhook-dispatcher.service";
 import { WebhookSubscription } from "../src/models/WebhookSubscription.model";
-import { WebhookDeliveryLog } from "../src/models/WebhookDeliveryLog.model";
+import { WebhookDeliveryLog as _WebhookDeliveryLog } from "../src/models/WebhookDeliveryLog.model";
 
 describe("WebhookDispatcherService", () => {
   const subscription = {

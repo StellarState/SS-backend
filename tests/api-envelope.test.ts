@@ -1,5 +1,8 @@
 import request from "supertest";
-import { createApp, createRequestLifecycleTracker } from "../src/app";
+import {
+  createApp,
+  createRequestLifecycleTracker as _createRequestLifecycleTracker,
+} from "../src/app";
 import type { AuthService } from "../src/services/auth.service";
 
 function createAuthServiceStub(): AuthService {
@@ -78,7 +81,7 @@ describe("Response envelope", () => {
 
     // Add a route that throws an error before the error middleware is applied
     // We use the router pattern to ensure the route is matched before notFoundMiddleware
-    const router = request.agent(app);
+    const _router = request.agent(app);
 
     // Simulate an internal error by accessing a route that will throw
     // Since we can't add routes after app creation, we'll test via the auth routes

@@ -27,10 +27,46 @@ function makeEvent(overrides: Partial<DecodedSorobanEvent> = {}): DecodedSoroban
 }
 
 describe("contract event bus", () => {
-  it("normalises CamelCase and kebab-case topics", () => {
-    expect(normalizeTopic("ACLUpdated")).toBe("aclupdated");
-    expect(normalizeTopic("acl-updated")).toBe("acl_updated");
-    expect(normalizeTopic("  Curve Migration Proposed ")).toBe("curve_migration_proposed");
+  it.each([
+    ["ACLUpdated", "acl_updated"],
+    ["AclUpdated", "acl_updated"],
+    ["acl-updated", "acl_updated"],
+    ["acl_updated", "acl_updated"],
+    ["ACL_UPDATED", "acl_updated"],
+    ["ExtensionVoteCast", "extension_vote_cast"],
+    ["extensionVoteCast", "extension_vote_cast"],
+    ["KeyACLUpdated", "key_acl_updated"],
+    ["SwapV2Executed", "swap_v2_executed"],
+    ["  Curve Migration Proposed ", "curve_migration_proposed"],
+    ["mergeproposed", "mergeproposed"],
+  ])("normalises %s to %s", (topic, expected) => {
+    expect(normalizeTopic(topic)).toBe(expected);
+  });
+
+  it.each([
+    ["ACLUpdated", 1],
+    ["acl_updated", 1],
+    ["acl-updated", 1],
+    ["aclupdated", 0],
+    ["ACLRemoved", 0],
+  ])("dispatches %s to %i handler(s)", async (topic, expected) => {
+    const handle = jest.fn().mockResolvedValue(undefined);
+    const bus = new ContractEventBus({
+      handlers: [{ topics: () => ["acl_updated"], handle }],
+    });
+
+    expect(await bus.dispatch(makeEvent({ topic }))).toBe(expected);
+    expect(handle).toHaveBeenCalledTimes(expected);
+  });
+
+  it("runs a handler once when it registers equivalent spellings", async () => {
+    const handle = jest.fn().mockResolvedValue(undefined);
+    const bus = new ContractEventBus({
+      handlers: [{ topics: () => ["acl_updated", "ACLUpdated", "acl-updated"], handle }],
+    });
+
+    expect(await bus.dispatch(makeEvent({ topic: "AclUpdated" }))).toBe(1);
+    expect(handle).toHaveBeenCalledTimes(1);
   });
 
   it("routes an event to the handlers subscribed to its topic", async () => {
@@ -92,10 +128,34 @@ describe("event payload readers", () => {
     expect(
       readEventString(makeEvent({ data: { contract_address: "CABC" } }), ["contract_address"])
     ).toBe("CABC");
-    expect(readEventString(makeEvent({ topics: ["acl_updated", "CTOPIC"] }), ["key_id"], 1)).toBe(
-      "CTOPIC"
+    expect(
+      readEventString(makeEvent({ topics: ["acl_updated", "CTOPIC"] }), ["key_id"], {
+        topicIndex: 1,
+      })
+    ).toBe("CTOPIC");
+    expect(readEventString(makeEvent(), ["key_id"], { topicIndex: 1 })).toBeNull();
+  });
+
+  it("uses only declared positions for array-form event fields", () => {
+    const event = makeEvent({ data: ["G_WALLET", "invoice-42"] });
+
+    expect(readEventString(event, ["wallet"], { arrayIndex: 0 })).toBe("G_WALLET");
+    expect(readEventString(event, ["invoice_id"], { arrayIndex: 1 })).toBe("invoice-42");
+    expect(() => readEventString(event, ["wallet"])).toThrow(/explicit positional index/);
+    expect(() => readEventString(event, ["invoice_id"], { arrayIndex: 2 })).toThrow(
+      /missing position 2/
     );
-    expect(readEventString(makeEvent(), ["key_id"], 1)).toBeNull();
+  });
+
+  it("does not use a topic value when an explicitly declared array position is short", () => {
+    const event = makeEvent({
+      data: ["G_WALLET"],
+      topics: ["acl_updated", "TOPIC_VALUE"],
+    });
+
+    expect(() =>
+      readEventString(event, ["invoice_id"], { arrayIndex: 1, topicIndex: 1 })
+    ).toThrow(/missing position 1/);
   });
 
   it("reads numbers across representations", () => {

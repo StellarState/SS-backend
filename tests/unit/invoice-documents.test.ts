@@ -363,11 +363,20 @@ describe("document soft delete on invoice withdrawal (issue #781)", () => {
     const manager = {
       findOne: jest.fn().mockResolvedValue(invoice),
       save,
-      getRepository: jest.fn((entity) => ({ count: async () => entity === InvoiceDocument ? 2 : 0 })),
+      getRepository: jest.fn((entity) => ({
+        count: async () => (entity === InvoiceDocument ? 2 : 0),
+      })),
       connection: { getMetadata: () => ({ tableName: "invoice_documents" }) },
     };
-    const service = new InvoiceService({ invoiceRepository: {} as never, ipfsService: {} as never, dataSource: { transaction: async (fn: (m: unknown) => unknown) => fn(manager) } as never });
-    await expect(service.deleteInvoice(INVOICE_ID, OWNER_ID)).rejects.toMatchObject({ code: "invoice_has_dependents", statusCode: 409 });
+    const service = new InvoiceService({
+      invoiceRepository: {} as never,
+      ipfsService: {} as never,
+      dataSource: { transaction: async (fn: (m: unknown) => unknown) => fn(manager) } as never,
+    });
+    await expect(service.deleteInvoice(INVOICE_ID, OWNER_ID)).rejects.toMatchObject({
+      code: "invoice_has_dependents",
+      statusCode: 409,
+    });
     expect(save).not.toHaveBeenCalled();
   });
 });

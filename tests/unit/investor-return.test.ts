@@ -21,10 +21,7 @@ function allocationOf(amount: string, investorId: string, investmentId: string) 
 describe("allocateSettlementProceeds (largest-remainder, #841)", () => {
   it("allocates exactly the total with zero remainder when it divides evenly", () => {
     const { allocations, unallocatedRemainderScaled } = allocateSettlementProceeds(
-      [
-        allocationOf("50.0000", "u-1", "inv-1"),
-        allocationOf("50.0000", "u-2", "inv-2"),
-      ],
+      [allocationOf("50.0000", "u-1", "inv-1"), allocationOf("50.0000", "u-2", "inv-2")],
       scaled("100.0000"),
       scaled("100.0000")
     );
@@ -114,7 +111,11 @@ describe("allocateSettlementProceeds (largest-remainder, #841)", () => {
       allocationOf("100.0000", "u-3", "inv-m"),
     ];
     const a = allocateSettlementProceeds(base, scaled("100.0000"), scaled("300.0000"));
-    const b = allocateSettlementProceeds([...base].reverse(), scaled("100.0000"), scaled("300.0000"));
+    const b = allocateSettlementProceeds(
+      [...base].reverse(),
+      scaled("100.0000"),
+      scaled("300.0000")
+    );
 
     expect(a.allocations).toEqual(b.allocations);
     const dustRecipient = (allocs: readonly InvestorProRataAllocation[]) =>
@@ -126,21 +127,13 @@ describe("allocateSettlementProceeds (largest-remainder, #841)", () => {
 
   it("throws on zero total funded", () => {
     expect(() =>
-      allocateSettlementProceeds(
-        [allocationOf("50.0000", "u-1", "inv-1")],
-        scaled("50.0000"),
-        0n
-      )
+      allocateSettlementProceeds([allocationOf("50.0000", "u-1", "inv-1")], scaled("50.0000"), 0n)
     ).toThrow("totalFundedScaled must be greater than zero");
   });
 
   it("throws on negative total", () => {
     expect(() =>
-      allocateSettlementProceeds(
-        [allocationOf("50.0000", "u-1", "inv-1")],
-        -1n,
-        scaled("100.0000")
-      )
+      allocateSettlementProceeds([allocationOf("50.0000", "u-1", "inv-1")], -1n, scaled("100.0000"))
     ).toThrow("totalScaled must not be negative");
   });
 });

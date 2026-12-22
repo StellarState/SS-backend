@@ -216,7 +216,7 @@ describe("Wallet-based rate limiting", () => {
       .expect(429);
 
     // Wait for window to reset
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
 
     // After window reset, requests should succeed again
     await request(shortWindowApp)
@@ -274,7 +274,7 @@ describe("Wallet-based rate limiting", () => {
     await request(shortApp).post("/test").set("Authorization", `Bearer ${token}`).expect(429);
 
     // Wait for window to expire
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
 
     // Counter should have reset — 3 more requests should succeed
     for (let i = 0; i < 3; i++) {
@@ -332,7 +332,7 @@ describe("Wallet-based rate limiting", () => {
     await request(shortApp).post("/test").set("Authorization", `Bearer ${tokenB}`).expect(429);
 
     // Wait for window to expire
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
 
     // Both wallets should have fresh quotas
     await request(shortApp).post("/test").set("Authorization", `Bearer ${tokenA}`).expect(200);

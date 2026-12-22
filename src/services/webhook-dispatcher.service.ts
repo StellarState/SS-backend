@@ -92,7 +92,7 @@ export class WebhookDispatcherService {
     let reconciled = 0;
     let failed = 0;
 
-    for (let i = 0; i < this.pendingReconciliations.length; ) {
+    for (let i = 0; i < this.pendingReconciliations.length;) {
       const entry = this.pendingReconciliations[i];
       try {
         await this.logDelivery(
@@ -170,7 +170,8 @@ export class WebhookDispatcherService {
     try {
       validateWebhookUrl(subscription.url);
     } catch (error) {
-      const errorMsg = error instanceof UrlValidationError ? error.message : "URL validation failed";
+      const errorMsg =
+        error instanceof UrlValidationError ? error.message : "URL validation failed";
       this.appLogger.warn("webhook.url.validation_failed", {
         subscription_id: subscription.id,
         url: subscription.url,
@@ -318,9 +319,7 @@ export class WebhookDispatcherService {
     if (
       this.pendingReconciliations.some(
         (entry) =>
-          entry.subscriptionId === subscriptionId &&
-          entry.eventId === eventId &&
-          entry.acknowledged
+          entry.subscriptionId === subscriptionId && entry.eventId === eventId && entry.acknowledged
       )
     ) {
       return true;
@@ -332,7 +331,7 @@ export class WebhookDispatcherService {
     if (this.dataSource.options.type !== "postgres") return false;
     const receipts = await this.dataSource.query(
       `SELECT 1 FROM event_replay_receipts WHERE source = $1 AND scope = $2 AND event_id = $3`,
-      ["webhook_delivery_logs", subscriptionId, eventId],
+      ["webhook_delivery_logs", subscriptionId, eventId]
     );
     return receipts.length > 0;
   }

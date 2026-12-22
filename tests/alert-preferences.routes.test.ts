@@ -177,7 +177,7 @@ describe("alert preferences API (#811)", () => {
     });
 
     it("forbids updating another wallet's preferences", async () => {
-      await put({ preferences: { settlement: { enabled: false } } }, "other").expect(403);
+      await put({ preferences: { settlement: { enabled: false } } }, "other").expect(404);
       expect(fake.save).not.toHaveBeenCalled();
     });
 

@@ -85,7 +85,8 @@ export class CurrencyConversionService {
    * Constructs the Horizon order_book query URL using the configured asset code and issuer.
    */
   getOrderBookUrl(): string {
-    const buyingAssetType = this.quoteAssetCode.length <= 4 ? "credit_alphanum4" : "credit_alphanum12";
+    const buyingAssetType =
+      this.quoteAssetCode.length <= 4 ? "credit_alphanum4" : "credit_alphanum12";
     const base = this.horizonUrl.replace(/\/$/, "");
     return `${base}/order_book?selling_asset_type=native&buying_asset_type=${buyingAssetType}&buying_asset_code=${encodeURIComponent(
       this.quoteAssetCode
@@ -109,19 +110,28 @@ export class CurrencyConversionService {
         if (data.bids && data.bids.length > 0 && data.bids[0]?.price) {
           const rate = parseFloat(data.bids[0].price);
           if (Number.isFinite(rate) && rate > 0) {
-            this.cachedXlmUsdRate = { rate, expiresAt: now + CurrencyConversionService.RATE_CACHE_TTL_MS };
+            this.cachedXlmUsdRate = {
+              rate,
+              expiresAt: now + CurrencyConversionService.RATE_CACHE_TTL_MS,
+            };
             return rate;
           }
         }
       }
     } catch (err) {
-      this.logger.warn("Failed to fetch XLM/USD orderbook rate from Horizon, falling back to 0.12", {
-        error: err instanceof Error ? err.message : String(err),
-      });
+      this.logger.warn(
+        "Failed to fetch XLM/USD orderbook rate from Horizon, falling back to 0.12",
+        {
+          error: err instanceof Error ? err.message : String(err),
+        }
+      );
     }
 
     const fallbackRate = 0.12;
-    this.cachedXlmUsdRate = { rate: fallbackRate, expiresAt: now + CurrencyConversionService.RATE_CACHE_TTL_MS };
+    this.cachedXlmUsdRate = {
+      rate: fallbackRate,
+      expiresAt: now + CurrencyConversionService.RATE_CACHE_TTL_MS,
+    };
     return fallbackRate;
   }
 

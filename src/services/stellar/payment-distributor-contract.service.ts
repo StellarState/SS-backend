@@ -12,6 +12,13 @@ import type { AppLogger } from "../../observability/logger";
 import { logger as globalLogger } from "../../observability/logger";
 import { ServiceError } from "../../utils/service-error";
 import { mapSorobanError } from "./soroban-error-mapper";
+import { assertContractMethod } from "./contract-abi-drift.service";
+import {
+  RoyaltySplitDistributionService,
+  type RoyaltySplitSnapshotStore,
+  type RoyaltySplitSubmissionRecord,
+  type RoyaltySplitValidationRequest,
+} from "../royalty-split-validator.service";
 
 /**
  * A single payout leg: an on-chain destination and the amount (in stroops)
@@ -146,7 +153,7 @@ export class PaymentDistributorContractService {
     );
 
     return this.contract.call(
-      "distribute_payouts",
+      assertContractMethod(this.contractId, "distribute_payouts"),
       nativeToScVal(invoiceId, { type: "symbol" }),
       recipientAddressesScVal,
       recipientAmountsScVal,
@@ -166,7 +173,7 @@ export class PaymentDistributorContractService {
       (sum, recipient) => sum + BigInt(recipient.amountStroops),
       0n
     );
-    const fee = (input.totalAmountStroops * BigInt(input.feeBps)) / 10_000n;
+    const fee = (recipientTotal * BigInt(input.feeBps)) / 10_000n;
     if (recipientTotal + fee > input.totalAmountStroops) {
       throw new Error("Payout recipients and protocol fee exceed the settlement total.");
     }
@@ -192,7 +199,9 @@ export class PaymentDistributorContractService {
 
     // Submit and map Soroban RPC errors to ServiceError with retryability
     try {
-      const submitted = (await this.rpcServer.sendTransaction(prepared)) as SorobanRpc.Api.SendTransactionResponse;
+      const submitted = (await this.rpcServer.sendTransaction(
+        prepared
+      )) as SorobanRpc.Api.SendTransactionResponse;
       if (submitted.status === "ERROR") {
         // Map to a ServiceError (non-retryable transaction rejection)
         throw mapSorobanError(submitted, {
@@ -201,7 +210,9 @@ export class PaymentDistributorContractService {
       }
 
       for (let attempt = 0; attempt < this.confirmationAttempts; attempt++) {
-        const result = (await this.rpcServer.getTransaction(submitted.hash)) as SorobanRpc.Api.GetTransactionResponse;
+        const result = (await this.rpcServer.getTransaction(
+          submitted.hash
+        )) as SorobanRpc.Api.GetTransactionResponse;
         if (result.status === "SUCCESS") {
           this.logger.info("Payment distribution confirmed on-chain.", {
             invoice_id: input.invoiceId,
@@ -233,5 +244,17 @@ export class PaymentDistributorContractService {
       });
       throw mapped.error;
     }
+  }
+
+  /**
+   * Validates royalty splits, persists an immutable reconciliation snapshot,
+   * and submits the exact-stroop distribution only when every split invariant holds.
+   */
+  public async distributeValidatedRoyaltySplits(
+    request: RoyaltySplitValidationRequest,
+    snapshotStore: RoyaltySplitSnapshotStore
+  ): Promise<RoyaltySplitSubmissionRecord> {
+    const coordinator = new RoyaltySplitDistributionService(snapshotStore, this);
+    return coordinator.distributeWithValidation(request);
   }
 }

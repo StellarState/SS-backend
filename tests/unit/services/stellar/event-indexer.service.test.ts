@@ -1,4 +1,4 @@
-import { nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { nativeToScVal, xdr as _xdr } from "@stellar/stellar-sdk";
 import { EventIndexerService } from "../../../../src/services/stellar/event-indexer.service";
 import { InvestmentStatus, InvoiceStatus } from "../../../../src/types/enums";
 import { createInvestmentFundingMemo } from "../../../../src/utils/stellar-memo";
@@ -28,9 +28,11 @@ describe("EventIndexerService (Issue #135)", () => {
       create: jest.fn().mockImplementation((data) => data),
       save: jest.fn().mockImplementation((data) => Promise.resolve(data)),
       update: jest.fn().mockResolvedValue({ affected: 1 }),
-      findOne: jest.fn().mockImplementation(({ where }) =>
-        Promise.resolve(where?.eventId ? null : { ledgerSequence: "500" }),
-      ),
+      findOne: jest
+        .fn()
+        .mockImplementation(({ where }) =>
+          Promise.resolve(where?.eventId ? null : { ledgerSequence: "500" })
+        ),
     };
 
     mockCheckpointRepo = {
@@ -150,16 +152,18 @@ describe("EventIndexerService (Issue #135)", () => {
       const invoiceTopic = nativeToScVal("INV-100", { type: "string" }).toXDR("base64");
       mockRpcServer.getEvents
         .mockResolvedValueOnce({
-          events: [{
-            id: "evt-page-1",
-            contractId: ESCROW_CONTRACT_ID,
-            ledger: 2000,
-            ledgerClosedAt: "2026-08-25T12:05:00Z",
-            txHash: "tx-page-1",
-            topic: [eventTopic, invoiceTopic],
-            value: null,
-            inSuccessfulContractCall: true,
-          }],
+          events: [
+            {
+              id: "evt-page-1",
+              contractId: ESCROW_CONTRACT_ID,
+              ledger: 2000,
+              ledgerClosedAt: "2026-08-25T12:05:00Z",
+              txHash: "tx-page-1",
+              topic: [eventTopic, invoiceTopic],
+              value: null,
+              inSuccessfulContractCall: true,
+            },
+          ],
           cursor: "page-2",
         })
         .mockResolvedValueOnce({ events: [], cursor: undefined });
@@ -175,7 +179,7 @@ describe("EventIndexerService (Issue #135)", () => {
       expect(events).toHaveLength(1);
       expect(mockRpcServer.getEvents).toHaveBeenCalledTimes(2);
       expect(mockRpcServer.getEvents).toHaveBeenLastCalledWith(
-        expect.objectContaining({ cursor: "page-2" }),
+        expect.objectContaining({ cursor: "page-2" })
       );
       expect(mockRpcServer.getEvents.mock.calls[1][0]).not.toHaveProperty("startLedger");
     });
@@ -191,8 +195,9 @@ describe("EventIndexerService (Issue #135)", () => {
         stellarMemo: null,
       };
       const memo = createInvestmentFundingMemo(investment.invoiceId, investment.id);
-      mockInvestmentRepo.findOne.mockImplementation(({ where }: { where?: Record<string, unknown> }) =>
-        Promise.resolve(where?.id === investment.id ? investment : null)
+      mockInvestmentRepo.findOne.mockImplementation(
+        ({ where }: { where?: Record<string, unknown> }) =>
+          Promise.resolve(where?.id === investment.id ? investment : null)
       );
 
       const service = new EventIndexerService({
@@ -239,8 +244,9 @@ describe("EventIndexerService (Issue #135)", () => {
         stellarMemo: null,
       };
       const wrongMemo = createInvestmentFundingMemo(investment.invoiceId, "another-investment");
-      mockInvestmentRepo.findOne.mockImplementation(({ where }: { where?: Record<string, unknown> }) =>
-        Promise.resolve(where?.id === investment.id ? investment : null)
+      mockInvestmentRepo.findOne.mockImplementation(
+        ({ where }: { where?: Record<string, unknown> }) =>
+          Promise.resolve(where?.id === investment.id ? investment : null)
       );
 
       const service = new EventIndexerService({

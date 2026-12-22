@@ -43,7 +43,8 @@ export interface GetPortfolioOptions {
   endDate?: string | Date;
   minAmount?: string | number;
   maxAmount?: string | number;
-  sortBy?: "createdAt" | "investmentAmount" | "amountInvested" | "expectedReturn" | "status" | string;
+  sortBy?:
+    "createdAt" | "investmentAmount" | "amountInvested" | "expectedReturn" | "status" | string;
   sortOrder?: "ASC" | "DESC" | "asc" | "desc";
   order?: "ASC" | "DESC" | "asc" | "desc";
 }
@@ -164,8 +165,8 @@ export class PortfolioService {
       const statuses = Array.isArray(options.status)
         ? options.status
         : typeof options.status === "string"
-        ? options.status.split(",").map((s) => s.trim())
-        : [options.status];
+          ? options.status.split(",").map((s) => s.trim())
+          : [options.status];
       if (statuses.length === 1) {
         qb.andWhere("investment.status = :status", { status: statuses[0] });
       } else if (statuses.length > 1) {
@@ -178,8 +179,8 @@ export class PortfolioService {
       const invoiceStatuses = Array.isArray(options.invoiceStatus)
         ? options.invoiceStatus
         : typeof options.invoiceStatus === "string"
-        ? options.invoiceStatus.split(",").map((s) => s.trim())
-        : [options.invoiceStatus];
+          ? options.invoiceStatus.split(",").map((s) => s.trim())
+          : [options.invoiceStatus];
       if (invoiceStatuses.length === 1) {
         qb.andWhere("invoice.status = :invoiceStatus", { invoiceStatus: invoiceStatuses[0] });
       } else if (invoiceStatuses.length > 1) {
@@ -242,9 +243,7 @@ export class PortfolioService {
       const cursorCol = sortFieldMap[decoded.sortBy] ?? sortCol;
       const orderToUse = decoded.sortOrder;
 
-      const cursorVal = cursorCol.endsWith("createdAt")
-        ? new Date(decoded.value)
-        : decoded.value;
+      const cursorVal = cursorCol.endsWith("createdAt") ? new Date(decoded.value) : decoded.value;
 
       if (orderToUse === "DESC") {
         qb.andWhere(
@@ -289,10 +288,7 @@ export class PortfolioService {
       const principal = new Decimal(inv.investmentAmount);
       totalInvested = totalInvested.plus(principal);
 
-      if (
-        inv.status === InvestmentStatus.PENDING ||
-        inv.status === InvestmentStatus.CONFIRMED
-      ) {
+      if (inv.status === InvestmentStatus.PENDING || inv.status === InvestmentStatus.CONFIRMED) {
         // Active: mark-to-model as expected return (invoice funding state).
         currentPortfolioValue = currentPortfolioValue.plus(new Decimal(inv.expectedReturn));
       } else if (inv.status === InvestmentStatus.SETTLED) {

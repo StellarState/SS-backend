@@ -50,11 +50,15 @@ export interface AuthMiddlewareOptions {
   logger?: AppLogger;
   /** Override for the user lookup timeout. */
   timeoutMs?: number;
+  /**
+   * Lets suspended users through, for the few routes a suspended account
+   * must still reach (issue #891: submitting a suspension appeal).
+   */
+  allowSuspended?: boolean;
 }
 
 type BearerTokenResult =
-  | { ok: true; token: string }
-  | { ok: false; reason: AuthFailureReason; token?: string };
+  { ok: true; token: string } | { ok: false; reason: AuthFailureReason; token?: string };
 
 class AuthLookupTimeoutError extends Error {
   constructor(timeoutMs: number) {
@@ -124,7 +128,11 @@ function nonEmptyString(value: unknown): string | null {
 
 export function createAuthMiddleware(
   authService: AuthService,
-  { logger = globalLogger, timeoutMs = DEFAULT_AUTH_LOOKUP_TIMEOUT_MS }: AuthMiddlewareOptions = {}
+  {
+    logger = globalLogger,
+    timeoutMs = DEFAULT_AUTH_LOOKUP_TIMEOUT_MS,
+    allowSuspended = false,
+  }: AuthMiddlewareOptions = {}
 ) {
   if (typeof authService?.getCurrentUser !== "function") {
     throw new Error("createAuthMiddleware requires an authService with getCurrentUser().");
@@ -148,7 +156,7 @@ export function createAuthMiddleware(
         Promise.resolve().then(() => authService.getCurrentUser(token)),
         timeoutMs
       );
-      if (user.isSuspended) {
+      if (user.isSuspended && !allowSuspended) {
         next(new AppError(403, "This account has been suspended.", "ACCOUNT_SUSPENDED"));
         return;
       }
@@ -190,8 +198,8 @@ export function createAuthMiddleware(
         return;
       }
 
-      logger.error('Failed to process', { error });
-      next(new AppError(500, 'Processing failed', 'AUTH_PROCESSING_FAILED'));
+      logger.error("Failed to process", { error });
+      next(new AppError(500, "Processing failed", "AUTH_PROCESSING_FAILED"));
     }
   };
 }
@@ -200,7 +208,11 @@ async function processEfficiently(token: string): Promise<jwt.JwtPayload> {
   return verifyWithKeyRing(token, loadJwtKeyRing());
 }
 
-export async function authenticateJWT(req: Request, _res: Response, next: NextFunction): Promise<void> {
+export async function authenticateJWT(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
   const extracted = extractBearerToken(req.headers.authorization);
   if (!extracted.ok) {
     next(missingOrMalformedTokenError(extracted));
@@ -248,8 +260,8 @@ export async function authenticateJWT(req: Request, _res: Response, next: NextFu
       return;
     }
 
-    globalLogger.error('Failed to process', { error });
-    next(new AppError(500, 'Processing failed', 'AUTH_PROCESSING_FAILED'));
+    globalLogger.error("Failed to process", { error });
+    next(new AppError(500, "Processing failed", "AUTH_PROCESSING_FAILED"));
     return;
   }
 
@@ -288,9 +300,7 @@ export async function authenticateJWT(req: Request, _res: Response, next: NextFu
     email: null,
     userType: userType || role || (null as unknown as UserType),
     kycStatus: rawKycStatus ?? (null as unknown as KYCStatus),
-    isKycVerified: Boolean(
-      claimsRecord.isKycVerified || rawKycStatus === KYCStatus.APPROVED
-    ),
+    isKycVerified: Boolean(claimsRecord.isKycVerified || rawKycStatus === KYCStatus.APPROVED),
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -357,10 +367,7 @@ export function requireSeller() {
       return;
     }
 
-    if (
-      authReq.user.userType !== UserType.SELLER &&
-      authReq.user.userType !== UserType.BOTH
-    ) {
+    if (authReq.user.userType !== UserType.SELLER && authReq.user.userType !== UserType.BOTH) {
       next(new HttpError(403, "Seller access required."));
       return;
     }
@@ -398,10 +405,7 @@ export function requireInvestor() {
       return;
     }
 
-    if (
-      authReq.user.userType !== UserType.INVESTOR &&
-      authReq.user.userType !== UserType.BOTH
-    ) {
+    if (authReq.user.userType !== UserType.INVESTOR && authReq.user.userType !== UserType.BOTH) {
       next(new HttpError(403, "Investor access required."));
       return;
     }

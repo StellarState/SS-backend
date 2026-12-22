@@ -6,12 +6,7 @@
  * progress monotonic and bounded.
  */
 
-export type ExportJobState =
-  | "queued"
-  | "running"
-  | "completed"
-  | "failed"
-  | "cancelled";
+export type ExportJobState = "queued" | "running" | "completed" | "failed" | "cancelled";
 
 export const EXPORT_JOB_TERMINAL_STATES: readonly ExportJobState[] = [
   "completed",

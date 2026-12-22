@@ -13,6 +13,10 @@ import {
   readEventString,
   type ContractEventHandler,
 } from "./contract-event-bus.service";
+import { logKeyMergeProposalExpired, logKeyMergeExpirySkipped } from "../lib/key-merge-expiry-log";
+import { logger as defaultLogger, type AppLogger } from "../observability/logger";
+import { NotificationType } from "../types/enums";
+import type { NotificationService } from "./notification.service";
 
 export const KEY_MERGE_EVENTS = {
   proposed: "merge_proposed",
@@ -33,6 +37,7 @@ export interface KeyMergeProposalInput {
   votingDeadline?: Date | null;
   timelockExpiry?: Date | null;
   proposedAt: Date;
+  expiresAt?: Date | null;
   proposalTxHash?: string | null;
   ledgerSequence?: string | null;
 }
@@ -77,6 +82,25 @@ export interface KeyMergeProposalRepositoryContract {
   ): Promise<{ proposal: KeyMergeProposal | null; vote: KeyMergeVote | null }>;
   recordExecution(input: KeyMergeExecutionInput): Promise<KeyMergeProposal | null>;
   findVotesByProposalId(proposalId: string): Promise<KeyMergeVote[]>;
+  /**
+   * Returns pending proposals whose backend `expires_at` is at or before
+   * `asOf`, or whose `voting_deadline` plus `gracePeriodMs` is at or before
+   * `asOf`. Results are ordered oldest-deadline-first. Used exclusively by
+   * the expiry worker (issue #903).
+   */
+  findExpiredPending(options: {
+    asOf: Date;
+    gracePeriodMs: number;
+    limit: number;
+  }): Promise<KeyMergeProposal[]>;
+  /**
+   * Atomically transitions a single pending proposal to `expired`.
+   * Uses a compare-and-set on status so concurrent workers cannot
+   * double-expire the same row.
+   * Returns true when this call made the transition, false when the row was
+   * already non-pending (i.e. a concurrent worker or on-chain event got there first).
+   */
+  expireProposal(input: { proposalId: string; expiredAt: Date }): Promise<boolean>;
 }
 
 export interface KeyMergeProposalView {
@@ -95,6 +119,10 @@ export interface KeyMergeProposalView {
   migrationSummary: KeyMergeMigrationSummary | null;
   votingDeadline: string | null;
   timelockExpiry: string | null;
+  /** Backend expiry deadline set at proposal creation time (issue #903). */
+  expiresAt: string | null;
+  /** When the expiry worker transitioned this proposal to `expired` (issue #903). */
+  expiredAt: string | null;
   proposedAt: string;
   executedAt: string | null;
   proposalTxHash: string | null;
@@ -118,6 +146,19 @@ export interface KeyMergeProposalListResponse {
 export interface KeyMergeProposalServiceDependencies {
   keyMergeProposalRepository: KeyMergeProposalRepositoryContract;
   now?: () => Date;
+  logger?: AppLogger;
+  notificationService?: NotificationService;
+  /**
+   * Configurable timeouts for the expiry worker (issue #903).
+   * If omitted, expiry sweeps are still callable but nothing will be found
+   * unless a proposal already has `expires_at` set.
+   */
+  expiryConfig?: {
+    /** Backend deadline applied at proposal creation time (ms). 0 = disabled. */
+    proposalTimeoutMs: number;
+    /** Grace period added to `voting_deadline` before backend expiry (ms). */
+    reviewGracePeriodMs: number;
+  };
 }
 
 /**
@@ -127,13 +168,22 @@ export interface KeyMergeProposalServiceDependencies {
 export class KeyMergeProposalService implements ContractEventHandler {
   private readonly repository: KeyMergeProposalRepositoryContract;
   private readonly now: () => Date;
+  private readonly logger: AppLogger;
+  private readonly notificationService?: NotificationService;
+  private readonly expiryConfig: NonNullable<KeyMergeProposalServiceDependencies["expiryConfig"]>;
 
   constructor({
     keyMergeProposalRepository,
     now = () => new Date(),
+    logger = defaultLogger,
+    notificationService,
+    expiryConfig = { proposalTimeoutMs: 0, reviewGracePeriodMs: 0 },
   }: KeyMergeProposalServiceDependencies) {
     this.repository = keyMergeProposalRepository;
     this.now = now;
+    this.logger = logger;
+    this.notificationService = notificationService;
+    this.expiryConfig = expiryConfig;
   }
 
   topics(): string[] {
@@ -248,9 +298,11 @@ export class KeyMergeProposalService implements ContractEventHandler {
       readEventString(
         event,
         ["key_id", "keyId", "target_key_id", "targetKeyId", "creator_key_id"],
-        1
+        { topicIndex: 1 }
       ) ?? event.contractId;
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 2);
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 2,
+    });
     if (!keyId || !proposalId) return;
 
     const conversionRatioNum = readEventNumber(event, [
@@ -292,7 +344,8 @@ export class KeyMergeProposalService implements ContractEventHandler {
       keyId,
       proposalId,
       contractAddress:
-        readEventString(event, ["contract_address", "contractAddress"], 3) ?? event.contractId,
+        readEventString(event, ["contract_address", "contractAddress"], { topicIndex: 3 }) ??
+        event.contractId,
       sourceKeyId,
       targetKeyId,
       sourceContractAddress: readEventString(event, [
@@ -316,11 +369,13 @@ export class KeyMergeProposalService implements ContractEventHandler {
   }
 
   private async recordVote(event: DecodedSorobanEvent): Promise<void> {
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 1);
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 1,
+    });
     const voterAddress = readEventString(
       event,
       ["voter", "voter_address", "voterAddress", "holder", "holder_address", "holderAddress"],
-      2
+      { topicIndex: 2 }
     );
     if (!proposalId || !voterAddress) return;
 
@@ -391,7 +446,9 @@ export class KeyMergeProposalService implements ContractEventHandler {
   }
 
   private async recordExecution(event: DecodedSorobanEvent): Promise<void> {
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 1);
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 1,
+    });
     if (!proposalId) return;
 
     const totalKeysNum = readEventNumber(event, [
@@ -476,6 +533,180 @@ export class KeyMergeProposalService implements ContractEventHandler {
     return this.now();
   }
 
+  // ─── Expiry (issue #903) ──────────────────────────────────────────────────
+
+  /**
+   * Expire pending proposals whose deadline has passed.
+   *
+   * Called by the expiry worker on each tick. Finds candidates from the
+   * repository, attempts an atomic CAS for each, emits audit logs, and
+   * optionally notifies the key creator.
+   *
+   * Returns counts of expired, skipped (concurrent update beat us), and
+   * errored proposals so the worker can emit a sweep-level audit log.
+   */
+  async expireProposals(options: {
+    batchSize: number;
+  }): Promise<{ expired: number; skipped: number; errored: number }> {
+    const asOf = this.now();
+    const gracePeriodMs = this.expiryConfig.reviewGracePeriodMs;
+
+    const candidates = await this.repository.findExpiredPending({
+      asOf,
+      gracePeriodMs,
+      limit: options.batchSize,
+    });
+
+    let expired = 0;
+    let skipped = 0;
+    let errored = 0;
+
+    for (const proposal of candidates) {
+      try {
+        const transitioned = await this.repository.expireProposal({
+          proposalId: proposal.proposalId,
+          expiredAt: asOf,
+        });
+
+        if (!transitioned) {
+          logKeyMergeExpirySkipped(this.logger, {
+            proposalId: proposal.proposalId,
+            keyId: proposal.keyId,
+            reason: "concurrent_update",
+          });
+          skipped++;
+          continue;
+        }
+
+        // Determine which deadline was exceeded for the audit log.
+        const deadlineKind = this.resolveDeadlineKind(proposal, asOf);
+        const deadlineAt = this.resolveDeadlineAt(proposal, deadlineKind, gracePeriodMs);
+
+        logKeyMergeProposalExpired(this.logger, {
+          proposalId: proposal.proposalId,
+          keyId: proposal.keyId,
+          deadlineKind,
+          deadlineAt,
+          expiredAt: asOf,
+        });
+
+        expired++;
+
+        // Best-effort notification: failure must never abort the sweep.
+        await this.notifyExpiry(proposal).catch((err) => {
+          this.logger.warn("Failed to send key merge expiry notification.", {
+            proposal_id: proposal.proposalId,
+            key_id: proposal.keyId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+      } catch (err) {
+        errored++;
+        this.logger.error("Error expiring key merge proposal.", {
+          proposal_id: proposal.proposalId,
+          key_id: proposal.keyId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    return { expired, skipped, errored };
+  }
+
+  /**
+   * Creates a new proposal identity for a renewed submission.
+   *
+   * Renewal does NOT re-open the original proposal. It creates a fresh
+   * pending proposal with a new backend deadline, leaving the expired
+   * original intact for audit history. The caller is responsible for
+   * persisting the event that generates the new proposalId.
+   *
+   * Returns the new proposal view.
+   */
+  async renewProposal(input: {
+    originalProposalId: string;
+    newProposalInput: KeyMergeProposalInput;
+  }): Promise<KeyMergeProposalView> {
+    const original = await this.repository.findByProposalId(input.originalProposalId);
+    if (!original) {
+      throw new HttpError(404, "Original proposal not found.");
+    }
+    if (original.status !== "expired") {
+      throw new HttpError(
+        409,
+        `Cannot renew a proposal in '${original.status}' status; only expired proposals may be renewed.`
+      );
+    }
+
+    const expiresAt = this.computeExpiresAt(this.now());
+    const created = await this.repository.recordProposal({
+      ...input.newProposalInput,
+      // expiresAt is set by the service layer, not the caller
+      expiresAt,
+    });
+
+    if (!created) {
+      throw new HttpError(500, "Failed to create renewal proposal.");
+    }
+
+    return this.toView(created);
+  }
+
+  private resolveDeadlineKind(
+    proposal: KeyMergeProposal,
+    asOf: Date
+  ): "proposal_timeout" | "voting_deadline" {
+    // If the backend expires_at is set and has passed, that takes precedence.
+    if (proposal.expiresAt && proposal.expiresAt <= asOf) {
+      return "proposal_timeout";
+    }
+    // Otherwise the on-chain voting_deadline (plus grace) has passed.
+    return "voting_deadline";
+  }
+
+  private resolveDeadlineAt(
+    proposal: KeyMergeProposal,
+    kind: "proposal_timeout" | "voting_deadline",
+    gracePeriodMs: number
+  ): Date {
+    if (kind === "proposal_timeout" && proposal.expiresAt) {
+      return proposal.expiresAt;
+    }
+    if (proposal.votingDeadline) {
+      return new Date(proposal.votingDeadline.getTime() + gracePeriodMs);
+    }
+    // Fallback: proposal creation time (should not normally occur).
+    return proposal.proposedAt;
+  }
+
+  private computeExpiresAt(from: Date): Date | null {
+    if (this.expiryConfig.proposalTimeoutMs <= 0) return null;
+    return new Date(from.getTime() + this.expiryConfig.proposalTimeoutMs);
+  }
+
+  private async notifyExpiry(proposal: KeyMergeProposal): Promise<void> {
+    if (!this.notificationService) return;
+
+    // Look up the creator by keyId. The User id corresponding to the creator
+    // is the keyId itself in this codebase's convention — if that changes, wire
+    // through CreatorKeyService here instead.
+    await this.notificationService.createNotification(
+      proposal.keyId,
+      NotificationType.KEY_MERGE_PROPOSAL_EXPIRED,
+      "Key merge proposal expired",
+      `Merge proposal ${proposal.proposalId} has expired without execution. Submit a new proposal to restart the process.`,
+      {
+        proposalId: proposal.proposalId,
+        keyId: proposal.keyId,
+        expiredAt: this.now().toISOString(),
+      },
+      // Dedupe key: one notification per proposal expiry, never duplicated.
+      `key_merge_expired:${proposal.proposalId}`
+    );
+  }
+
+  // ─── End expiry ───────────────────────────────────────────────────────────
+
   private normalizeKeyId(keyId: string): string {
     if (typeof keyId !== "string" || !keyId.trim()) {
       throw new HttpError(400, "A creator key id is required.");
@@ -528,6 +759,8 @@ export class KeyMergeProposalService implements ContractEventHandler {
       migrationSummary: isCompleted ? row.migrationSummary : null,
       votingDeadline: row.votingDeadline ? new Date(row.votingDeadline).toISOString() : null,
       timelockExpiry: row.timelockExpiry ? new Date(row.timelockExpiry).toISOString() : null,
+      expiresAt: row.expiresAt ? new Date(row.expiresAt).toISOString() : null,
+      expiredAt: row.expiredAt ? new Date(row.expiredAt).toISOString() : null,
       proposedAt: new Date(row.proposedAt).toISOString(),
       executedAt: row.executedAt ? new Date(row.executedAt).toISOString() : null,
       proposalTxHash: row.proposalTxHash ?? null,

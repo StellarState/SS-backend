@@ -68,7 +68,14 @@ function isoWeekKey(date: Date): string {
   const dayNum = (d.getUTCDay() + 6) % 7; // Monday = 0
   d.setUTCDate(d.getUTCDate() - dayNum + 3); // nearest Thursday
   const firstThursday = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
-  const week = 1 + Math.round(((d.getTime() - firstThursday.getTime()) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
+  const week =
+    1 +
+    Math.round(
+      ((d.getTime() - firstThursday.getTime()) / 86400000 -
+        3 +
+        ((firstThursday.getUTCDay() + 6) % 7)) /
+        7
+    );
   return `${d.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
 }
 
@@ -115,7 +122,7 @@ export class IssuerAnalyticsService {
   async getAnalyticsByWallet(
     wallet: string,
     range: AnalyticsRange,
-    now: Date = new Date(),
+    now: Date = new Date()
   ): Promise<IssuerAnalytics> {
     const issuer = await this.dataSource.getRepository(User).findOneBy({ stellarAddress: wallet });
     if (!issuer) {
@@ -127,7 +134,7 @@ export class IssuerAnalyticsService {
   async getAnalytics(
     issuerId: string,
     range: AnalyticsRange,
-    now: Date = new Date(),
+    now: Date = new Date()
   ): Promise<IssuerAnalytics> {
     if (!issuerId) {
       throw new ServiceError("MISSING_ISSUER", "issuer wallet/id is required");
@@ -151,7 +158,7 @@ export class IssuerAnalyticsService {
   private async computeAnalytics(
     issuerId: string,
     range: AnalyticsRange,
-    now: Date,
+    now: Date
   ): Promise<IssuerAnalytics> {
     const invoiceRepo = this.dataSource.getRepository(Invoice);
     const investmentRepo = this.dataSource.getRepository(Investment);
@@ -233,22 +240,37 @@ export class IssuerAnalyticsService {
           }
         }
       }
+      const backing = investments.filter(
+        (investment) =>
+          investment.invoiceId === invoice.id && CAPITAL_RAISED_STATUSES.includes(investment.status)
+      );
+      if (backing.length === 0) continue;
 
-      const lastInvoice = invoices[invoices.length - 1]!;
-      cursorId = lastInvoice.id;
-      if (invoices.length < INVOICE_PAGE_SIZE) break;
+      const fundedAt = backing.reduce(
+        (latest, investment) => (investment.createdAt > latest ? investment.createdAt : latest),
+        backing[0]!.createdAt
+      );
+      fundingDurations.push(daysBetween(invoice.createdAt, fundedAt));
     }
 
     const avgDaysToFullFunding =
       fundingDurations.length > 0
         ? Number(
-            (fundingDurations.reduce((sum, days) => sum + days, 0) / fundingDurations.length).toFixed(2),
+            (fundingDurations.reduce((sum, d) => sum + d, 0) / fundingDurations.length).toFixed(2)
           )
         : null;
-    const onTimeRepaymentRate =
-      settledInvoiceCount > 0
-        ? percentageNumber(BigInt(onTimeInvoiceCount), BigInt(settledInvoiceCount))
-        : null;
+
+    // ---- on-time repayment rate ----
+    const settledInvoices = invoices.filter((invoice) => invoice.status === InvoiceStatus.SETTLED);
+    let onTimeRepaymentRate: number | null = null;
+    if (settledInvoices.length > 0) {
+      const onTime = settledInvoices.filter((invoice) => {
+        const dueDate = new Date(invoice.dueDate);
+        return invoice.updatedAt.getTime() <= dueDate.getTime() + 24 * 60 * 60 * 1000 - 1;
+      }).length;
+      onTimeRepaymentRate = percentageNumber(BigInt(onTime), BigInt(settledInvoices.length));
+    }
+
     const reputationScore = onTimeRepaymentRate ?? 0;
 
     const investorCountTrend = Array.from(investorsByPeriod.entries())

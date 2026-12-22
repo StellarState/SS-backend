@@ -48,10 +48,7 @@ function pruneExpired(
   }
 }
 
-export function createWalletRateLimiter(
-  config: WalletRateLimitConfig,
-  name: string
-) {
+export function createWalletRateLimiter(config: WalletRateLimitConfig, name: string) {
   const windowMs = Math.max(1_000, config.windowMs);
   const maxRequests = Math.max(1, config.maxRequests);
   const maxEntries = config.maxEntries ?? DEFAULT_MAX_ENTRIES;
@@ -68,9 +65,7 @@ export function createWalletRateLimiter(
     const wallet = getWalletAddress(req);
 
     if (!wallet) {
-      next(
-        new HttpError(401, "Authentication required for rate-limited endpoint.")
-      );
+      next(new HttpError(401, "Authentication required for rate-limited endpoint."));
       return;
     }
 
@@ -122,7 +117,9 @@ export function createWalletRateLimiter(
 
 // For testing: clear in-memory stores and cleanup intervals.
 export function resetRateLimitStores(): void {
-  stores.clear();
+  for (const store of stores.values()) {
+    store.clear();
+  }
   for (const timer of cleanupTimers) {
     clearInterval(timer);
   }

@@ -80,6 +80,8 @@ function makeProposal(overrides: Partial<KeyMergeProposal> = {}): KeyMergePropos
     thresholdReached: false,
     votingDeadline: new Date("2026-03-01T00:00:00.000Z"),
     timelockExpiry: new Date("2026-03-01T00:00:00.000Z"),
+    expiresAt: null,
+    expiredAt: null,
     migrationSummary: null,
     proposedAt: new Date("2026-02-01T00:00:00.000Z"),
     executedAt: null,
@@ -169,6 +171,8 @@ function fakeMergeProposalRepository(
         timelockExpiry: input.timelockExpiry ?? null,
         migrationSummary: null,
         proposedAt: input.proposedAt,
+        expiresAt: input.expiresAt ?? null,
+        expiredAt: null,
         executedAt: null,
         proposalTxHash: input.proposalTxHash ?? null,
         executionTxHash: null,
@@ -245,6 +249,14 @@ function fakeMergeProposalRepository(
 
     async findVotesByProposalId(proposalId: string) {
       return votes.filter((v) => v.proposalId === proposalId);
+    },
+
+    async findExpiredPending() {
+      return [];
+    },
+
+    async expireProposal() {
+      return false;
     },
   };
 }
@@ -523,8 +535,8 @@ describe("GET /api/v1/keys/:id/merge-proposals — Access Control & Role Enforce
       .get("/api/v1/keys/key-1/merge-proposals")
       .set("Authorization", "Bearer investor-token");
 
-    expect(response.status).toBe(403);
-    expect(response.body.error.message).toMatch(/Admin or creator access required/);
+    expect(response.status).toBe(404);
+    expect(response.body.error.message).toMatch(/Resource not found/);
   });
 
   it("rejects creators of other keys who do not own this key with 403", async () => {
@@ -537,7 +549,7 @@ describe("GET /api/v1/keys/:id/merge-proposals — Access Control & Role Enforce
       .get("/api/v1/keys/key-1/merge-proposals")
       .set("Authorization", "Bearer other-creator-token");
 
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
   });
 
   it("allows the key creator access to merge proposals (200 OK)", async () => {

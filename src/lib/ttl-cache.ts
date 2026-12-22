@@ -21,10 +21,7 @@ import { cacheContextPrefix, defaultCacheNetwork } from "./cache-key";
  * evicted the least recently used entry. `key` is the un-namespaced key the
  * caller passed to `set()`, so a feature can reclaim its own side indexes.
  */
-export type TtlCacheEvictionListener = (
-  key: string,
-  reason: "expired" | "evicted"
-) => void;
+export type TtlCacheEvictionListener = (key: string, reason: "expired" | "evicted") => void;
 
 export interface TtlCacheOptions {
   /** Entry lifetime in seconds. */

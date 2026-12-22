@@ -48,6 +48,24 @@ export interface PaginateQueryResult<T> {
   hasMore: boolean;
 }
 
+/**
+ * The shared response shape every cursor-paginated list endpoint should
+ * converge on (issue #999): a `data` array, an opaque `next_cursor` that's
+ * `null` once there's nothing left, and a `has_more` flag so clients never
+ * have to infer continuation from `data.length === limit`.
+ *
+ * `queryInvoicesPage` and `NotificationService.listNotifications` currently
+ * expose `next_cursor`/`has_more` under slightly different field names
+ * (`nextCursor`/`hasMore`, plus a legacy `meta.page` block in the
+ * notification case) for backward compatibility with existing callers.
+ * `CursorPage<T>` is the name new list endpoints should use directly.
+ */
+export interface CursorPage<T> {
+  data: T[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
 interface DecodedCursor {
   field: string;
   value: string | number;

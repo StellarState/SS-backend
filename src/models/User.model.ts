@@ -23,8 +23,16 @@ const USER_VALIDATION_CONSTRAINTS = Object.freeze({
 
 /** Columns used by profile lookups; relations are loaded explicitly by callers that need them. */
 export const USER_PROFILE_SELECT = [
-  "id", "stellarAddress", "email", "userType", "kycStatus",
-  "isKycVerified", "isSuspended", "createdAt", "updatedAt", "deletedAt",
+  "id",
+  "stellarAddress",
+  "email",
+  "userType",
+  "kycStatus",
+  "isKycVerified",
+  "isSuspended",
+  "createdAt",
+  "updatedAt",
+  "deletedAt",
 ] as const;
 
 @Entity("users")
@@ -108,7 +116,7 @@ export class User {
   /**
    * Validates a Stellar address format and length.
    * Stellar addresses are 56 characters (base32 encoded public key).
-   * 
+   *
    * @throws AppError if address is invalid
    */
   static validateStellarAddress(address: string): boolean {
@@ -118,7 +126,7 @@ export class User {
       }
 
       const trimmed = address.trim();
-      
+
       // Stellar public keys start with 'G' and are base32 encoded
       if (!trimmed.startsWith("G")) {
         return false;
@@ -142,7 +150,7 @@ export class User {
 
   /**
    * Validates and normalizes an email address.
-   * 
+   *
    * @returns Normalized email or null if invalid
    */
   static validateAndNormalizeEmail(email: string | null | undefined): string | null {
@@ -152,7 +160,7 @@ export class User {
       }
 
       const trimmed = email.trim().toLowerCase();
-      
+
       if (!trimmed) {
         return null;
       }
@@ -179,7 +187,7 @@ export class User {
   /**
    * Sanitizes user input data before creating or updating a user.
    * Ensures all fields meet requirements and prevents injection attacks.
-   * 
+   *
    * @throws AppError if validation fails
    */
   static sanitize(user: Partial<User>): void {
@@ -187,11 +195,7 @@ export class User {
       // Validate and normalize Stellar address
       if (user.stellarAddress !== undefined) {
         if (!User.validateStellarAddress(user.stellarAddress)) {
-          throw new AppError(
-            400,
-            "Invalid Stellar address format",
-            "INVALID_STELLAR_ADDRESS",
-          );
+          throw new AppError(400, "Invalid Stellar address format", "INVALID_STELLAR_ADDRESS");
         }
         user.stellarAddress = user.stellarAddress.trim();
       }
@@ -200,31 +204,19 @@ export class User {
       if (user.email !== undefined && user.email !== null) {
         const normalizedEmail = User.validateAndNormalizeEmail(user.email);
         if (user.email && !normalizedEmail) {
-          throw new AppError(
-            400,
-            "Invalid email format",
-            "INVALID_EMAIL",
-          );
+          throw new AppError(400, "Invalid email format", "INVALID_EMAIL");
         }
         user.email = normalizedEmail;
       }
 
       // Validate user type
       if (user.userType !== undefined && !Object.values(UserType).includes(user.userType)) {
-        throw new AppError(
-          400,
-          "Invalid user type",
-          "INVALID_USER_TYPE",
-        );
+        throw new AppError(400, "Invalid user type", "INVALID_USER_TYPE");
       }
 
       // Validate KYC status
       if (user.kycStatus !== undefined && !Object.values(KYCStatus).includes(user.kycStatus)) {
-        throw new AppError(
-          400,
-          "Invalid KYC status",
-          "INVALID_KYC_STATUS",
-        );
+        throw new AppError(400, "Invalid KYC status", "INVALID_KYC_STATUS");
       }
     } catch (error) {
       if (error instanceof AppError) {
@@ -240,7 +232,7 @@ export class User {
       throw new AppError(
         500,
         `User sanitization failed: ${error instanceof Error ? error.message : String(error)}`,
-        "USER_SANITIZATION_FAILED",
+        "USER_SANITIZATION_FAILED"
       );
     }
   }
@@ -252,13 +244,11 @@ export class User {
   static isInvestorEligible(user: Partial<User>): boolean {
     try {
       if (!user) return false;
-      
-      const isInvestor = 
-        user.userType === UserType.INVESTOR || 
-        user.userType === UserType.BOTH;
-      
+
+      const isInvestor = user.userType === UserType.INVESTOR || user.userType === UserType.BOTH;
+
       const isKycVerified = user.isKycVerified === true;
-      
+
       return isInvestor && isKycVerified;
     } catch (error) {
       logger.error("Error checking investor eligibility", {
@@ -277,7 +267,7 @@ export class User {
   static isSellerEligible(user: Partial<User>): boolean {
     try {
       if (!user) return false;
-      
+
       return user.userType === UserType.SELLER || user.userType === UserType.BOTH;
     } catch (error) {
       logger.error("Error checking seller eligibility", {
@@ -291,7 +281,7 @@ export class User {
 
   /**
    * Factory method to safely construct and initialize a User instance.
-   * 
+   *
    * @throws AppError if validation fails
    */
   static create(data: Partial<User>): User {
@@ -308,11 +298,7 @@ export class User {
         context: "User.create",
       });
 
-      throw new AppError(
-        500,
-        "Failed to construct user entity",
-        "USER_CONSTRUCTION_FAILED",
-      );
+      throw new AppError(500, "Failed to construct user entity", "USER_CONSTRUCTION_FAILED");
     }
   }
 
@@ -349,11 +335,7 @@ export class User {
         userId: user?.id,
         context: "User.toPublicDTO",
       });
-      throw new AppError(
-        500,
-        "Failed to serialize user",
-        "USER_SERIALIZATION_FAILED",
-      );
+      throw new AppError(500, "Failed to serialize user", "USER_SERIALIZATION_FAILED");
     }
   }
 }

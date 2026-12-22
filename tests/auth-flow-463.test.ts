@@ -183,13 +183,15 @@ class InMemoryChallengeRepository implements ChallengeRepositoryContract {
 
 const TEST_SECRET = "test-secret-key-32-bytes-long!";
 
-function createTestHarness(options: {
-  clockNow?: number;
-  serverKeypair?: Keypair;
-  challengeTtlMs?: number;
-  jwtSecret?: string;
-  jwtPublicKey?: string;
-} = {}) {
+function createTestHarness(
+  options: {
+    clockNow?: number;
+    serverKeypair?: Keypair;
+    challengeTtlMs?: number;
+    jwtSecret?: string;
+    jwtPublicKey?: string;
+  } = {}
+) {
   let currentTime = options.clockNow ?? Date.now();
   const userRepository = new InMemoryUserRepository();
   const challengeRepository = new InMemoryChallengeRepository();
@@ -235,9 +237,7 @@ describe("Issue #463: Stellar wallet challenge signing JWT auth flow", () => {
     const keypair = Keypair.random();
     const publicKey = keypair.publicKey();
 
-    const res = await request(app)
-      .get(`/auth/challenge?publicKey=${publicKey}`)
-      .expect(200);
+    const res = await request(app).get(`/auth/challenge?publicKey=${publicKey}`).expect(200);
 
     const challenge = res.body.challenge ?? res.body;
     expect(challenge.publicKey).toBe(publicKey);
@@ -252,9 +252,7 @@ describe("Issue #463: Stellar wallet challenge signing JWT auth flow", () => {
     expect(expiresAt - issuedAt).toBe(60_000);
 
     // Calling again returns a different unique challenge
-    const res2 = await request(app)
-      .get(`/auth/challenge?publicKey=${publicKey}`)
-      .expect(200);
+    const res2 = await request(app).get(`/auth/challenge?publicKey=${publicKey}`).expect(200);
 
     const challenge2 = res2.body.challenge ?? res2.body;
     expect(challenge2.nonce).not.toBe(challenge.nonce);
@@ -266,9 +264,7 @@ describe("Issue #463: Stellar wallet challenge signing JWT auth flow", () => {
     const keypair = Keypair.random();
     const publicKey = keypair.publicKey();
 
-    const res = await request(app)
-      .get(`/api/v1/auth/challenge?publicKey=${publicKey}`)
-      .expect(200);
+    const res = await request(app).get(`/api/v1/auth/challenge?publicKey=${publicKey}`).expect(200);
 
     expect(res.body.publicKey || res.body.challenge?.publicKey).toBe(publicKey);
   });
@@ -278,10 +274,7 @@ describe("Issue #463: Stellar wallet challenge signing JWT auth flow", () => {
     const keypair = Keypair.random();
     const publicKey = keypair.publicKey();
 
-    const res = await request(app)
-      .post("/auth/challenge")
-      .send({ publicKey })
-      .expect(201);
+    const res = await request(app).post("/auth/challenge").send({ publicKey }).expect(201);
 
     expect(res.body.challenge?.publicKey).toBe(publicKey);
   });
@@ -289,13 +282,9 @@ describe("Issue #463: Stellar wallet challenge signing JWT auth flow", () => {
   it("returns 400 when publicKey is missing or invalid on GET /auth/challenge", async () => {
     const { app } = createTestHarness();
 
-    await request(app)
-      .get("/auth/challenge")
-      .expect(400);
+    await request(app).get("/auth/challenge").expect(400);
 
-    await request(app)
-      .get("/auth/challenge?publicKey=invalid-key")
-      .expect(400);
+    await request(app).get("/auth/challenge?publicKey=invalid-key").expect(400);
   });
 
   it("completes full flow: challenge -> sign -> POST /auth/verify -> returns signed JWT with wallet address and expiry", async () => {
@@ -417,7 +406,9 @@ describe("Issue #463: Stellar wallet challenge signing JWT auth flow", () => {
     const challenge = challengeRes.body.challenge ?? challengeRes.body;
 
     // Sign with WRONG keypair
-    const wrongSignature = otherKeypair.sign(Buffer.from(challenge.message, "utf8")).toString("base64");
+    const wrongSignature = otherKeypair
+      .sign(Buffer.from(challenge.message, "utf8"))
+      .toString("base64");
 
     await request(app)
       .post("/auth/verify")
@@ -491,9 +482,7 @@ describe("Issue #463: Stellar wallet challenge signing JWT auth flow", () => {
     const walletKeypair = Keypair.random();
     const publicKey = walletKeypair.publicKey();
 
-    const res = await request(app)
-      .get(`/auth/challenge?publicKey=${publicKey}`)
-      .expect(200);
+    const res = await request(app).get(`/auth/challenge?publicKey=${publicKey}`).expect(200);
 
     const challenge = res.body.challenge ?? res.body;
     expect(challenge.transaction).toBeDefined();
@@ -501,11 +490,14 @@ describe("Issue #463: Stellar wallet challenge signing JWT auth flow", () => {
   });
 
   it("verifies JWT with asymmetric RSA keypair if configured", async () => {
-    const { publicKey: rsaPublicKey, privateKey: rsaPrivateKey } = crypto.generateKeyPairSync("rsa", {
-      modulusLength: 2048,
-      publicKeyEncoding: { type: "spki", format: "pem" },
-      privateKeyEncoding: { type: "pkcs8", format: "pem" },
-    });
+    const { publicKey: rsaPublicKey, privateKey: rsaPrivateKey } = crypto.generateKeyPairSync(
+      "rsa",
+      {
+        modulusLength: 2048,
+        publicKeyEncoding: { type: "spki", format: "pem" },
+        privateKeyEncoding: { type: "pkcs8", format: "pem" },
+      }
+    );
 
     const { app, authService } = createTestHarness({
       jwtSecret: rsaPrivateKey,

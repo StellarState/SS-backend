@@ -1,0 +1,1912 @@
+[
+  {
+    "file": "src/routes/accreditation.routes.ts",
+    "method": "GET",
+    "path": "/:wallet",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/accreditation.routes.ts",
+    "method": "GET",
+    "path": "/:wallet/eligibility/:invoiceId",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/accreditation.routes.ts",
+    "method": "PATCH",
+    "path": "/:wallet",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "DELETE",
+    "path": "/notification-dead-letters/:eventId",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "GET",
+    "path": "/acl",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "GET",
+    "path": "/acl/log",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "GET",
+    "path": "/invoices",
+    "classification": "admin",
+    "matchedMiddleware": [
+      "authenticateJWT"
+    ]
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "GET",
+    "path": "/metrics",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "GET",
+    "path": "/notification-dead-letters",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "GET",
+    "path": "/onboarding-bonus/pool-balance",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "PATCH",
+    "path": "/invoices/:invoiceId",
+    "classification": "admin",
+    "matchedMiddleware": [
+      "authenticateJWT"
+    ]
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "PATCH",
+    "path": "/kyc/:id/review",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "POST",
+    "path": "/approve-kyc",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "POST",
+    "path": "/invoices/:id/approve",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "POST",
+    "path": "/invoices/:id/reject",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "POST",
+    "path": "/invoices/:invoiceId/extensions/:requestId/review",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "POST",
+    "path": "/notification-dead-letters/:eventId/replay",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "POST",
+    "path": "/reject-kyc",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/admin.routes.ts",
+    "method": "POST",
+    "path": "/revoke-kyc",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/analytics-trends.routes.ts",
+    "method": "GET",
+    "path": "/trends",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/fees.routes.ts",
+    "method": "GET",
+    "path": "/fees",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/fees.routes.ts",
+    "method": "GET",
+    "path": "/fees/history",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/fees.routes.ts",
+    "method": "PUT",
+    "path": "/fees",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/fraud-reports.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/fraud-reports.routes.ts",
+    "method": "GET",
+    "path": "/:reportId/history",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "GET",
+    "path": "/dividend-cycles/:contractId/:cycleId/freeze",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "GET",
+    "path": "/payout-addresses/:wallet",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "GET",
+    "path": "/payout-addresses/users/:userId/history",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "GET",
+    "path": "/suspension-appeals",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "GET",
+    "path": "/suspension-appeals/users/:userId",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/dividend-cycles/:contractId/:cycleId/freeze",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/dividend-cycles/:contractId/:cycleId/thaw",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/payout-addresses/:id/approve",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/payout-addresses/:id/revoke",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/suspension-appeals/:id/decision",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/suspension-appeals/:id/review",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/indexer-control.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/indexer-control.routes.ts",
+    "method": "POST",
+    "path": "/pause",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/indexer-control.routes.ts",
+    "method": "POST",
+    "path": "/resume",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/investment-eligibility.routes.ts",
+    "method": "GET",
+    "path": "/investments/:investmentId/eligibility-evidence",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/maintenance.routes.ts",
+    "method": "DELETE",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/maintenance.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/maintenance.routes.ts",
+    "method": "PUT",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/pool-rebalances.routes.ts",
+    "method": "GET",
+    "path": "/:poolId/rebalances/dry-run",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/pool-rebalances.routes.ts",
+    "method": "GET",
+    "path": "/:poolId/rebalances/intents",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/pool-rebalances.routes.ts",
+    "method": "GET",
+    "path": "/:poolId/rebalances/intents/:intentId",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/pool-rebalances.routes.ts",
+    "method": "POST",
+    "path": "/:poolId/rebalances/:rebalanceId/execute",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/revenue-anomalies.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/royalties.routes.ts",
+    "method": "GET",
+    "path": "/analytics",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/settlement.routes.ts",
+    "method": "POST",
+    "path": "/invoices/:invoiceId/settle",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/users.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/users.routes.ts",
+    "method": "GET",
+    "path": "/:id",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/users.routes.ts",
+    "method": "PATCH",
+    "path": "/:id/role",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/users.routes.ts",
+    "method": "PATCH",
+    "path": "/:id/suspend",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/users.routes.ts",
+    "method": "PATCH",
+    "path": "/:id/unsuspend",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/waitlist.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/waitlist.routes.ts",
+    "method": "POST",
+    "path": "/:wallet/approve",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/waitlist.routes.ts",
+    "method": "POST",
+    "path": "/bulk-approve",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/worker-health.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/worker-health.routes.ts",
+    "method": "GET",
+    "path": "/horizon-cursors",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/worker-health.routes.ts",
+    "method": "POST",
+    "path": "/horizon-cursors/:streamKey/release",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/auth.routes.ts",
+    "method": "DELETE",
+    "path": "/sessions/:id",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/auth.routes.ts",
+    "method": "GET",
+    "path": "/challenge",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/auth.routes.ts",
+    "method": "GET",
+    "path": "/me",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/auth.routes.ts",
+    "method": "GET",
+    "path": "/sessions",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/auth.routes.ts",
+    "method": "POST",
+    "path": "/challenge",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/auth.routes.ts",
+    "method": "POST",
+    "path": "/verify",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/auto-invest.routes.ts",
+    "method": "DELETE",
+    "path": "/rules/:ruleId",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/auto-invest.routes.ts",
+    "method": "GET",
+    "path": "/rules",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/auto-invest.routes.ts",
+    "method": "POST",
+    "path": "/rules",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/benchmark.routes.ts",
+    "method": "GET",
+    "path": "/:invoiceId/benchmark",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/benchmark.routes.ts",
+    "method": "GET",
+    "path": "/:sector",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/benchmark.routes.ts",
+    "method": "GET",
+    "path": "/:sector/snapshots",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/benchmark.routes.ts",
+    "method": "GET",
+    "path": "/:sector/snapshots/:snapshotId",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/benchmark.routes.ts",
+    "method": "GET",
+    "path": "/methodologies",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/community-programs.routes.ts",
+    "method": "GET",
+    "path": "/referrals/history",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticate"
+    ]
+  },
+  {
+    "file": "src/routes/community-programs.routes.ts",
+    "method": "GET",
+    "path": "/referrals/stats",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticate"
+    ]
+  },
+  {
+    "file": "src/routes/community-programs.routes.ts",
+    "method": "GET",
+    "path": "/reports",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticate"
+    ]
+  },
+  {
+    "file": "src/routes/community-programs.routes.ts",
+    "method": "GET",
+    "path": "/waitlist/:wallet",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/community-programs.routes.ts",
+    "method": "PATCH",
+    "path": "/reports/:id",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticate"
+    ]
+  },
+  {
+    "file": "src/routes/community-programs.routes.ts",
+    "method": "POST",
+    "path": "/invoices/:id/reports",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticate"
+    ]
+  },
+  {
+    "file": "src/routes/community-programs.routes.ts",
+    "method": "POST",
+    "path": "/referrals/claim",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticate"
+    ]
+  },
+  {
+    "file": "src/routes/community-programs.routes.ts",
+    "method": "POST",
+    "path": "/referrals/register",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticate"
+    ]
+  },
+  {
+    "file": "src/routes/community-programs.routes.ts",
+    "method": "POST",
+    "path": "/waitlist",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/community-programs.routes.ts",
+    "method": "POST",
+    "path": "/waitlist/:wallet/approve",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticate"
+    ]
+  },
+  {
+    "file": "src/routes/community-programs.routes.ts",
+    "method": "POST",
+    "path": "/waitlist/referral",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/dividends.routes.ts",
+    "method": "GET",
+    "path": "/claimable",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/dividends.routes.ts",
+    "method": "GET",
+    "path": "/claims",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/dividends.routes.ts",
+    "method": "GET",
+    "path": "/cycle-config",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/dividends.routes.ts",
+    "method": "GET",
+    "path": "/history",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/dividends.routes.ts",
+    "method": "GET",
+    "path": "/summary",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/dividends.routes.ts",
+    "method": "PATCH",
+    "path": "/cycle-config",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/dividends.routes.ts",
+    "method": "POST",
+    "path": "/claims",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/dividends.routes.ts",
+    "method": "POST",
+    "path": "/claims/:key/transaction",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/dividends.routes.ts",
+    "method": "POST",
+    "path": "/cycles/:snapshotId/lock",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/dividends.routes.ts",
+    "method": "POST",
+    "path": "/cycles/:snapshotId/reconcile",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/dividends.routes.ts",
+    "method": "POST",
+    "path": "/distribute",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/document-export.routes.ts",
+    "method": "DELETE",
+    "path": "/:id/documents/export/:jobId",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/document-export.routes.ts",
+    "method": "GET",
+    "path": "/:id/documents/export/:jobId",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/document-export.routes.ts",
+    "method": "GET",
+    "path": "/:id/documents/export/:jobId/download",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/document-export.routes.ts",
+    "method": "POST",
+    "path": "/:id/documents/export",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/downloads.routes.ts",
+    "method": "DELETE",
+    "path": "/:jobId",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/downloads.routes.ts",
+    "method": "GET",
+    "path": "/redeem",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/fx.routes.ts",
+    "method": "GET",
+    "path": "/rates",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/fx.routes.ts",
+    "method": "GET",
+    "path": "/rates/:pair",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/governance.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/governance.routes.ts",
+    "method": "GET",
+    "path": "/mine",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/governance.routes.ts",
+    "method": "POST",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/governance.routes.ts",
+    "method": "POST",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/indexer-views.routes.ts",
+    "method": "GET",
+    "path": "/invoices/:invoice_id/rating",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/indexer-views.routes.ts",
+    "method": "GET",
+    "path": "/issuers/:wallet/rating",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/indexer-views.routes.ts",
+    "method": "GET",
+    "path": "/orders/:wallet/cancelled",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/indexer-views.routes.ts",
+    "method": "GET",
+    "path": "/pools/:pool_id/rebalances/history",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/indexer-views.routes.ts",
+    "method": "GET",
+    "path": "/pools/:pool_id/rebalances/pending",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/investment.routes.ts",
+    "method": "GET",
+    "path": "/analytics",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/investment.routes.ts",
+    "method": "GET",
+    "path": "/dashboard",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/investment.routes.ts",
+    "method": "POST",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/investor-insights.routes.ts",
+    "method": "GET",
+    "path": "/:invoice_id/yield-adjustment",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/investor-insights.routes.ts",
+    "method": "GET",
+    "path": "/:invoice_id/yield-adjustment/history",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/investor-insights.routes.ts",
+    "method": "GET",
+    "path": "/:wallet/alert-preferences",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/investor-insights.routes.ts",
+    "method": "GET",
+    "path": "/:wallet/onboarding-bonus",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/investor-insights.routes.ts",
+    "method": "POST",
+    "path": "/:wallet/alert-preferences/preview",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/investor-insights.routes.ts",
+    "method": "PUT",
+    "path": "/:wallet/alert-preferences",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "DELETE",
+    "path": "/risk-profile",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth",
+      "requireInvestor()"
+    ]
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "GET",
+    "path": "/:wallet/score",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "GET",
+    "path": "/:wallet/score/history",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "GET",
+    "path": "/:wallet/settlements",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "GET",
+    "path": "/:wallet/settlements/export",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "GET",
+    "path": "/acknowledgement-status",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth",
+      "requireInvestor()"
+    ]
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "GET",
+    "path": "/payouts/export/csv",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth",
+      "requireInvestor()"
+    ]
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "GET",
+    "path": "/payouts/history",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth",
+      "requireInvestor()"
+    ]
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "GET",
+    "path": "/risk-profile",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth",
+      "requireInvestor()"
+    ]
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "POST",
+    "path": "/acknowledge",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth",
+      "requireInvestor()"
+    ]
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "POST",
+    "path": "/export",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth",
+      "requireInvestor()"
+    ]
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "POST",
+    "path": "/risk-profile",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth",
+      "requireInvestor()"
+    ]
+  },
+  {
+    "file": "src/routes/investor.routes.ts",
+    "method": "PUT",
+    "path": "/:wallet/accreditation",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/invoice-documents.routes.ts",
+    "method": "GET",
+    "path": "/:id/documents",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/invoice-documents.routes.ts",
+    "method": "POST",
+    "path": "/:id/documents",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/invoice-uploads.routes.ts",
+    "method": "GET",
+    "path": "/:id/uploads/:sessionId",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/invoice-uploads.routes.ts",
+    "method": "PATCH",
+    "path": "/:id/uploads/:sessionId",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/invoice-uploads.routes.ts",
+    "method": "POST",
+    "path": "/:id/uploads",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/invoice-uploads.routes.ts",
+    "method": "POST",
+    "path": "/:id/uploads/:sessionId/complete",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/invoice-uploads.routes.ts",
+    "method": "POST",
+    "path": "/:id/uploads/:sessionId/restart",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "DELETE",
+    "path": "/:id",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "GET",
+    "path": "/:id",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "GET",
+    "path": "/:id/announcements",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "GET",
+    "path": "/:id/document",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "GET",
+    "path": "/:id/escrow",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "GET",
+    "path": "/:id/history",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "GET",
+    "path": "/:id/orderbook",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "GET",
+    "path": "/:id/tokens",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "GET",
+    "path": "/announcements/:announcementId/content",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "GET",
+    "path": "/search",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "POST",
+    "path": "/",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "POST",
+    "path": "/:id/document",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "POST",
+    "path": "/:id/extension-request",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "createAuthMiddleware(authService)",
+      "requireSeller()"
+    ]
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "POST",
+    "path": "/:id/invest",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "createAuthMiddleware(authService)"
+    ]
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "POST",
+    "path": "/:id/publish",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "POST",
+    "path": "/:id/submit",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "POST",
+    "path": "/:invoiceId/invest",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "createAuthMiddleware(authService)"
+    ]
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "POST",
+    "path": "/batch-publish",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "POST",
+    "path": "/calculate-terms",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "POST",
+    "path": "/submit",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoice.routes.ts",
+    "method": "PUT",
+    "path": "/:id",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/invoices/drafts.routes.ts",
+    "method": "DELETE",
+    "path": "/drafts/:id",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticateJWT"
+    ]
+  },
+  {
+    "file": "src/routes/invoices/drafts.routes.ts",
+    "method": "GET",
+    "path": "/drafts",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticateJWT"
+    ]
+  },
+  {
+    "file": "src/routes/invoices/drafts.routes.ts",
+    "method": "GET",
+    "path": "/drafts/:id",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticateJWT"
+    ]
+  },
+  {
+    "file": "src/routes/invoices/drafts.routes.ts",
+    "method": "PUT",
+    "path": "/drafts",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticateJWT"
+    ]
+  },
+  {
+    "file": "src/routes/invoices/drafts.routes.ts",
+    "method": "PUT",
+    "path": "/drafts/:id",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticateJWT"
+    ]
+  },
+  {
+    "file": "src/routes/invoices/refund.routes.ts",
+    "method": "GET",
+    "path": "/refundable",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth",
+      "requireInvestor()"
+    ]
+  },
+  {
+    "file": "src/routes/invoices/refund.routes.ts",
+    "method": "POST",
+    "path": "/:invoiceId/refund",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth",
+      "requireInvestor()"
+    ]
+  },
+  {
+    "file": "src/routes/issuer-analytics.routes.ts",
+    "method": "GET",
+    "path": "/:wallet/analytics",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/issuer-profile.routes.ts",
+    "method": "GET",
+    "path": "/issuers/:wallet",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/issuer-reputation.routes.ts",
+    "method": "GET",
+    "path": "/issuers/:wallet/reputation",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/issuer-reputation.routes.ts",
+    "method": "POST",
+    "path": "/issuers/:wallet/reputation/recompute",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authenticateJWT"
+    ]
+  },
+  {
+    "file": "src/routes/keys.routes.ts",
+    "method": "GET",
+    "path": "/:id",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/keys.routes.ts",
+    "method": "GET",
+    "path": "/:id/buy-limit",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/keys.routes.ts",
+    "method": "GET",
+    "path": "/:id/curve-migrations",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/keys.routes.ts",
+    "method": "GET",
+    "path": "/:id/merge-proposals",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/keys.routes.ts",
+    "method": "GET",
+    "path": "/:id/merge-proposals/:proposalId",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/keys.routes.ts",
+    "method": "GET",
+    "path": "/ratings-leaderboard",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/kyc.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "createAuthMiddleware(authService)"
+    ]
+  },
+  {
+    "file": "src/routes/kyc.routes.ts",
+    "method": "GET",
+    "path": "/history",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "createAuthMiddleware(authService)"
+    ]
+  },
+  {
+    "file": "src/routes/kyc.routes.ts",
+    "method": "GET",
+    "path": "/status",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "createAuthMiddleware(authService)"
+    ]
+  },
+  {
+    "file": "src/routes/kyc.routes.ts",
+    "method": "PATCH",
+    "path": "/:id/review",
+    "classification": "admin",
+    "matchedMiddleware": [
+      "adminAuth"
+    ]
+  },
+  {
+    "file": "src/routes/kyc.routes.ts",
+    "method": "PATCH",
+    "path": "/review/:id",
+    "classification": "admin",
+    "matchedMiddleware": [
+      "adminAuth"
+    ]
+  },
+  {
+    "file": "src/routes/kyc.routes.ts",
+    "method": "POST",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "createAuthMiddleware(authService)",
+      "requireSeller()"
+    ]
+  },
+  {
+    "file": "src/routes/kyc.routes.ts",
+    "method": "POST",
+    "path": "/resubmit",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "createAuthMiddleware(authService)"
+    ]
+  },
+  {
+    "file": "src/routes/kyc.routes.ts",
+    "method": "POST",
+    "path": "/submit",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "createAuthMiddleware(authService)"
+    ]
+  },
+  {
+    "file": "src/routes/kyc.routes.ts",
+    "method": "POST",
+    "path": "/webhook",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/marketplace.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/marketplace.routes.ts",
+    "method": "GET",
+    "path": "/invoices",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/notification.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/notification.routes.ts",
+    "method": "GET",
+    "path": "/unread-count",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/notification.routes.ts",
+    "method": "PATCH",
+    "path": "/:id/read",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/notification.routes.ts",
+    "method": "PATCH",
+    "path": "/read-all",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/notification.routes.ts",
+    "method": "POST",
+    "path": "/read-all",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/onboarding.routes.ts",
+    "method": "GET",
+    "path": "/status",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/onboarding.routes.ts",
+    "method": "POST",
+    "path": "/complete",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth"
+    ]
+  },
+  {
+    "file": "src/routes/onchain-event-views.routes.ts",
+    "method": "GET",
+    "path": "/investors/:wallet/loyalty",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/onchain-event-views.routes.ts",
+    "method": "GET",
+    "path": "/invoices/:invoiceId/risk-status",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/onchain-event-views.routes.ts",
+    "method": "GET",
+    "path": "/invoices/:invoiceId/syndicate",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/onchain-event-views.routes.ts",
+    "method": "GET",
+    "path": "/pools/:poolId",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/portfolio.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth",
+      "requireInvestor()"
+    ]
+  },
+  {
+    "file": "src/routes/referral-tier.routes.ts",
+    "method": "GET",
+    "path": "/:wallet/tier",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/referral-tier.routes.ts",
+    "method": "GET",
+    "path": "/:wallet/tier/history",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/royalties.routes.ts",
+    "method": "GET",
+    "path": "/earnings",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth",
+      "requireCreator"
+    ]
+  },
+  {
+    "file": "src/routes/royalties.routes.ts",
+    "method": "GET",
+    "path": "/history",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth",
+      "requireCreator"
+    ]
+  },
+  {
+    "file": "src/routes/royalties.routes.ts",
+    "method": "GET",
+    "path": "/statements",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth",
+      "requireCreator"
+    ]
+  },
+  {
+    "file": "src/routes/royalties.routes.ts",
+    "method": "GET",
+    "path": "/statements/export",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth",
+      "requireCreator"
+    ]
+  },
+  {
+    "file": "src/routes/royalties.routes.ts",
+    "method": "POST",
+    "path": "/claims",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth",
+      "requireCreator"
+    ]
+  },
+  {
+    "file": "src/routes/royalties.routes.ts",
+    "method": "POST",
+    "path": "/claims/:key/transaction",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "requireAuth",
+      "requireCreator"
+    ]
+  },
+  {
+    "file": "src/routes/secondary-auction.routes.ts",
+    "method": "GET",
+    "path": "/:auctionId",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/secondary-auction.routes.ts",
+    "method": "GET",
+    "path": "/:auctionId/bids",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/secondary-auction.routes.ts",
+    "method": "GET",
+    "path": "/:auctionId/ownership",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/secondary-auction.routes.ts",
+    "method": "GET",
+    "path": "/:invoiceId/auctions",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/secondary-auction.routes.ts",
+    "method": "POST",
+    "path": "/:auctionId/close",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/secondary-depth.routes.ts",
+    "method": "GET",
+    "path": "/invoices/:invoiceId/depth",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/secondary-depth.routes.ts",
+    "method": "GET",
+    "path": "/invoices/:invoiceId/depth/history",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/secondary-market.routes.ts",
+    "method": "DELETE",
+    "path": "/listings/:id",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/secondary-market.routes.ts",
+    "method": "GET",
+    "path": "/listings",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/secondary-market.routes.ts",
+    "method": "GET",
+    "path": "/listings/:id",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/secondary-market.routes.ts",
+    "method": "PATCH",
+    "path": "/listings/:id",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/secondary-market.routes.ts",
+    "method": "POST",
+    "path": "/listings",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/secondary-market.routes.ts",
+    "method": "POST",
+    "path": "/listings/:id/buy",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/secondary-market.routes.ts",
+    "method": "POST",
+    "path": "/listings/:id/cancel",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/secondary-market.routes.ts",
+    "method": "POST",
+    "path": "/listings/:id/purchase",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/secondary-market/price-history.routes.ts",
+    "method": "GET",
+    "path": "/invoices/:invoiceId/price-history",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "auth"
+    ]
+  },
+  {
+    "file": "src/routes/seller.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware",
+      "sellerRoleMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/seller.routes.ts",
+    "method": "GET",
+    "path": "/dashboard",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware",
+      "sellerRoleMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/settlement.routes.ts",
+    "method": "POST",
+    "path": "/:invoiceId",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/settlement.routes.ts",
+    "method": "POST",
+    "path": "/admin/trigger/:invoiceId",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/subscriptions.routes.ts",
+    "method": "GET",
+    "path": "/grace-policy",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/subscriptions.routes.ts",
+    "method": "GET",
+    "path": "/status",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/swap.routes.ts",
+    "method": "GET",
+    "path": "/:id",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/swap.routes.ts",
+    "method": "GET",
+    "path": "/history",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "createAuthMiddleware(authService)"
+    ]
+  },
+  {
+    "file": "src/routes/watchlist.routes.ts",
+    "method": "DELETE",
+    "path": "/:invoiceId",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/watchlist.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/watchlist.routes.ts",
+    "method": "POST",
+    "path": "/:invoiceId",
+    "classification": "authenticated",
+    "matchedMiddleware": [
+      "authMiddleware"
+    ]
+  },
+  {
+    "file": "src/routes/yield-boost.routes.ts",
+    "method": "GET",
+    "path": "/:invoiceId/boost/:wallet",
+    "classification": "anonymous",
+    "matchedMiddleware": []
+  }
+]

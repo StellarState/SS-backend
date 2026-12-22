@@ -22,7 +22,11 @@ export function createNotificationRouter(
     if (req.user) {
       return next();
     }
-    return (authMiddleware as unknown as (req: Request, res: Response, next: NextFunction) => void)(req, res, next);
+    return (authMiddleware as unknown as (req: Request, res: Response, next: NextFunction) => void)(
+      req,
+      res,
+      next
+    );
   });
 
   // GET /api/v1/notifications and GET /notifications

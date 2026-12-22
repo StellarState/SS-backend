@@ -55,10 +55,12 @@ describe("connectWithBoundedRetry", () => {
   });
 
   it("throws PermanentConnectionError immediately on a non-retryable failure, without retrying", async () => {
-    const connect = jest.fn().mockRejectedValue({ code: "28P01", message: "password authentication failed" });
+    const connect = jest
+      .fn()
+      .mockRejectedValue({ code: "28P01", message: "password authentication failed" });
 
     await expect(connectWithBoundedRetry(connect, { sleep: instantSleep })).rejects.toBeInstanceOf(
-      PermanentConnectionError,
+      PermanentConnectionError
     );
     expect(connect).toHaveBeenCalledTimes(1);
   });
@@ -67,7 +69,7 @@ describe("connectWithBoundedRetry", () => {
     const connect = jest.fn().mockRejectedValue({ code: "ECONNREFUSED" });
 
     await expect(
-      connectWithBoundedRetry(connect, { maxAttempts: 3, sleep: instantSleep }),
+      connectWithBoundedRetry(connect, { maxAttempts: 3, sleep: instantSleep })
     ).rejects.toBeInstanceOf(RetriesExhaustedError);
     expect(connect).toHaveBeenCalledTimes(3);
   });
@@ -87,7 +89,7 @@ describe("connectWithBoundedRetry", () => {
           baseDelayMs: 1000,
           maxTotalDurationMs: 1500,
           sleep,
-        }),
+        })
       ).rejects.toBeInstanceOf(RetriesExhaustedError);
 
       // Should have given up well before 100 attempts thanks to the duration cap.

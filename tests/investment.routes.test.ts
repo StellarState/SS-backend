@@ -69,6 +69,7 @@ describe("Investment Routes", () => {
         investorId: mockUser.id,
         investmentAmount: "500.0000",
         investorWallet: mockUser.stellarAddress,
+        kycStatus: mockUser.kycStatus,
       });
     });
 
