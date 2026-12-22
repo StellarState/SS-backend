@@ -141,8 +141,7 @@ export function reviveLifecycleEvent(event: InvoiceLifecycleEvent): InvoiceLifec
     : undefined;
   return {
     ...event,
-    newDeadline:
-      newDeadline && !Number.isNaN(newDeadline.getTime()) ? newDeadline : undefined,
+    newDeadline: newDeadline && !Number.isNaN(newDeadline.getTime()) ? newDeadline : undefined,
   };
 }
 

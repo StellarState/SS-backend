@@ -44,12 +44,12 @@ describe("InvoiceEscrowContractService", () => {
       expect(() => new InvoiceEscrowContractService({ contractId: "" })).toThrow(
         "contractId is required."
       );
-      expect(
-        () => new InvoiceEscrowContractService({ contractId: "" }),
-      ).toThrow("contractId is required.");
-      expect(
-        () => new InvoiceEscrowContractService({ contractId: "   " }),
-      ).toThrow("contractId is required.");
+      expect(() => new InvoiceEscrowContractService({ contractId: "" })).toThrow(
+        "contractId is required."
+      );
+      expect(() => new InvoiceEscrowContractService({ contractId: "   " })).toThrow(
+        "contractId is required."
+      );
     });
   });
 
@@ -89,27 +89,45 @@ describe("InvoiceEscrowContractService", () => {
 
     it("validates required inputs for buildCreateEscrowTx", () => {
       expect(() =>
-        service.buildCreateEscrowTx("", TEST_SELLER, TEST_AMOUNT_STROOPS, TEST_DUE_DATE, TEST_TOKEN),
+        service.buildCreateEscrowTx("", TEST_SELLER, TEST_AMOUNT_STROOPS, TEST_DUE_DATE, TEST_TOKEN)
       ).toThrow("invoiceId is required.");
 
       expect(() =>
-        service.buildCreateEscrowTx(TEST_INVOICE_ID, "", TEST_AMOUNT_STROOPS, TEST_DUE_DATE, TEST_TOKEN),
+        service.buildCreateEscrowTx(
+          TEST_INVOICE_ID,
+          "",
+          TEST_AMOUNT_STROOPS,
+          TEST_DUE_DATE,
+          TEST_TOKEN
+        )
       ).toThrow("sellerAddress is required.");
 
       expect(() =>
-        service.buildCreateEscrowTx(TEST_INVOICE_ID, TEST_SELLER, 0n, TEST_DUE_DATE, TEST_TOKEN),
+        service.buildCreateEscrowTx(TEST_INVOICE_ID, TEST_SELLER, 0n, TEST_DUE_DATE, TEST_TOKEN)
       ).toThrow("amountStroops must be positive.");
 
       expect(() =>
-        service.buildCreateEscrowTx(TEST_INVOICE_ID, TEST_SELLER, -100n, TEST_DUE_DATE, TEST_TOKEN),
+        service.buildCreateEscrowTx(TEST_INVOICE_ID, TEST_SELLER, -100n, TEST_DUE_DATE, TEST_TOKEN)
       ).toThrow("amountStroops must be positive.");
 
       expect(() =>
-        service.buildCreateEscrowTx(TEST_INVOICE_ID, TEST_SELLER, TEST_AMOUNT_STROOPS, 0, TEST_TOKEN),
+        service.buildCreateEscrowTx(
+          TEST_INVOICE_ID,
+          TEST_SELLER,
+          TEST_AMOUNT_STROOPS,
+          0,
+          TEST_TOKEN
+        )
       ).toThrow("dueDateTimestamp must be a positive number.");
 
       expect(() =>
-        service.buildCreateEscrowTx(TEST_INVOICE_ID, TEST_SELLER, TEST_AMOUNT_STROOPS, TEST_DUE_DATE, ""),
+        service.buildCreateEscrowTx(
+          TEST_INVOICE_ID,
+          TEST_SELLER,
+          TEST_AMOUNT_STROOPS,
+          TEST_DUE_DATE,
+          ""
+        )
       ).toThrow("paymentTokenAddress is required.");
     });
   });
@@ -185,13 +203,13 @@ describe("InvoiceEscrowContractService", () => {
 
     it("validates required inputs for buildFundEscrowTx", () => {
       expect(() => service.buildFundEscrowTx("", TEST_SELLER, TEST_AMOUNT_STROOPS)).toThrow(
-        "invoiceId is required.",
+        "invoiceId is required."
       );
       expect(() => service.buildFundEscrowTx(TEST_INVOICE_ID, "", TEST_AMOUNT_STROOPS)).toThrow(
-        "investorAddress is required.",
+        "investorAddress is required."
       );
       expect(() => service.buildFundEscrowTx(TEST_INVOICE_ID, TEST_SELLER, 0n)).toThrow(
-        "amountStroops must be positive.",
+        "amountStroops must be positive."
       );
     });
   });
@@ -209,13 +227,13 @@ describe("InvoiceEscrowContractService", () => {
 
     it("validates required inputs for buildRecordPaymentTx", () => {
       expect(() => service.buildRecordPaymentTx("", TEST_SELLER, TEST_AMOUNT_STROOPS)).toThrow(
-        "invoiceId is required.",
+        "invoiceId is required."
       );
       expect(() => service.buildRecordPaymentTx(TEST_INVOICE_ID, "", TEST_AMOUNT_STROOPS)).toThrow(
-        "payerAddress is required.",
+        "payerAddress is required."
       );
       expect(() => service.buildRecordPaymentTx(TEST_INVOICE_ID, TEST_SELLER, -5n)).toThrow(
-        "amountStroops must be positive.",
+        "amountStroops must be positive."
       );
     });
   });
@@ -285,16 +303,14 @@ describe("InvoiceEscrowContractService", () => {
         logger: mockLogger,
       });
 
-      await expect(rpcService.simulateTransaction({} as any)).rejects.toBeInstanceOf(
-        ServiceError,
-      );
+      await expect(rpcService.simulateTransaction({} as any)).rejects.toBeInstanceOf(ServiceError);
       await expect(rpcService.simulateTransaction({} as any)).rejects.toMatchObject({
         code: "soroban_simulation_failed",
         statusCode: 502,
       });
       expect(mockLogger.error).toHaveBeenCalledWith(
         "Soroban simulateTransaction call failed.",
-        expect.objectContaining({ sorobanContractId: ESCROW_CONTRACT_ID }),
+        expect.objectContaining({ sorobanContractId: ESCROW_CONTRACT_ID })
       );
     });
 
@@ -316,7 +332,7 @@ describe("InvoiceEscrowContractService", () => {
       });
       expect(mockLogger.error).toHaveBeenCalledWith(
         "Soroban sendTransaction call failed.",
-        expect.objectContaining({ sorobanContractId: ESCROW_CONTRACT_ID }),
+        expect.objectContaining({ sorobanContractId: ESCROW_CONTRACT_ID })
       );
     });
   });
@@ -343,7 +359,7 @@ describe("InvoiceEscrowContractService", () => {
       expect(result.ledger).toBe(12345);
       expect(mockLogger.info).toHaveBeenCalledWith(
         "Soroban transaction confirmed on-chain.",
-        expect.objectContaining({ txHash: "hash-123", ledger: 12345 }),
+        expect.objectContaining({ txHash: "hash-123", ledger: 12345 })
       );
     });
 
@@ -366,7 +382,7 @@ describe("InvoiceEscrowContractService", () => {
       expect(result.status).toBe("FAILED");
       expect(mockLogger.error).toHaveBeenCalledWith(
         "Soroban transaction reverted on-chain.",
-        expect.objectContaining({ txHash: "hash-failed" }),
+        expect.objectContaining({ txHash: "hash-failed" })
       );
     });
 
@@ -395,13 +411,15 @@ describe("InvoiceEscrowContractService", () => {
         confirmationAttempts: 2,
       });
 
-      await expect(rpcService.waitForTransactionConfirmation("hash-timeout")).rejects.toBeInstanceOf(
-        ServiceError,
+      await expect(
+        rpcService.waitForTransactionConfirmation("hash-timeout")
+      ).rejects.toBeInstanceOf(ServiceError);
+      await expect(rpcService.waitForTransactionConfirmation("hash-timeout")).rejects.toMatchObject(
+        {
+          code: "transaction_confirmation_timeout",
+          statusCode: 504,
+        }
       );
-      await expect(rpcService.waitForTransactionConfirmation("hash-timeout")).rejects.toMatchObject({
-        code: "transaction_confirmation_timeout",
-        statusCode: 504,
-      });
     });
   });
 });

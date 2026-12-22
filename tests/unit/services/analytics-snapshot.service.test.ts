@@ -260,7 +260,11 @@ describe("AnalyticsSnapshotService - Funded Volume Preservation (#717)", () => {
 
       // Acceptance criterion: Settling a confirmed investment does not reduce cumulative funded principal
       expect(afterSettlement.cumulativeFundingVolume).toBe("2500.5");
-      expect(new Decimal(afterSettlement.cumulativeFundingVolume).equals(new Decimal(beforeSettlement.cumulativeFundingVolume))).toBe(true);
+      expect(
+        new Decimal(afterSettlement.cumulativeFundingVolume).equals(
+          new Decimal(beforeSettlement.cumulativeFundingVolume)
+        )
+      ).toBe(true);
 
       // Acceptance criterion: Active-investor metrics stay separate from cumulative volume
       // Investor has no remaining CONFIRMED investments, so active count drops to 0

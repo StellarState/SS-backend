@@ -37,16 +37,22 @@ describe("InvoiceEscrowContractService - hardening", () => {
       ["decimal string", "1.5"],
     ])("rejects %s as ServiceError(invalid_input)", (_label, value) => {
       expect(() =>
-        service.buildCreateEscrowTx(TEST_INVOICE_ID, TEST_SELLER, value, FUTURE_DUE_DATE, TEST_TOKEN),
+        service.buildCreateEscrowTx(
+          TEST_INVOICE_ID,
+          TEST_SELLER,
+          value,
+          FUTURE_DUE_DATE,
+          TEST_TOKEN
+        )
       ).toThrow(ServiceError);
     });
 
     it("rejects non-integer numbers", () => {
       expect(() =>
-        service.buildCreateEscrowTx(TEST_INVOICE_ID, TEST_SELLER, 1.5, FUTURE_DUE_DATE, TEST_TOKEN),
+        service.buildCreateEscrowTx(TEST_INVOICE_ID, TEST_SELLER, 1.5, FUTURE_DUE_DATE, TEST_TOKEN)
       ).toThrow(ServiceError);
       expect(() =>
-        service.buildCreateEscrowTx(TEST_INVOICE_ID, TEST_SELLER, NaN, FUTURE_DUE_DATE, TEST_TOKEN),
+        service.buildCreateEscrowTx(TEST_INVOICE_ID, TEST_SELLER, NaN, FUTURE_DUE_DATE, TEST_TOKEN)
       ).toThrow(ServiceError);
     });
 
@@ -62,7 +68,7 @@ describe("InvoiceEscrowContractService - hardening", () => {
           TEST_SELLER,
           1001n,
           FUTURE_DUE_DATE,
-          TEST_TOKEN,
+          TEST_TOKEN
         );
         throw new Error("expected throw");
       } catch (error) {
@@ -79,7 +85,7 @@ describe("InvoiceEscrowContractService - hardening", () => {
           TEST_SELLER,
           "not-a-number",
           FUTURE_DUE_DATE,
-          TEST_TOKEN,
+          TEST_TOKEN
         );
         throw new Error("expected throw");
       } catch (error) {
@@ -107,7 +113,7 @@ describe("InvoiceEscrowContractService - hardening", () => {
           TEST_SELLER,
           TEST_AMOUNT_STROOPS,
           FUTURE_DUE_DATE,
-          TEST_TOKEN,
+          TEST_TOKEN
         );
         throw new Error("expected throw");
       } catch (error) {
@@ -131,8 +137,8 @@ describe("InvoiceEscrowContractService - hardening", () => {
           TEST_SELLER,
           TEST_AMOUNT_STROOPS,
           farFuture,
-          TEST_TOKEN,
-        ),
+          TEST_TOKEN
+        )
       ).toThrow(ServiceError);
     });
 
@@ -147,8 +153,8 @@ describe("InvoiceEscrowContractService - hardening", () => {
           TEST_SELLER,
           TEST_AMOUNT_STROOPS,
           0,
-          TEST_TOKEN,
-        ),
+          TEST_TOKEN
+        )
       ).toThrow(/dueDateTimestamp must be a positive number/);
       expect(() =>
         permissiveService.buildCreateEscrowTx(
@@ -156,8 +162,8 @@ describe("InvoiceEscrowContractService - hardening", () => {
           TEST_SELLER,
           TEST_AMOUNT_STROOPS,
           Number.NaN,
-          TEST_TOKEN,
-        ),
+          TEST_TOKEN
+        )
       ).toThrow(/dueDateTimestamp must be a positive number/);
     });
 
@@ -172,8 +178,8 @@ describe("InvoiceEscrowContractService - hardening", () => {
           TEST_SELLER,
           TEST_AMOUNT_STROOPS,
           1000,
-          TEST_TOKEN,
-        ),
+          TEST_TOKEN
+        )
       ).not.toThrow();
     });
   });
@@ -200,7 +206,7 @@ describe("InvoiceEscrowContractService - hardening", () => {
       expect(mockServer.simulateTransaction).toHaveBeenCalledTimes(2);
       expect(mockLogger.warn).toHaveBeenCalledWith(
         "Soroban RPC call failed, will retry if attempts remain",
-        expect.objectContaining({ operation: "simulateTransaction", attempt: 1 }),
+        expect.objectContaining({ operation: "simulateTransaction", attempt: 1 })
       );
     });
 
@@ -224,7 +230,7 @@ describe("InvoiceEscrowContractService - hardening", () => {
       expect(mockServer.simulateTransaction).toHaveBeenCalledTimes(3);
       expect(mockLogger.error).toHaveBeenCalledWith(
         "Soroban simulateTransaction call failed.",
-        expect.objectContaining({ sorobanContractId: ESCROW_CONTRACT_ID }),
+        expect.objectContaining({ sorobanContractId: ESCROW_CONTRACT_ID })
       );
     });
 
@@ -309,7 +315,7 @@ describe("InvoiceEscrowContractService - hardening", () => {
       });
       // @ts-expect-error - exercising runtime safety
       expect(() => service.buildFundEscrowTx(undefined, TEST_SELLER, TEST_AMOUNT_STROOPS)).toThrow(
-        ServiceError,
+        ServiceError
       );
     });
 

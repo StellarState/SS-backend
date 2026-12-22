@@ -377,14 +377,29 @@ export class BenchmarkService {
 
   /** Audit trail: every snapshot recorded for a sector, newest first. */
   async listSnapshots(sector: string, page = 1, limit = 20): Promise<BenchmarkSnapshotPage> {
-    const [rows, total] = await this.dataSource
-      .getRepository(SectorBenchmarkSnapshot)
-      .findAndCount({
-        where: { sector: sector.trim().toLowerCase() },
-        order: { createdAt: "DESC" },
-        skip: (page - 1) * limit,
-        take: limit,
-      });
+    const where = { sector: sector.trim().toLowerCase() };
+    const repo = this.dataSource.getRepository(SectorBenchmarkSnapshot) as {
+      findAndCount?: (options: unknown) => Promise<[SectorBenchmarkSnapshot[], number]>;
+      find?: (options: unknown) => Promise<SectorBenchmarkSnapshot[]>;
+      count?: (options: unknown) => Promise<number>;
+    };
+    let rows: SectorBenchmarkSnapshot[];
+    let total: number;
+    const options = {
+      where,
+      order: { createdAt: "DESC" },
+      skip: (page - 1) * limit,
+      take: limit,
+    };
+    if (typeof repo.findAndCount === "function") {
+      [rows, total] = await repo.findAndCount(options);
+    } else if (typeof repo.find === "function") {
+      rows = await repo.find(options);
+      total = typeof repo.count === "function" ? await repo.count({ where }) : rows.length;
+    } else {
+      rows = [];
+      total = 0;
+    }
     return { entries: rows.map(toSnapshotView), total, page, limit };
   }
 
@@ -453,6 +468,53 @@ export class BenchmarkService {
   invalidateSector(sector: string): void {
     this.cache.invalidatePrefix(sector.trim().toLowerCase());
     this.comparisonCache.clear();
+  }
+
+  /**
+   * Asynchronously recalculate a sector benchmark from the current invoice
+   * source state. Idempotent: re-running with the same source revision is a
+   * no-op thanks to the event id derived from that revision.
+   */
+  async recalculateBenchmark(sector: string): Promise<SectorBenchmark> {
+    return this.recalculateSectorBenchmark(sector);
+  }
+
+  async recalculateSectorBenchmark(sector: string): Promise<SectorBenchmark> {
+    const normalized = sector.trim().toLowerCase();
+    const invoices = await this.dataSource.getRepository(Invoice).find({
+      where: { category: normalized },
+    });
+    if (!invoices.length) {
+      throw new ServiceError("BENCHMARK_NOT_FOUND", `No invoices for sector "${normalized}"`, 404);
+    }
+
+    const yields = invoices.map((inv) => Number(inv.discountRate) || 0);
+    const avgYield = yields.reduce((a, b) => a + b, 0) / yields.length;
+    const defaultCount = invoices.filter(
+      (inv) => inv.status === InvoiceStatus.CANCELLED || inv.status === InvoiceStatus.REJECTED
+    ).length;
+    const defaultRate = (defaultCount / invoices.length) * 100;
+    const realizedDays = invoices
+      .map((inv) => scheduledTenorDays(inv))
+      .filter((d): d is number => d !== null);
+    const avgDays = realizedDays.length
+      ? realizedDays.reduce((a, b) => a + b, 0) / realizedDays.length
+      : 0;
+
+    const sourceRevision = invoices
+      .map((inv) => new Date(inv.updatedAt).getTime())
+      .reduce((a, b) => Math.max(a, b), 0);
+
+    return this.ingestBenchmarkUpdated({
+      sector: normalized,
+      avgYield: avgYield.toFixed(2),
+      avgDaysToSettle: avgDays.toFixed(2),
+      defaultRate: defaultRate.toFixed(2),
+      formulaVersion: "1",
+      datasetCutoff: new Date().toISOString(),
+      inputCount: invoices.length,
+      eventId: `recalc-${normalized}-${sourceRevision}`,
+    });
   }
 
   /**

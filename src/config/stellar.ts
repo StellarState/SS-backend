@@ -11,8 +11,7 @@ export interface PaymentVerificationConfig {
 const DEFAULT_ALLOWED_AMOUNT_DELTA = "0.0001";
 const DEFAULT_RETRY_ATTEMPTS = 3;
 const DEFAULT_RETRY_BASE_DELAY_MS = 250;
-const PLACEHOLDER_ESCROW_CONTRACT_ID =
-  "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM";
+const PLACEHOLDER_ESCROW_CONTRACT_ID = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM";
 
 function normalizeEnv(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
@@ -31,11 +30,7 @@ function requireEnv(value: string | undefined, name: string): string {
   return normalized;
 }
 
-function parsePositiveInteger(
-  value: string | undefined,
-  fallback: number,
-  name: string
-): number {
+function parsePositiveInteger(value: string | undefined, fallback: number, name: string): number {
   const normalized = normalizeEnv(value);
   if (!normalized) {
     return fallback;
@@ -78,9 +73,7 @@ function parseAmountDelta(value: string | undefined): string {
   }
 
   if (!/^\d+(\.\d+)?$/.test(normalized)) {
-    throw new Error(
-      "STELLAR_VERIFY_ALLOWED_AMOUNT_DELTA must be a non-negative decimal string."
-    );
+    throw new Error("STELLAR_VERIFY_ALLOWED_AMOUNT_DELTA must be a non-negative decimal string.");
   }
 
   return normalized;
@@ -109,8 +102,7 @@ export function getSorobanConfig(): SorobanConfig {
   );
 
   const networkPassphrase =
-    normalizeEnv(process.env.STELLAR_NETWORK_PASSPHRASE) ??
-    "Test SDF Network ; September 2015";
+    normalizeEnv(process.env.STELLAR_NETWORK_PASSPHRASE) ?? "Test SDF Network ; September 2015";
 
   const escrowContractId =
     normalizeEnv(process.env.SOROBAN_ESCROW_CONTRACT_ID) ??
@@ -143,9 +135,7 @@ export function getSorobanConfig(): SorobanConfig {
   const platformFeeBps = parseFeeBps(process.env.PLATFORM_FEE_BPS);
 
   if (platformFeeBps > 0 && !platformFeeRecipient) {
-    throw new Error(
-      "PLATFORM_FEE_RECIPIENT is required when PLATFORM_FEE_BPS is greater than 0."
-    );
+    throw new Error("PLATFORM_FEE_RECIPIENT is required when PLATFORM_FEE_BPS is greater than 0.");
   }
 
   return {
@@ -170,17 +160,9 @@ export function getPaymentVerificationConfig(): PaymentVerificationConfig {
       process.env.STELLAR_USDC_ASSET_CODE,
       "STELLAR_USDC_ASSET_CODE"
     ).toUpperCase(),
-    usdcAssetIssuer: requireEnv(
-      process.env.STELLAR_USDC_ASSET_ISSUER,
-      "STELLAR_USDC_ASSET_ISSUER"
-    ),
-    escrowPublicKey: requireEnv(
-      process.env.STELLAR_ESCROW_PUBLIC_KEY,
-      "STELLAR_ESCROW_PUBLIC_KEY"
-    ),
-    allowedAmountDelta: parseAmountDelta(
-      process.env.STELLAR_VERIFY_ALLOWED_AMOUNT_DELTA
-    ),
+    usdcAssetIssuer: requireEnv(process.env.STELLAR_USDC_ASSET_ISSUER, "STELLAR_USDC_ASSET_ISSUER"),
+    escrowPublicKey: requireEnv(process.env.STELLAR_ESCROW_PUBLIC_KEY, "STELLAR_ESCROW_PUBLIC_KEY"),
+    allowedAmountDelta: parseAmountDelta(process.env.STELLAR_VERIFY_ALLOWED_AMOUNT_DELTA),
     retryAttempts: parsePositiveInteger(
       process.env.STELLAR_VERIFY_RETRY_ATTEMPTS,
       DEFAULT_RETRY_ATTEMPTS,

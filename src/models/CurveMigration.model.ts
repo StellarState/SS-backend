@@ -28,6 +28,16 @@ export class CurveMigration {
   @Column({ name: "proposal_id", type: "varchar", length: 128 })
   proposalId!: string;
 
+  @Column({ name: "creator_id", type: "varchar", length: 128, nullable: true })
+  creatorId?: string | null;
+
+  @Column({ name: "creator_wallet", type: "varchar", length: 56, nullable: true })
+  creatorWallet?: string | null;
+
+  /** Key config version captured when the proposal was created. */
+  @Column({ name: "key_config_version", type: "integer", default: 0 })
+  keyConfigVersion?: number;
+
   @Column({ name: "contract_address", type: "varchar", length: 56 })
   contractAddress!: string;
 

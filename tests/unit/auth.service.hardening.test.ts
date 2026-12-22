@@ -1,10 +1,7 @@
 import crypto from "crypto";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
 import { AuthService } from "@/services/auth.service";
-import type {
-  ChallengeRepositoryContract,
-  UserRepositoryContract,
-} from "@/services/auth.service";
+import type { ChallengeRepositoryContract, UserRepositoryContract } from "@/services/auth.service";
 import type { AppLogger, LogMetadata } from "@/observability/logger";
 import { KYCStatus, UserType } from "@/types/enums";
 import { User } from "@/models/User.model";
@@ -30,15 +27,11 @@ class InMemoryUserRepository implements UserRepositoryContract {
   }
 
   async findByStellarAddress(stellarAddress: string) {
-    return (
-      [...this.users.values()].find((u) => u.stellarAddress === stellarAddress) ?? null
-    );
+    return [...this.users.values()].find((u) => u.stellarAddress === stellarAddress) ?? null;
   }
 
   async findByEmail(email: string) {
-    return (
-      [...this.users.values()].find((u) => u.email === email) ?? null
-    );
+    return [...this.users.values()].find((u) => u.email === email) ?? null;
   }
 
   async findAll(options?: {
@@ -135,7 +128,7 @@ class InMemoryChallengeRepository implements ChallengeRepositoryContract {
   async findByAddressAndNonceHash(stellarAddress: string, nonceHash: string) {
     return (
       [...this.challenges.values()].find(
-        (c) => c.stellarAddress === stellarAddress && c.nonceHash === nonceHash,
+        (c) => c.stellarAddress === stellarAddress && c.nonceHash === nonceHash
       ) ?? null
     );
   }
@@ -224,7 +217,7 @@ function createHarness(overrides: Partial<{ now: () => number }> = {}): TestHarn
 async function completeAuthFlow(
   service: AuthService,
   keypair: Keypair,
-  logger?: CaptureLogger,
+  logger?: CaptureLogger
 ): Promise<{ token: string; user: { stellarAddress: string } }> {
   const challenge = await service.createChallenge(keypair.publicKey());
   const signature = keypair.sign(Buffer.from(challenge.message, "utf8")).toString("base64");
@@ -281,7 +274,7 @@ describe("AuthService - hardening", () => {
       await service.createChallenge(keypair.publicKey());
 
       const createdLog = logger.entries.find(
-        (e) => e.level === "info" && e.message === "auth.challenge_created",
+        (e) => e.level === "info" && e.message === "auth.challenge_created"
       );
       expect(createdLog).toBeDefined();
       expect(createdLog!.metadata.wallet).toBe(keypair.publicKey());
@@ -297,7 +290,7 @@ describe("AuthService - hardening", () => {
       const keypair = Keypair.random();
       await completeAuthFlow(service, keypair, logger);
       const upsertLog = logger.entries.find(
-        (e) => e.level === "info" && e.message === "auth.user_upserted",
+        (e) => e.level === "info" && e.message === "auth.user_upserted"
       );
       expect(upsertLog).toBeDefined();
       expect(upsertLog!.metadata.wallet).toBe(keypair.publicKey());
@@ -308,13 +301,13 @@ describe("AuthService - hardening", () => {
       const keypair = Keypair.random();
       await completeAuthFlow(service, keypair, logger);
       const upsertCountAfterFirst = logger.entries.filter(
-        (e) => e.message === "auth.user_upserted",
+        (e) => e.message === "auth.user_upserted"
       ).length;
       expect(upsertCountAfterFirst).toBe(1);
 
       await completeAuthFlow(service, keypair, logger);
       const upsertCountAfterSecond = logger.entries.filter(
-        (e) => e.message === "auth.user_upserted",
+        (e) => e.message === "auth.user_upserted"
       ).length;
       expect(upsertCountAfterSecond).toBe(1);
     });
@@ -329,11 +322,11 @@ describe("AuthService - hardening", () => {
           publicKey: keypair.publicKey(),
           nonce: "a".repeat(32),
           signature: "aW52YWxpZA==",
-        }),
+        })
       ).rejects.toMatchObject({ statusCode: 401 });
 
       const failed = logger.entries.find(
-        (e) => e.level === "info" && e.message === "auth.verify_failed",
+        (e) => e.level === "info" && e.message === "auth.verify_failed"
       );
       expect(failed).toBeDefined();
       expect(failed!.metadata.wallet).toMatch(/^.{4}\.{3}.{4}$/);
@@ -352,7 +345,7 @@ describe("AuthService - hardening", () => {
           publicKey: keypair.publicKey(),
           nonce: rawNonce,
           signature: rawSignature,
-        }),
+        })
       ).rejects.toBeDefined();
 
       for (const entry of logger.entries) {
@@ -378,8 +371,16 @@ describe("AuthService - hardening", () => {
       const sig2 = keypair.sign(Buffer.from(c2.message, "utf8")).toString("base64");
 
       const [r1, r2] = await Promise.all([
-        service.verifyChallenge({ publicKey: keypair.publicKey(), nonce: c1.nonce, signature: sig1 }),
-        service.verifyChallenge({ publicKey: keypair.publicKey(), nonce: c2.nonce, signature: sig2 }),
+        service.verifyChallenge({
+          publicKey: keypair.publicKey(),
+          nonce: c1.nonce,
+          signature: sig1,
+        }),
+        service.verifyChallenge({
+          publicKey: keypair.publicKey(),
+          nonce: c2.nonce,
+          signature: sig2,
+        }),
       ]);
 
       // Both calls succeed (different challenges).
@@ -394,7 +395,7 @@ describe("AuthService - hardening", () => {
 
       // Both challenges were consumed.
       const consumed = [...challengeRepository.challenges.values()].filter(
-        (c) => c.consumedAt !== null,
+        (c) => c.consumedAt !== null
       );
       expect(consumed).toHaveLength(2);
     });
@@ -405,19 +406,31 @@ describe("AuthService - hardening", () => {
       const { service } = createHarness();
       const keypair = Keypair.random();
       const unsafe = service as unknown as {
-        verifyChallenge(input: { publicKey: unknown; nonce: unknown; signature: unknown }): Promise<unknown>;
+        verifyChallenge(input: {
+          publicKey: unknown;
+          nonce: unknown;
+          signature: unknown;
+        }): Promise<unknown>;
       };
 
       await expect(
-        unsafe.verifyChallenge({ publicKey: null, nonce: "a".repeat(32), signature: "sig" }),
+        unsafe.verifyChallenge({ publicKey: null, nonce: "a".repeat(32), signature: "sig" })
       ).rejects.toMatchObject({ statusCode: 400 });
 
       await expect(
-        unsafe.verifyChallenge({ publicKey: keypair.publicKey(), nonce: undefined, signature: "sig" }),
+        unsafe.verifyChallenge({
+          publicKey: keypair.publicKey(),
+          nonce: undefined,
+          signature: "sig",
+        })
       ).rejects.toMatchObject({ statusCode: 400 });
 
       await expect(
-        unsafe.verifyChallenge({ publicKey: keypair.publicKey(), nonce: "a".repeat(32), signature: undefined }),
+        unsafe.verifyChallenge({
+          publicKey: keypair.publicKey(),
+          nonce: "a".repeat(32),
+          signature: undefined,
+        })
       ).rejects.toMatchObject({ statusCode: 400 });
     });
   });
@@ -437,11 +450,9 @@ describe("AuthService - hardening", () => {
       // Sign a token with the same secret the service uses.
       const crypto = await import("crypto");
       const jwt = await import("jsonwebtoken");
-      const token = jwt.default.sign(
-        { sub: keypair.publicKey() },
-        "test-secret-hardening",
-        { expiresIn: "1h" },
-      );
+      const token = jwt.default.sign({ sub: keypair.publicKey() }, "test-secret-hardening", {
+        expiresIn: "1h",
+      });
 
       const original = userRepository.findByStellarAddress.bind(userRepository);
       userRepository.findByStellarAddress = async () => {

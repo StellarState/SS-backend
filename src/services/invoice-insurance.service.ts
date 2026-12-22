@@ -113,7 +113,7 @@ export class InvoiceInsuranceService {
     const row = (await this.dataSource.query(
       `SELECT is_active, coverage_bps, premium_paid, expiry
        FROM invoice_insurance WHERE invoice_id = $1 AND wallet = $2`,
-      [invoiceId, wallet],
+      [invoiceId, wallet]
     )) as InvoiceInsuranceRow[];
 
     if (!row.length) return null;
@@ -140,7 +140,7 @@ export class InvoiceInsuranceService {
     const rows = (await this.dataSource.query(
       `SELECT invoice_id, wallet, is_active, coverage_bps, premium_paid, expiry, purchased_at
        FROM invoice_insurance WHERE wallet = $1 AND is_active = true`,
-      [wallet],
+      [wallet]
     )) as InsurancePolicyRow[];
 
     const now = this.now();
@@ -168,7 +168,7 @@ export class InvoiceInsuranceService {
     const rows = (await this.dataSource.query(
       `SELECT invoice_id, wallet, amount, trigger_date, tx_hash
        FROM insurance_payouts WHERE wallet = $1 ORDER BY trigger_date DESC`,
-      [wallet],
+      [wallet]
     )) as InsurancePayoutRow[];
 
     const payouts = rows.map((row) => ({

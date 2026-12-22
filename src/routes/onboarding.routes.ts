@@ -78,7 +78,11 @@ export function createOnboardingRouter({
         next(
           error instanceof AppError
             ? error
-            : new AppError(500, "Failed to record onboarding completion", "ONBOARDING_COMPLETE_ERROR")
+            : new AppError(
+                500,
+                "Failed to record onboarding completion",
+                "ONBOARDING_COMPLETE_ERROR"
+              )
         );
       }
     }

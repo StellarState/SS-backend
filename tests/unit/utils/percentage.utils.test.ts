@@ -75,7 +75,7 @@ describe("percentage.utils", () => {
 
     for (let i = 0; i < 500; i++) {
       const whole = next() * next() + 1n;
-      const part = next() * next() % whole;
+      const part = (next() * next()) % whole;
 
       const actual = percentageString(part, whole);
       expect(actual).toBe(reference(part.toString(), whole.toString()));

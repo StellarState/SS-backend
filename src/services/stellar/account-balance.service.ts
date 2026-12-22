@@ -25,7 +25,7 @@ export interface AccountBalanceChecker {
 export class HorizonAccountBalanceService implements AccountBalanceChecker {
   constructor(
     private readonly horizonUrl: string,
-    private readonly fetchImplementation: typeof fetch = fetch,
+    private readonly fetchImplementation: typeof fetch = fetch
   ) {}
 
   async getBalance(stellarAddress: string, assetCode?: string): Promise<Decimal> {
@@ -47,13 +47,13 @@ export class HorizonAccountBalanceService implements AccountBalanceChecker {
       throw new ServiceError(
         "horizon_account_fetch_failed",
         `Horizon returned ${response.status} for account ${stellarAddress}`,
-        502,
+        502
       );
     }
 
     const account = (await response.json()) as HorizonAccountResponse;
     const entry = account.balances.find((balance) =>
-      assetCode ? balance.asset_code === assetCode : balance.asset_type === "native",
+      assetCode ? balance.asset_code === assetCode : balance.asset_type === "native"
     );
 
     return entry ? new Decimal(entry.balance) : new Decimal(0);

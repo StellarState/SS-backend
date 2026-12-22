@@ -69,7 +69,10 @@ export class FeeScheduleService {
   /**
    * Validates fee rates are within allowed bounds.
    */
-  private validateFeeRate(feeBps: unknown, feeName: keyof FeeScheduleDTO): asserts feeBps is number {
+  private validateFeeRate(
+    feeBps: unknown,
+    feeName: keyof FeeScheduleDTO
+  ): asserts feeBps is number {
     if (
       typeof feeBps !== "number" ||
       !Number.isFinite(feeBps) ||
@@ -90,7 +93,9 @@ export class FeeScheduleService {
    * Parses and validates cached schedule payload.
    * Safely returns null on corrupt, malformed, or invalid entries to trigger fallback to DB.
    */
-  private parseCachedSchedule(cached: string): { version?: number; data: FeeScheduleWithMeta } | null {
+  private parseCachedSchedule(
+    cached: string
+  ): { version?: number; data: FeeScheduleWithMeta } | null {
     try {
       const parsed = JSON.parse(cached);
       if (!parsed || typeof parsed !== "object") {
@@ -126,7 +131,9 @@ export class FeeScheduleService {
         return null;
       }
 
-      const effectiveUntil = rawData.effectiveUntil ? new Date(rawData.effectiveUntil as string | number | Date) : null;
+      const effectiveUntil = rawData.effectiveUntil
+        ? new Date(rawData.effectiveUntil as string | number | Date)
+        : null;
       if (rawData.effectiveUntil && isNaN(effectiveUntil!.getTime())) {
         return null;
       }
@@ -153,10 +160,7 @@ export class FeeScheduleService {
    * Ensures an older reader (e.g. delayed by event-loop or network lag)
    * cannot overwrite a newer schedule or repopulate after invalidation.
    */
-  async guardedCacheRefill(
-    version: number,
-    dto: FeeScheduleWithMeta
-  ): Promise<boolean> {
+  async guardedCacheRefill(version: number, dto: FeeScheduleWithMeta): Promise<boolean> {
     if (!this.redisClient) {
       return false;
     }
@@ -263,7 +267,13 @@ return 1
     actorWallet: string,
     actorRole: string = "admin"
   ): Promise<FeeScheduleWithMeta> {
-    const { investmentFeeBps, settlementFeeBps, platformFeeBps, secondaryMarketFeeBps, changeReason } = input;
+    const {
+      investmentFeeBps,
+      settlementFeeBps,
+      platformFeeBps,
+      secondaryMarketFeeBps,
+      changeReason,
+    } = input;
 
     // Validate provided fee rates
     if (investmentFeeBps !== undefined) {
@@ -292,95 +302,97 @@ return 1
     let result: FeeSchedule;
     try {
       result = await this.runSerializedTransaction(async (manager: EntityManager) => {
-      if (this.dataSource.options.type === "postgres") {
-        await manager.query("SELECT pg_advisory_xact_lock($1::bigint)", [
-          FEE_SCHEDULE_ADVISORY_LOCK_KEY,
-        ]);
-      }
+        if (this.dataSource.options.type === "postgres") {
+          await manager.query("SELECT pg_advisory_xact_lock($1::bigint)", [
+            FEE_SCHEDULE_ADVISORY_LOCK_KEY,
+          ]);
+        }
 
-      const repository = manager.getRepository(FeeSchedule);
+        const repository = manager.getRepository(FeeSchedule);
 
-      // Get current active schedule
-      const currentScheduleQuery = repository.createQueryBuilder("schedule")
-        .where("schedule.isActive = :isActive", { isActive: true })
-        .orderBy("schedule.effectiveFrom", "DESC");
-      if (this.dataSource.options.type === "postgres") {
-        currentScheduleQuery.setLock("pessimistic_write");
-      }
-      const currentSchedule = await currentScheduleQuery.getOne();
+        // Get current active schedule
+        const currentScheduleQuery = repository
+          .createQueryBuilder("schedule")
+          .where("schedule.isActive = :isActive", { isActive: true })
+          .orderBy("schedule.effectiveFrom", "DESC");
+        if (this.dataSource.options.type === "postgres") {
+          currentScheduleQuery.setLock("pessimistic_write");
+        }
+        const currentSchedule = await currentScheduleQuery.getOne();
 
-      if (!currentSchedule) {
-        throw new ServiceError("NO_ACTIVE_FEE_SCHEDULE", "No active fee schedule found", 404);
-      }
+        if (!currentSchedule) {
+          throw new ServiceError("NO_ACTIVE_FEE_SCHEDULE", "No active fee schedule found", 404);
+        }
 
-      // Record old values
-      const oldValues: Partial<FeeScheduleDTO> = {
-        investmentFeeBps: currentSchedule.investmentFeeBps,
-        settlementFeeBps: currentSchedule.settlementFeeBps,
-        platformFeeBps: currentSchedule.platformFeeBps,
-        secondaryMarketFeeBps: currentSchedule.secondaryMarketFeeBps,
-      };
+        // Record old values
+        const oldValues: Partial<FeeScheduleDTO> = {
+          investmentFeeBps: currentSchedule.investmentFeeBps,
+          settlementFeeBps: currentSchedule.settlementFeeBps,
+          platformFeeBps: currentSchedule.platformFeeBps,
+          secondaryMarketFeeBps: currentSchedule.secondaryMarketFeeBps,
+        };
 
-      // Update fee rates
-      const newInvestmentFeeBps = investmentFeeBps ?? currentSchedule.investmentFeeBps;
-      const newSettlementFeeBps = settlementFeeBps ?? currentSchedule.settlementFeeBps;
-      const newPlatformFeeBps = platformFeeBps ?? currentSchedule.platformFeeBps;
-      const newSecondaryMarketFeeBps = secondaryMarketFeeBps ?? currentSchedule.secondaryMarketFeeBps;
+        // Update fee rates
+        const newInvestmentFeeBps = investmentFeeBps ?? currentSchedule.investmentFeeBps;
+        const newSettlementFeeBps = settlementFeeBps ?? currentSchedule.settlementFeeBps;
+        const newPlatformFeeBps = platformFeeBps ?? currentSchedule.platformFeeBps;
+        const newSecondaryMarketFeeBps =
+          secondaryMarketFeeBps ?? currentSchedule.secondaryMarketFeeBps;
 
-      // Deactivate old schedule
-      currentSchedule.isActive = false;
-      currentSchedule.effectiveUntil = new Date();
-      await repository.save(currentSchedule);
+        // Deactivate old schedule
+        currentSchedule.isActive = false;
+        currentSchedule.effectiveUntil = new Date();
+        await repository.save(currentSchedule);
 
-      // Create new active schedule
-      const newSchedule = repository.create({
-        investmentFeeBps: newInvestmentFeeBps,
-        settlementFeeBps: newSettlementFeeBps,
-        platformFeeBps: newPlatformFeeBps,
-        secondaryMarketFeeBps: newSecondaryMarketFeeBps,
-        isActive: true,
-        effectiveFrom: new Date(),
-        effectiveUntil: null,
-      });
-      const savedSchedule = await repository.save(newSchedule);
-
-      // Record history
-      const historyRepository = manager.getRepository(FeeScheduleHistory);
-      const history = historyRepository.create({
-        feeScheduleId: savedSchedule.id,
-        actorWallet,
-        actorRole,
-        oldInvestmentFeeBps: oldValues.investmentFeeBps,
-        oldSettlementFeeBps: oldValues.settlementFeeBps,
-        oldPlatformFeeBps: oldValues.platformFeeBps,
-        oldSecondaryMarketFeeBps: oldValues.secondaryMarketFeeBps,
-        newInvestmentFeeBps,
-        newSettlementFeeBps,
-        newPlatformFeeBps,
-        newSecondaryMarketFeeBps,
-        changeReason,
-      });
-      await historyRepository.save(history);
-
-      logger.info("fee_schedule.updated", {
-        actor: actorWallet,
-        oldValues,
-        newValues: {
+        // Create new active schedule
+        const newSchedule = repository.create({
           investmentFeeBps: newInvestmentFeeBps,
           settlementFeeBps: newSettlementFeeBps,
           platformFeeBps: newPlatformFeeBps,
           secondaryMarketFeeBps: newSecondaryMarketFeeBps,
-        },
-      });
+          isActive: true,
+          effectiveFrom: new Date(),
+          effectiveUntil: null,
+        });
+        const savedSchedule = await repository.save(newSchedule);
 
-      return savedSchedule;
+        // Record history
+        const historyRepository = manager.getRepository(FeeScheduleHistory);
+        const history = historyRepository.create({
+          feeScheduleId: savedSchedule.id,
+          actorWallet,
+          actorRole,
+          oldInvestmentFeeBps: oldValues.investmentFeeBps,
+          oldSettlementFeeBps: oldValues.settlementFeeBps,
+          oldPlatformFeeBps: oldValues.platformFeeBps,
+          oldSecondaryMarketFeeBps: oldValues.secondaryMarketFeeBps,
+          newInvestmentFeeBps,
+          newSettlementFeeBps,
+          newPlatformFeeBps,
+          newSecondaryMarketFeeBps,
+          changeReason,
+        });
+        await historyRepository.save(history);
+
+        logger.info("fee_schedule.updated", {
+          actor: actorWallet,
+          oldValues,
+          newValues: {
+            investmentFeeBps: newInvestmentFeeBps,
+            settlementFeeBps: newSettlementFeeBps,
+            platformFeeBps: newPlatformFeeBps,
+            secondaryMarketFeeBps: newSecondaryMarketFeeBps,
+          },
+        });
+
+        return savedSchedule;
       });
     } catch (error) {
       if (isActiveScheduleConflict(error)) {
         throw new PublicAppError(
           409,
           "The fee schedule changed concurrently. Please retry the update.",
-          "FEE_SCHEDULE_CONFLICT",
+          "FEE_SCHEDULE_CONFLICT"
         );
       }
       throw error;
@@ -401,7 +413,7 @@ return 1
   }
 
   private async runSerializedTransaction<T>(
-    work: (manager: EntityManager) => Promise<T>,
+    work: (manager: EntityManager) => Promise<T>
   ): Promise<T> {
     if (this.dataSource.options.type === "postgres") {
       return this.dataSource.transaction(work);
@@ -506,6 +518,9 @@ return 1
   }
 }
 
-export function createFeeScheduleService(dataSource: DataSource, redisClient?: Redis): FeeScheduleService {
+export function createFeeScheduleService(
+  dataSource: DataSource,
+  redisClient?: Redis
+): FeeScheduleService {
   return new FeeScheduleService(dataSource, redisClient);
 }

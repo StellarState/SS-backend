@@ -1,5 +1,12 @@
 import { DataSource } from "typeorm";
-import { InvestorRiskProfile, RiskTier, InvestmentExperience, TimeHorizon, RiskTolerance, InvoiceRiskCategory } from "../models/InvestorRiskProfile.model";
+import {
+  InvestorRiskProfile,
+  RiskTier,
+  InvestmentExperience,
+  TimeHorizon,
+  RiskTolerance,
+  InvoiceRiskCategory,
+} from "../models/InvestorRiskProfile.model";
 import { ServiceError } from "../utils/service-error";
 import { logger } from "../observability/logger";
 
@@ -86,7 +93,10 @@ export class InvestorRiskProfileService {
    * Validates questionnaire responses.
    */
   private validateResponses(responses: RiskProfileInput): void {
-    if (!responses.investmentExperience || !["none", "limited", "experienced"].includes(responses.investmentExperience)) {
+    if (
+      !responses.investmentExperience ||
+      !["none", "limited", "experienced"].includes(responses.investmentExperience)
+    ) {
       throw new ServiceError("INVALID_RESPONSE", "Invalid investment experience", 400);
     }
 
@@ -127,7 +137,10 @@ export class InvestorRiskProfileService {
   /**
    * Stores or updates risk profile for an investor.
    */
-  async saveRiskProfile(walletAddress: string, responses: RiskProfileInput): Promise<RiskProfileResponse> {
+  async saveRiskProfile(
+    walletAddress: string,
+    responses: RiskProfileInput
+  ): Promise<RiskProfileResponse> {
     this.validateResponses(responses);
 
     const tier = this.computeTier(responses);
@@ -212,7 +225,10 @@ export class InvestorRiskProfileService {
   /**
    * Checks if an investor's tier allows investment in an invoice with given risk category.
    */
-  async checkSuitability(walletAddress: string, invoiceRiskCategory: InvoiceRiskCategory): Promise<{
+  async checkSuitability(
+    walletAddress: string,
+    invoiceRiskCategory: InvoiceRiskCategory
+  ): Promise<{
     suitable: boolean;
     tier: RiskTier | null;
     reason?: string;
@@ -227,7 +243,8 @@ export class InvestorRiskProfileService {
       };
     }
 
-    const allowedRisks = TIER_RULES[profile.tier.toUpperCase() as keyof typeof TIER_RULES].allowedInvoiceRisks;
+    const allowedRisks =
+      TIER_RULES[profile.tier.toUpperCase() as keyof typeof TIER_RULES].allowedInvoiceRisks;
 
     if (!allowedRisks.includes(invoiceRiskCategory)) {
       return {
@@ -262,6 +279,8 @@ export class InvestorRiskProfileService {
   }
 }
 
-export function createInvestorRiskProfileService(dataSource: DataSource): InvestorRiskProfileService {
+export function createInvestorRiskProfileService(
+  dataSource: DataSource
+): InvestorRiskProfileService {
   return new InvestorRiskProfileService(dataSource);
 }

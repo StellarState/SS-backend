@@ -1,11 +1,4 @@
-import {
-  Entity,
-  PrimaryColumn,
-  Column,
-  CreateDateColumn,
-  Index,
-  VersionColumn,
-} from "typeorm";
+import { Entity, PrimaryColumn, Column, CreateDateColumn, Index, VersionColumn } from "typeorm";
 
 @Entity("invoice_drafts")
 @Index("idx_invoice_drafts_seller_id", ["sellerId"])

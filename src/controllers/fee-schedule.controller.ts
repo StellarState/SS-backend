@@ -1,8 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import {
-  FeeScheduleService,
-  UpdateFeeScheduleInput,
-} from "../services/fee-schedule.service";
+import { FeeScheduleService, UpdateFeeScheduleInput } from "../services/fee-schedule.service";
 import { AppError } from "../utils/http-error";
 import { logger } from "../observability/logger";
 import type { AuthenticatedRequest } from "../types/auth";
@@ -53,11 +50,7 @@ export class FeeScheduleController {
   /**
    * GET /admin/fees - Returns current fee schedule with all rates.
    */
-  async getCurrentFeeSchedule(
-    _req: Request,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
+  async getCurrentFeeSchedule(_req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const schedule = await this.feeScheduleService.getCurrentFeeSchedule();
       res.status(200).json({
@@ -92,9 +85,7 @@ export class FeeScheduleController {
       }
 
       const body =
-        req.body && typeof req.body === "object"
-          ? (req.body as Record<string, unknown>)
-          : {};
+        req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
 
       const input: UpdateFeeScheduleInput = {
         investmentFeeBps: body.investmentFeeBps as UpdateFeeScheduleInput["investmentFeeBps"],
@@ -133,11 +124,7 @@ export class FeeScheduleController {
   /**
    * GET /admin/fees/history - Returns paginated change log with actor, old and new values, timestamp.
    */
-  async getFeeScheduleHistory(
-    req: Request,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> {
+  async getFeeScheduleHistory(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const limit = parseBoundedInt(
         req.query.limit,

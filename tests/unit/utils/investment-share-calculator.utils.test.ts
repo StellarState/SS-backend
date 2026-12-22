@@ -39,9 +39,7 @@ describe("Investment Share Calculator", () => {
   });
 
   it("should return 100% for a single investor", () => {
-    const investments: InvestmentShareInput[] = [
-      { id: "inv1", amount: 5000n },
-    ];
+    const investments: InvestmentShareInput[] = [{ id: "inv1", amount: 5000n }];
 
     const results = calculateInvestmentShares(investments);
 
@@ -81,7 +79,7 @@ describe("Investment Share Calculator", () => {
     ];
 
     const results = calculateInvestmentShares(investments);
-    
+
     const sum = results.reduce((acc, r) => acc + r.percentage, 0);
     expect(sum).toBe(100);
   });

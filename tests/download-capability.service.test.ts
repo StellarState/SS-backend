@@ -97,7 +97,9 @@ describe("DownloadCapabilityService", () => {
       code: "download_link_unavailable",
     });
 
-    const grant = await dataSource.getRepository(DownloadGrant).findOneByOrFail({ jobId: link.jobId });
+    const grant = await dataSource
+      .getRepository(DownloadGrant)
+      .findOneByOrFail({ jobId: link.jobId });
     expect(grant).toMatchObject({ downloadCount: 1, attemptCount: 3 });
     expect(grant.lastAttemptAt).toBeInstanceOf(Date);
     expect(appLogger.info).toHaveBeenCalledWith(
@@ -166,7 +168,9 @@ describe("DownloadCapabilityService", () => {
 
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
-    const grant = await dataSource.getRepository(DownloadGrant).findOneByOrFail({ jobId: link.jobId });
+    const grant = await dataSource
+      .getRepository(DownloadGrant)
+      .findOneByOrFail({ jobId: link.jobId });
     expect(grant.downloadCount).toBe(1);
     expect(grant.attemptCount).toBe(2);
     expect(ipfsService.downloadDocument).toHaveBeenCalledTimes(1);
@@ -249,7 +253,10 @@ describe("DownloadCapabilityService", () => {
       "/investors",
       createInvestorRouter({ authService, downloadCapabilityService: service })
     );
-    app.use("/downloads", createDownloadsRouter({ authService, downloadCapabilityService: service }));
+    app.use(
+      "/downloads",
+      createDownloadsRouter({ authService, downloadCapabilityService: service })
+    );
     app.use(createErrorMiddleware(logger));
 
     const issued = await request(app)
@@ -270,10 +277,7 @@ describe("DownloadCapabilityService", () => {
     expect(redeemed.headers["content-disposition"]).toContain("attachment");
     expect(redeemed.headers["cache-control"]).toContain("no-store");
 
-    await request(app)
-      .post("/investors/export")
-      .set("Authorization", "Bearer seller")
-      .expect(403);
+    await request(app).post("/investors/export").set("Authorization", "Bearer seller").expect(403);
 
     const revocable = await request(app)
       .post("/investors/export")

@@ -778,7 +778,11 @@ export class AuthService {
   private signAccessToken(claims: JwtPayload, options: Pick<SignOptions, "subject"> = {}): string {
     const expiresIn = this.config.jwt.expiresIn as SignOptions["expiresIn"];
     if (this.isAsymmetric) {
-      return jwt.sign(claims, this.config.jwt.secret, { ...options, expiresIn, algorithm: "RS256" });
+      return jwt.sign(claims, this.config.jwt.secret, {
+        ...options,
+        expiresIn,
+        algorithm: "RS256",
+      });
     }
     return signWithKeyRing(claims, this.keyRing, { ...options, expiresIn });
   }
@@ -999,7 +1003,7 @@ class TypeOrmChallengeRepository implements ChallengeRepositoryContract {
       },
       {
         consumedAt: at,
-      },
+      }
     );
 
     return result.affected ?? 0;

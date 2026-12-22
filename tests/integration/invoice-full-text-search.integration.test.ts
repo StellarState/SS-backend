@@ -140,7 +140,12 @@ describeIfDb("Invoice full-text search (Postgres)", () => {
       status: InvoiceStatus.FUNDED,
     });
     await seed({ issuerName: "Acme", amount: "50.0000", status: InvoiceStatus.FUNDED });
-    await seed({ issuerName: "Acme", amount: "2500.0000", dueDate: new Date("2027-03-01"), status: InvoiceStatus.FUNDED });
+    await seed({
+      issuerName: "Acme",
+      amount: "2500.0000",
+      dueDate: new Date("2027-03-01"),
+      status: InvoiceStatus.FUNDED,
+    });
     await seed({ issuerName: "Acme", amount: "2500.0000", status: InvoiceStatus.PUBLISHED });
     await seed({ issuerName: "Acme", amount: "2500.0000", status: InvoiceStatus.DRAFT });
 

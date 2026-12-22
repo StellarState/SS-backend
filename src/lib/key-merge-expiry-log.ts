@@ -72,10 +72,7 @@ export function logKeyMergeExpirySkipped(
  * Written once per sweep tick with aggregate counts. Useful for SLO dashboards
  * and detecting stuck workers.
  */
-export function logKeyMergeExpirySweep(
-  logger: AppLogger,
-  input: KeyMergeExpirySweepInput
-): void {
+export function logKeyMergeExpirySweep(logger: AppLogger, input: KeyMergeExpirySweepInput): void {
   logger.info("Key merge proposal expiry sweep completed.", {
     event: "key_merge_expiry_sweep_completed",
     batch_size: input.batchSize,

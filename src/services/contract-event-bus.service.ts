@@ -19,10 +19,16 @@ export interface ContractEventHandler {
 
 /** Normalises `ACLUpdated`, `acl_updated`, `acl-updated` to `acl_updated`. */
 export function normalizeTopic(topic: string): string {
-  return topic
-    .trim()
-    .replace(/[-\s]+/g, "_")
-    .toLowerCase();
+  return (
+    topic
+      .trim()
+      // Ends an acronym before the next word: `ACLUpdated` -> `ACL_Updated`.
+      .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+      // Splits CamelCase words: `VoteCast` -> `Vote_Cast`.
+      .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+      .replace(/[-\s]+/g, "_")
+      .toLowerCase()
+  );
 }
 
 export interface ContractEventBusDependencies {
@@ -45,6 +51,8 @@ export class ContractEventBus {
     for (const topic of handler.topics()) {
       const key = normalizeTopic(topic);
       const existing = this.handlersByTopic.get(key) ?? [];
+      // Equivalent spellings share a key; subscribe the handler only once.
+      if (existing.includes(handler)) continue;
       existing.push(handler);
       this.handlersByTopic.set(key, existing);
     }
@@ -87,6 +95,13 @@ export function createContractEventBus(deps: ContractEventBusDependencies = {}):
   return new ContractEventBus(deps);
 }
 
+export interface EventFieldReadOptions {
+  /** Position in the event data vector; null declares that a field is not in the array layout. */
+  arrayIndex?: number | null;
+  /** Position in event topics to use when the data field is absent. */
+  topicIndex?: number;
+}
+
 /**
  * Reads a string field from the decoded event data, falling back to the
  * positional topic list. Contract events carry their arguments either in the
@@ -95,7 +110,7 @@ export function createContractEventBus(deps: ContractEventBusDependencies = {}):
 export function readEventString(
   event: DecodedSorobanEvent,
   keys: string[],
-  topicIndex?: number
+  options: EventFieldReadOptions = {}
 ): string | null {
   const data = event.data;
   if (data && typeof data === "object" && !Array.isArray(data)) {
@@ -108,17 +123,34 @@ export function readEventString(
   }
 
   if (Array.isArray(data)) {
-    for (const key of keys) {
-      const index = Number(key.replace(/\D/g, ""));
-      if (Number.isInteger(index) && index < data.length) {
-        const value = data[index];
-        if (typeof value === "string" && value.trim()) return value.trim();
+    if (options.arrayIndex === undefined) {
+      throw new Error(
+        `Array-form event data for ${event.topic} requires an explicit positional index.`
+      );
+    }
+    if (options.arrayIndex === null) {
+      if (options.topicIndex === undefined) return null;
+    } else {
+      if (!Number.isSafeInteger(options.arrayIndex) || options.arrayIndex < 0) {
+        throw new RangeError(`Invalid array position ${options.arrayIndex} for ${event.topic}.`);
       }
+      if (options.arrayIndex >= data.length) {
+        throw new RangeError(
+          `Array-form event data for ${event.topic} is missing position ${options.arrayIndex}.`
+        );
+      }
+
+      const value = data[options.arrayIndex];
+      if (typeof value === "string") {
+        if (value.trim()) return value.trim();
+      }
+      if (typeof value === "number" || typeof value === "bigint") return String(value);
+      if (value !== null && value !== undefined && typeof value !== "string") return null;
     }
   }
 
-  if (topicIndex !== undefined) {
-    const value = event.topics[topicIndex];
+  if (options.topicIndex !== undefined) {
+    const value = event.topics[options.topicIndex];
     if (typeof value === "string" && value.trim()) return value.trim();
   }
 
@@ -126,18 +158,40 @@ export function readEventString(
 }
 
 /** Reads a decimal-ish numeric field (stroops, amounts, bps) from event data. */
-export function readEventNumber(event: DecodedSorobanEvent, keys: string[]): number | null {
+export function readEventNumber(
+  event: DecodedSorobanEvent,
+  keys: string[],
+  options: Pick<EventFieldReadOptions, "arrayIndex"> = {}
+): number | null {
   const data = event.data;
   if (data && typeof data === "object" && !Array.isArray(data)) {
     const record = data as Record<string, unknown>;
     for (const key of keys) {
-      const value = record[key];
-      if (typeof value === "number" && Number.isFinite(value)) return value;
-      if (typeof value === "bigint") return Number(value);
-      if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) {
-        return Number(value);
-      }
+      const value = toFiniteNumber(record[key]);
+      if (value !== null) return value;
     }
+  }
+  if (Array.isArray(data)) {
+    const index = options.arrayIndex;
+    if (index === undefined) {
+      throw new Error(
+        `Array-form event data for ${event.topic} requires an explicit numeric position.`
+      );
+    }
+    if (index === null) return null;
+    if (!Number.isSafeInteger(index) || index < 0 || index >= data.length) {
+      throw new RangeError(`Array-form event data for ${event.topic} is missing position ${index}.`);
+    }
+    return toFiniteNumber(data[index]);
+  }
+  return null;
+}
+
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "bigint") return Number(value);
+  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) {
+    return Number(value);
   }
   return null;
 }

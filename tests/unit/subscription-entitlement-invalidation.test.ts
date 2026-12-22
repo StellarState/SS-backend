@@ -54,8 +54,9 @@ let status: SubscriptionStatusService;
 let projection: SubscriptionHoldingProjection;
 
 function spyOnChainRead() {
-  const reader = (status as unknown as { holdingReader: { readHolding: () => Promise<KeyHoldingReading> } })
-    .holdingReader;
+  const reader = (
+    status as unknown as { holdingReader: { readHolding: () => Promise<KeyHoldingReading> } }
+  ).holdingReader;
   return jest.spyOn(reader, "readHolding");
 }
 
@@ -81,7 +82,11 @@ function holdingEvent(
   };
 }
 
-async function seedSubscription(wallet: string, keyId = KEY, balance = "100"): Promise<KeySubscription> {
+async function seedSubscription(
+  wallet: string,
+  keyId = KEY,
+  balance = "100"
+): Promise<KeySubscription> {
   const repo = dataSource.getRepository(KeySubscription);
   return repo.save(repo.create({ wallet, keyId, minHolding: "10", currentBalance: balance }));
 }
@@ -95,7 +100,8 @@ beforeEach(async () => {
   clockMs = Date.parse("2026-12-19T10:00:00.000Z");
   counters = new Map();
   setReliabilityMetricsRegistry({
-    addCounter: (name: string, count: number) => counters.set(name, (counters.get(name) ?? 0) + count),
+    addCounter: (name: string, count: number) =>
+      counters.set(name, (counters.get(name) ?? 0) + count),
   } as unknown as MetricsRegistry);
 
   dataSource = new DataSource({
@@ -120,7 +126,12 @@ beforeEach(async () => {
     holdingReader: {
       readHolding: async ({ wallet, keyId }): Promise<KeyHoldingReading> => {
         reads.push(`${wallet}:${keyId}`);
-        return { balance: chain.get(`${wallet}:${keyId}`) ?? "0", minBalance: "10", expiryLedger: null, ledger: 1 };
+        return {
+          balance: chain.get(`${wallet}:${keyId}`) ?? "0",
+          minBalance: "10",
+          expiryLedger: null,
+          ledger: 1,
+        };
       },
     },
     cache,
@@ -149,9 +160,15 @@ describe("entitlement changes are visible within the configured bound", () => {
 
     // Alice sells; the indexer projects the holding change.
     chain.set(`${ALICE}:${KEY}`, "0");
-    const result = await projection.project(holdingEvent({ wallet: ALICE, key_id: KEY, balance: "0" }));
+    const result = await projection.project(
+      holdingEvent({ wallet: ALICE, key_id: KEY, balance: "0" })
+    );
 
-    expect(result).toMatchObject({ outcome: "applied", affectedSubscriptions: 1, invalidatedCacheKeys: 1 });
+    expect(result).toMatchObject({
+      outcome: "applied",
+      affectedSubscriptions: 1,
+      invalidatedCacheKeys: 1,
+    });
     expect(await storedBalance(ALICE)).toBe("0");
     expect((await status.getStatus({ wallet: ALICE, keyId: KEY })).subscribed).toBe(false);
   });
@@ -159,7 +176,9 @@ describe("entitlement changes are visible within the configured bound", () => {
   it("grants access as soon as a purchase is projected, even with no subscription row", async () => {
     expect((await status.getStatus({ wallet: BOB, keyId: KEY })).subscribed).toBe(false);
     chain.set(`${BOB}:${KEY}`, "50");
-    const result = await projection.project(holdingEvent({ wallet: BOB, key_id: KEY, balance: "50" }));
+    const result = await projection.project(
+      holdingEvent({ wallet: BOB, key_id: KEY, balance: "50" })
+    );
 
     expect(result.outcome).toBe("cache_only");
     expect((await status.getStatus({ wallet: BOB, keyId: KEY })).subscribed).toBe(true);
@@ -197,7 +216,9 @@ describe("entitlement changes are visible within the configured bound", () => {
 
   it("loads the bound from the environment within limits", () => {
     expect(loadSubscriptionStatusCacheTtlSeconds({})).toBe(30);
-    expect(loadSubscriptionStatusCacheTtlSeconds({ SUBSCRIPTION_STATUS_CACHE_TTL_SECONDS: "5" })).toBe(5);
+    expect(
+      loadSubscriptionStatusCacheTtlSeconds({ SUBSCRIPTION_STATUS_CACHE_TTL_SECONDS: "5" })
+    ).toBe(5);
     for (const bad of ["0", "301", "1.5", "soon"]) {
       expect(() =>
         loadSubscriptionStatusCacheTtlSeconds({ SUBSCRIPTION_STATUS_CACHE_TTL_SECONDS: bad })
@@ -286,7 +307,9 @@ describe("failed projections do not invalidate valid access", () => {
     const realTransaction = dataSource.transaction.bind(dataSource) as (
       run: (manager: unknown) => Promise<unknown>
     ) => Promise<unknown>;
-    jest.spyOn(dataSource, "transaction").mockImplementationOnce((async (run: (m: unknown) => Promise<unknown>) =>
+    jest.spyOn(dataSource, "transaction").mockImplementationOnce((async (
+      run: (m: unknown) => Promise<unknown>
+    ) =>
       realTransaction(async (manager) => {
         await run(manager);
         throw new Error("commit failed");
@@ -318,7 +341,9 @@ describe("failed projections do not invalidate valid access", () => {
 
   it("keeps the committed balance when only the cache eviction fails", async () => {
     jest.spyOn(cache, "delete").mockRejectedValueOnce(new Error("redis unavailable"));
-    const result = await projection.project(holdingEvent({ wallet: ALICE, key_id: KEY, balance: "0" }));
+    const result = await projection.project(
+      holdingEvent({ wallet: ALICE, key_id: KEY, balance: "0" })
+    );
 
     expect(result).toMatchObject({ outcome: "applied", invalidatedCacheKeys: null });
     expect(await storedBalance(ALICE)).toBe("0");
@@ -330,7 +355,11 @@ describe("concurrent holding updates converge", () => {
   const at = (ledger: number, balance: string, index = 1) =>
     holdingEvent(
       { wallet: ALICE, key_id: KEY, balance },
-      { ledger, id: `${String(ledger).padStart(10, "0")}-${String(index).padStart(10, "0")}`, txHash: `tx-${ledger}-${index}` }
+      {
+        ledger,
+        id: `${String(ledger).padStart(10, "0")}-${String(index).padStart(10, "0")}`,
+        txHash: `tx-${ledger}-${index}`,
+      }
     );
 
   beforeEach(async () => {
@@ -365,7 +394,9 @@ describe("concurrent holding updates converge", () => {
     ["shuffled", [3, 5, 1, 4, 2]],
   ])("ends on the latest balance when updates are delivered %s", async (_label, order) => {
     for (const n of order) await projection.project(at(1000 + n, String(n * 10)));
-    const row = await dataSource.getRepository(KeySubscription).findOneByOrFail({ wallet: ALICE, keyId: KEY });
+    const row = await dataSource
+      .getRepository(KeySubscription)
+      .findOneByOrFail({ wallet: ALICE, keyId: KEY });
     expect(Number(row.currentBalance)).toBe(50);
     expect(row.holdingLedger).toBe(1005);
   });
@@ -374,16 +405,15 @@ describe("concurrent holding updates converge", () => {
     chain.set(`${ALICE}:${KEY}`, "100");
     let releaseRead: () => void = () => undefined;
     const readStarted = new Promise<void>((started) => {
-      spyOnChainRead()
-        .mockImplementationOnce(
-          () =>
-            new Promise<KeyHoldingReading>((resolve) => {
-              started();
-              // Resolves with the pre-sale balance after the sale is projected.
-              releaseRead = () =>
-                resolve({ balance: "100", minBalance: "10", expiryLedger: null, ledger: 1 });
-            })
-        );
+      spyOnChainRead().mockImplementationOnce(
+        () =>
+          new Promise<KeyHoldingReading>((resolve) => {
+            started();
+            // Resolves with the pre-sale balance after the sale is projected.
+            releaseRead = () =>
+              resolve({ balance: "100", minBalance: "10", expiryLedger: null, ledger: 1 });
+          })
+      );
     });
 
     const pending = status.getStatus({ wallet: ALICE, keyId: KEY });
@@ -403,14 +433,14 @@ describe("concurrent holding updates converge", () => {
     chain.set(`${BOB}:${KEY}`, "100");
     let releaseRead: () => void = () => undefined;
     const readStarted = new Promise<void>((started) => {
-      spyOnChainRead()
-        .mockImplementationOnce(
-          () =>
-            new Promise<KeyHoldingReading>((resolve) => {
-              started();
-              releaseRead = () => resolve({ balance: "100", minBalance: "10", expiryLedger: null, ledger: 1 });
-            })
-        );
+      spyOnChainRead().mockImplementationOnce(
+        () =>
+          new Promise<KeyHoldingReading>((resolve) => {
+            started();
+            releaseRead = () =>
+              resolve({ balance: "100", minBalance: "10", expiryLedger: null, ledger: 1 });
+          })
+      );
     });
     const pending = status.getStatus({ wallet: BOB, keyId: KEY });
     await readStarted;

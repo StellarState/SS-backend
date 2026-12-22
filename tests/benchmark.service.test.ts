@@ -38,7 +38,7 @@ function makeInvoice(overrides: Partial<Invoice> = {}): Invoice {
 function createFakeDataSource(
   benchmarks: SectorBenchmark[] = [],
   invoices: Invoice[] = [],
-  settledAtByInvoice: Record<string, Date> = {},
+  settledAtByInvoice: Record<string, Date> = {}
 ) {
   const saved = [...benchmarks];
   const snapshots: SectorBenchmarkSnapshot[] = [];
@@ -46,70 +46,83 @@ function createFakeDataSource(
     Object.entries(where).every(([k, v]) => (row as Record<string, unknown>)[k] === v);
 
   const getRepository = (entity: unknown) => {
-      if (entity === SectorBenchmark) {
-        return {
-          findOneBy: async (where: Partial<SectorBenchmark>) =>
-            saved.find((b) => matches(b, where)) ?? null,
-          find: async ({ where }: { where: Partial<SectorBenchmark> }) =>
-            saved.filter((b) => matches(b, where)),
-          create: (data: Partial<SectorBenchmark>) => ({ ...data }) as SectorBenchmark,
-          save: async (row: SectorBenchmark) => {
-            const idx = saved.findIndex(
-              (b) => b.sector === row.sector && b.formulaVersion === row.formulaVersion,
-            );
-            const full = {
-              ...row,
-              id: row.id ?? `bench-${saved.length + 1}`,
-              sampleCount: row.sampleCount ?? 0,
-              lastEventId: row.lastEventId ?? null,
-              createdAt: row.createdAt ?? new Date(),
-              updatedAt: new Date(),
-            } as SectorBenchmark;
-            if (idx >= 0) saved[idx] = full;
-            else saved.push(full);
-            return full;
-          },
-        };
-      }
-      if (entity === SectorBenchmarkSnapshot) {
-        return {
-          findOneBy: async (where: Partial<SectorBenchmarkSnapshot>) =>
-            snapshots.find((s) => matches(s, where)) ?? null,
-          create: (data: Partial<SectorBenchmarkSnapshot>) => ({ ...data }) as SectorBenchmarkSnapshot,
-          save: async (row: SectorBenchmarkSnapshot) => {
-            const full = {
-              ...row,
-              id: `snap-${snapshots.length + 1}`,
-              createdAt: new Date(),
-            } as SectorBenchmarkSnapshot;
-            snapshots.push(full);
-            return full;
-          },
-        };
-      }
-      if (entity === Invoice) {
-        return {
-          findOneBy: async (where: { id: string }) =>
-            invoices.find((i) => i.id === where.id) ?? null,
-        };
-      }
-      if (entity === InvoiceStatusHistory) {
-        return {
-          findOne: async (options: {
-            where: { invoiceId: string; toStatus: string };
-            order?: { createdAt: "ASC" };
-          }) => {
-            const settledAt = settledAtByInvoice[options.where.invoiceId];
-            if (!settledAt) return null;
-            return {
-              invoiceId: options.where.invoiceId,
-              toStatus: options.where.toStatus,
-              createdAt: settledAt,
-            } as InvoiceStatusHistory;
-          },
-        };
-      }
-      throw new Error(`Unexpected entity in test fake: ${String(entity)}`);
+    if (entity === SectorBenchmark) {
+      return {
+        findOneBy: async (where: Partial<SectorBenchmark>) =>
+          saved.find((b) => matches(b, where)) ?? null,
+        find: async ({ where }: { where: Partial<SectorBenchmark> }) =>
+          saved.filter((b) => matches(b, where)),
+        create: (data: Partial<SectorBenchmark>) => ({ ...data }) as SectorBenchmark,
+        save: async (row: SectorBenchmark) => {
+          const idx = saved.findIndex(
+            (b) => b.sector === row.sector && b.formulaVersion === row.formulaVersion
+          );
+          const full = {
+            ...row,
+            id: row.id ?? `bench-${saved.length + 1}`,
+            sampleCount: row.sampleCount ?? 0,
+            lastEventId: row.lastEventId ?? null,
+            createdAt: row.createdAt ?? new Date(),
+            updatedAt: new Date(),
+          } as SectorBenchmark;
+          if (idx >= 0) saved[idx] = full;
+          else saved.push(full);
+          return full;
+        },
+      };
+    }
+    if (entity === SectorBenchmarkSnapshot) {
+      const applyOptions = (opts: any) => {
+        let result = snapshots.filter((s) => matches(s, opts?.where ?? {}));
+        if (opts?.order?.createdAt === "DESC") result = [...result].reverse();
+        if (typeof opts?.skip === "number") result = result.slice(opts.skip);
+        if (typeof opts?.take === "number") result = result.slice(0, opts.take);
+        return result;
+      };
+      return {
+        findOneBy: async (where: Partial<SectorBenchmarkSnapshot>) =>
+          snapshots.find((s) => matches(s, where)) ?? null,
+        find: async (opts: any) => applyOptions(opts),
+        count: async (opts: any) => snapshots.filter((s) => matches(s, opts?.where ?? {})).length,
+        findAndCount: async (opts: any) => [
+          applyOptions(opts),
+          snapshots.filter((s) => matches(s, opts?.where ?? {})).length,
+        ],
+        create: (data: Partial<SectorBenchmarkSnapshot>) =>
+          ({ ...data }) as SectorBenchmarkSnapshot,
+        save: async (row: SectorBenchmarkSnapshot) => {
+          const full = {
+            ...row,
+            id: `snap-${snapshots.length + 1}`,
+            createdAt: new Date(),
+          } as SectorBenchmarkSnapshot;
+          snapshots.push(full);
+          return full;
+        },
+      };
+    }
+    if (entity === Invoice) {
+      return {
+        findOneBy: async (where: { id: string }) => invoices.find((i) => i.id === where.id) ?? null,
+      };
+    }
+    if (entity === InvoiceStatusHistory) {
+      return {
+        findOne: async (options: {
+          where: { invoiceId: string; toStatus: string };
+          order?: { createdAt: "ASC" };
+        }) => {
+          const settledAt = settledAtByInvoice[options.where.invoiceId];
+          if (!settledAt) return null;
+          return {
+            invoiceId: options.where.invoiceId,
+            toStatus: options.where.toStatus,
+            createdAt: settledAt,
+          } as InvoiceStatusHistory;
+        },
+      };
+    }
+    throw new Error(`Unexpected entity in test fake: ${String(entity)}`);
   };
 
   return {
@@ -177,9 +190,7 @@ describe("BenchmarkService", () => {
 
   it("compares invoice metrics side-by-side with its sector benchmark", async () => {
     const invoice = makeInvoice();
-    const service = new BenchmarkService(
-      createFakeDataSource([], [invoice]),
-    );
+    const service = new BenchmarkService(createFakeDataSource([], [invoice]));
 
     await service.ingestBenchmarkUpdated({
       sector: "logistics",
@@ -257,7 +268,7 @@ describe("BenchmarkService", () => {
         avgYield: "1.00",
         avgDaysToSettle: "1.00",
         defaultRate: "0.00",
-      }),
+      })
     ).rejects.toBeInstanceOf(ServiceError);
   });
 });
@@ -391,27 +402,16 @@ describe("BenchmarkService realized settlement duration (issue #778)", () => {
   const createdAt = new Date("2026-01-01T00:00:00.000Z");
   const dueDate = new Date("2026-02-01T00:00:00.000Z");
 
-  function compare(
-    status: InvoiceStatus,
-    settledAt?: Date,
-    overrides: Partial<Invoice> = {},
-  ) {
+  function compare(status: InvoiceStatus, settledAt?: Date, overrides: Partial<Invoice> = {}) {
     const invoice = makeInvoice({ status, createdAt, dueDate, ...overrides });
     const service = new BenchmarkService(
-      createFakeDataSource(
-        [],
-        [invoice],
-        settledAt ? { [invoice.id]: settledAt } : {},
-      ),
+      createFakeDataSource([], [invoice], settledAt ? { [invoice.id]: settledAt } : {})
     );
     return service.getInvoiceBenchmark(invoice.id);
   }
 
   it("uses the actual settlement time for early repayment", async () => {
-    const result = await compare(
-      InvoiceStatus.SETTLED,
-      new Date("2026-01-06T00:00:00.000Z"),
-    );
+    const result = await compare(InvoiceStatus.SETTLED, new Date("2026-01-06T00:00:00.000Z"));
 
     expect(result.invoice.scheduledTenorDays).toBe(31);
     expect(result.invoice.realizedSettlementDays).toBe(5);
@@ -427,10 +427,7 @@ describe("BenchmarkService realized settlement duration (issue #778)", () => {
   });
 
   it("keeps late settlement distinguishable from scheduled tenor", async () => {
-    const result = await compare(
-      InvoiceStatus.SETTLED,
-      new Date("2026-02-11T00:00:00.000Z"),
-    );
+    const result = await compare(InvoiceStatus.SETTLED, new Date("2026-02-11T00:00:00.000Z"));
 
     expect(result.invoice.scheduledTenorDays).toBe(31);
     expect(result.invoice.realizedSettlementDays).toBe(41);
@@ -440,10 +437,7 @@ describe("BenchmarkService realized settlement duration (issue #778)", () => {
   it("exposes unavailable realized duration for unsettled invoices", async () => {
     // History may exist for other transitions; an unsettled invoice must not
     // claim a realized settlement time.
-    const result = await compare(
-      InvoiceStatus.FUNDED,
-      new Date("2026-01-10T00:00:00.000Z"),
-    );
+    const result = await compare(InvoiceStatus.FUNDED, new Date("2026-01-10T00:00:00.000Z"));
 
     expect(result.invoice.scheduledTenorDays).toBe(31);
     expect(result.invoice.realizedSettlementDays).toBeNull();
@@ -453,11 +447,10 @@ describe("BenchmarkService realized settlement duration (issue #778)", () => {
 
   it("returns null instead of a zero-day observation for invalid timestamps", async () => {
     const invalid = new Date("not-a-date");
-    const result = await compare(
-      InvoiceStatus.SETTLED,
-      new Date("2026-01-10T00:00:00.000Z"),
-      { createdAt: invalid, dueDate: invalid },
-    );
+    const result = await compare(InvoiceStatus.SETTLED, new Date("2026-01-10T00:00:00.000Z"), {
+      createdAt: invalid,
+      dueDate: invalid,
+    });
 
     expect(result.invoice.scheduledTenorDays).toBeNull();
     expect(result.invoice.realizedSettlementDays).toBeNull();

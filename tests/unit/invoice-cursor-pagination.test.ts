@@ -6,10 +6,7 @@ import { ServiceError } from "../../src/utils/service-error";
 import { createInvoiceRouter } from "../../src/routes/invoice.routes";
 import { createErrorMiddleware } from "../../src/middleware/error.middleware";
 import { logger } from "../../src/observability/logger";
-import {
-  encodeInvoiceCursor,
-  decodeInvoiceCursor,
-} from "../../src/utils/invoice-cursor.utils";
+import { encodeInvoiceCursor, decodeInvoiceCursor } from "../../src/utils/invoice-cursor.utils";
 import { InvoiceService } from "../../src/services/invoice.service";
 import type { Invoice } from "../../src/models/Invoice.model";
 
@@ -194,21 +191,18 @@ describe("Invoice Keyset Cursor Pagination", () => {
                   createdAtOp && typeof createdAtOp === "object" && "value" in createdAtOp
                     ? new Date(createdAtOp.value).getTime()
                     : createdAtOp instanceof Date
-                    ? createdAtOp.getTime()
-                    : undefined;
+                      ? createdAtOp.getTime()
+                      : undefined;
 
                 const targetId =
                   idOp && typeof idOp === "object" && "value" in idOp
                     ? idOp.value
                     : typeof idOp === "string"
-                    ? idOp
-                    : undefined;
+                      ? idOp
+                      : undefined;
 
                 if (targetTime !== undefined && targetId !== undefined) {
-                  return (
-                    row.createdAt.getTime() === targetTime &&
-                    row.id < targetId
-                  );
+                  return row.createdAt.getTime() === targetTime && row.id < targetId;
                 }
 
                 if (targetTime !== undefined) {
@@ -302,10 +296,7 @@ describe("Invoice Keyset Cursor Pagination", () => {
     let app: express.Application;
     let mockInvoiceService: any;
     const sellerId = "seller-test-id";
-    const validToken = jwt.sign(
-      { sub: sellerId, stellarAddress: "GTESTSELLER123" },
-      "test-secret"
-    );
+    const validToken = jwt.sign({ sub: sellerId, stellarAddress: "GTESTSELLER123" }, "test-secret");
 
     const sampleInvoice = {
       id: "inv-001",

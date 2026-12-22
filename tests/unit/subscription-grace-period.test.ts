@@ -114,12 +114,22 @@ describe("grace policy configuration", () => {
     ["a type above the maximum", { SUBSCRIPTION_GRACE_PERIOD_HOURS_BY_TYPE: '{"vip":200}' }],
     [
       "a type below the minimum",
-      { SUBSCRIPTION_GRACE_PERIOD_MIN_HOURS: "2", SUBSCRIPTION_GRACE_PERIOD_HOURS: "2", SUBSCRIPTION_GRACE_PERIOD_HOURS_BY_TYPE: '{"trial":1}' },
+      {
+        SUBSCRIPTION_GRACE_PERIOD_MIN_HOURS: "2",
+        SUBSCRIPTION_GRACE_PERIOD_HOURS: "2",
+        SUBSCRIPTION_GRACE_PERIOD_HOURS_BY_TYPE: '{"trial":1}',
+      },
     ],
     ["a default above the maximum", { SUBSCRIPTION_GRACE_PERIOD_HOURS: "169" }],
     ["a default below the minimum", { SUBSCRIPTION_GRACE_PERIOD_MIN_HOURS: "4" }],
-    ["a maximum above the absolute cap", { SUBSCRIPTION_GRACE_PERIOD_MAX_HOURS: String(ABSOLUTE_MAX_GRACE_HOURS + 1) }],
-    ["a minimum above the maximum", { SUBSCRIPTION_GRACE_PERIOD_MIN_HOURS: "10", SUBSCRIPTION_GRACE_PERIOD_MAX_HOURS: "5" }],
+    [
+      "a maximum above the absolute cap",
+      { SUBSCRIPTION_GRACE_PERIOD_MAX_HOURS: String(ABSOLUTE_MAX_GRACE_HOURS + 1) },
+    ],
+    [
+      "a minimum above the maximum",
+      { SUBSCRIPTION_GRACE_PERIOD_MIN_HOURS: "10", SUBSCRIPTION_GRACE_PERIOD_MAX_HOURS: "5" },
+    ],
     ["negative hours", { SUBSCRIPTION_GRACE_PERIOD_HOURS: "-1" }],
     ["non-numeric hours", { SUBSCRIPTION_GRACE_PERIOD_HOURS: "a day" }],
     ["malformed JSON", { SUBSCRIPTION_GRACE_PERIOD_HOURS_BY_TYPE: "{vip:1" }],
@@ -132,7 +142,9 @@ describe("grace policy configuration", () => {
 
   it("rejects a sweep interval under one second", () => {
     expect(loadSubscriptionGraceSweepIntervalMs({})).toBe(60_000);
-    expect(loadSubscriptionGraceSweepIntervalMs({ SUBSCRIPTION_GRACE_SWEEP_INTERVAL_MS: "5000" })).toBe(5000);
+    expect(
+      loadSubscriptionGraceSweepIntervalMs({ SUBSCRIPTION_GRACE_SWEEP_INTERVAL_MS: "5000" })
+    ).toBe(5000);
     expect(() =>
       loadSubscriptionGraceSweepIntervalMs({ SUBSCRIPTION_GRACE_SWEEP_INTERVAL_MS: "10" })
     ).toThrow();
@@ -150,7 +162,9 @@ describe("evaluateSubscriptionState", () => {
     ["exactly at grace end", 24, "expired", false],
     ["after grace", 100, "expired", false],
   ])("%s", (_label, hours, state, accessGranted) => {
-    expect(evaluateSubscriptionState({ expiresAt, now: at(hours as number), graceMs })).toMatchObject({
+    expect(
+      evaluateSubscriptionState({ expiresAt, now: at(hours as number), graceMs })
+    ).toMatchObject({
       state,
       accessGranted,
     });
@@ -273,7 +287,11 @@ describe("SubscriptionLifecycleService", () => {
 
   it("never leaves a row whose status and access disagree", async () => {
     for (let i = 0; i < 5; i += 1) {
-      await seed({ wallet: `GW${i}`, expiryDate: at(i * 10), subscriptionType: i % 2 ? "vip" : "default" });
+      await seed({
+        wallet: `GW${i}`,
+        expiryDate: at(i * 10),
+        subscriptionType: i % 2 ? "vip" : "default",
+      });
     }
     const service = startProcess();
     for (const hours of [1, 15, 30, 60, 100, 200]) {
@@ -291,7 +309,11 @@ describe("SubscriptionLifecycleService", () => {
     await seed();
     await seed({ wallet: "GSECOND" });
     now = at(30);
-    const results = await Promise.all([startProcess().sweep(), startProcess().sweep(), startProcess().sweep()]);
+    const results = await Promise.all([
+      startProcess().sweep(),
+      startProcess().sweep(),
+      startProcess().sweep(),
+    ]);
 
     expect(results.reduce((sum, r) => sum + r.expired, 0)).toBe(2);
     expect(log.messages("subscription.grace.expired")).toHaveLength(2);
@@ -304,9 +326,17 @@ describe("SubscriptionLifecycleService", () => {
       const service = startProcess();
       await service.sweep();
 
-      const result = await service.renew({ wallet: WALLET, keyId: KEY_ID, expiryDate: at(24 * 30) });
+      const result = await service.renew({
+        wallet: WALLET,
+        keyId: KEY_ID,
+        expiryDate: at(24 * 30),
+      });
       expect(result).toMatchObject({ renewed: true, previousState: "grace", cancelledGrace: true });
-      expect(await reload(sub.id)).toMatchObject({ status: "active", isActive: true, graceEndsAt: null });
+      expect(await reload(sub.id)).toMatchObject({
+        status: "active",
+        isActive: true,
+        graceEndsAt: null,
+      });
 
       // The original grace end passes without effect.
       now = at(48);
@@ -326,15 +356,27 @@ describe("SubscriptionLifecycleService", () => {
       await service.sweep();
 
       const result = await service.renew({ wallet: WALLET, keyId: KEY_ID, expiryDate: at(500) });
-      expect(result).toMatchObject({ renewed: true, previousState: "expired", cancelledGrace: false });
-      expect(await reload(sub.id)).toMatchObject({ status: "active", isActive: true, expiredAt: null });
+      expect(result).toMatchObject({
+        renewed: true,
+        previousState: "expired",
+        cancelledGrace: false,
+      });
+      expect(await reload(sub.id)).toMatchObject({
+        status: "active",
+        isActive: true,
+        expiredAt: null,
+      });
       expect(log.messages("subscription.renewed")[0].meta).toMatchObject({ reactivated: true });
     });
 
     it("ignores a delayed renewal that would shorten the subscription", async () => {
       const sub = await seed({ expiryDate: at(500) });
       now = at(1);
-      const result = await startProcess().renew({ wallet: WALLET, keyId: KEY_ID, expiryDate: at(200) });
+      const result = await startProcess().renew({
+        wallet: WALLET,
+        keyId: KEY_ID,
+        expiryDate: at(200),
+      });
       expect(result).toMatchObject({ renewed: false, reason: "stale_renewal" });
       expect((await reload(sub.id)).expiryDate?.toISOString()).toBe(at(500).toISOString());
     });
@@ -359,7 +401,11 @@ describe("SubscriptionLifecycleService", () => {
     });
 
     it("reports an unknown subscription without creating one", async () => {
-      const result = await startProcess().renew({ wallet: WALLET, keyId: KEY_ID, expiryDate: at(10) });
+      const result = await startProcess().renew({
+        wallet: WALLET,
+        keyId: KEY_ID,
+        expiryDate: at(10),
+      });
       expect(result).toMatchObject({ renewed: false, reason: "not_found" });
       expect(await dataSource.getRepository(KeySubscription).count()).toBe(0);
     });
@@ -431,12 +477,18 @@ describe("SubscriptionLifecycleService", () => {
         const service = startProcess();
         await service.sweep();
         await service.handle(
-          event({ wallet: WALLET, key_id: KEY_ID, expires_at: Math.floor(at(100).getTime() / 1000) })
+          event({
+            wallet: WALLET,
+            key_id: KEY_ID,
+            expires_at: Math.floor(at(100).getTime() / 1000),
+          })
         );
         const row = await reload(sub.id);
         expect(row).toMatchObject({ status: "active", isActive: true });
         expect(row.expiryDate?.toISOString()).toBe(at(100).toISOString());
-        expect(log.messages("subscription.renewed")[0].meta).toMatchObject({ source: "event:tx-renew" });
+        expect(log.messages("subscription.renewed")[0].meta).toMatchObject({
+          source: "event:tx-renew",
+        });
       });
 
       it("logs and skips malformed or already-lapsed renewals", async () => {
@@ -444,7 +496,9 @@ describe("SubscriptionLifecycleService", () => {
         now = at(1);
         const service = startProcess();
         await service.handle(event({ wallet: WALLET }));
-        await service.handle(event({ wallet: WALLET, key_id: KEY_ID, expires_at: "2020-01-01T00:00:00Z" }));
+        await service.handle(
+          event({ wallet: WALLET, key_id: KEY_ID, expires_at: "2020-01-01T00:00:00Z" })
+        );
         expect(log.messages("subscription.renewal.malformed_event")).toHaveLength(1);
         expect(log.messages("subscription.renewal.already_lapsed")).toHaveLength(1);
       });
@@ -510,7 +564,11 @@ describe("SubscriptionLifecycleService", () => {
       now = at(30);
       const service = startProcess();
       await service.sweep();
-      expect(await startProcess().sweep()).toMatchObject({ enteredGrace: 0, expired: 0, skippedConcurrent: 0 });
+      expect(await startProcess().sweep()).toMatchObject({
+        enteredGrace: 0,
+        expired: 0,
+        skippedConcurrent: 0,
+      });
       expect(log.messages("subscription.grace.expired")).toHaveLength(1);
     });
 
@@ -554,7 +612,10 @@ describe("scheduleSubscriptionGraceJob", () => {
       return { enteredGrace: 0, expired: 0, skippedConcurrent: 0, durationMs: 0 };
     });
     const log = recordingLogger();
-    const scheduler = scheduleSubscriptionGraceJob(lifecycle, { intervalMs: 1000, logger: log.logger });
+    const scheduler = scheduleSubscriptionGraceJob(lifecycle, {
+      intervalMs: 1000,
+      logger: log.logger,
+    });
     await jest.advanceTimersByTimeAsync(2000);
     expect(lifecycle.sweep).toHaveBeenCalledTimes(3);
     expect(log.messages("SubscriptionGraceJob: Sweep failed")).toHaveLength(1);
@@ -564,7 +625,12 @@ describe("scheduleSubscriptionGraceJob", () => {
   it("does not overlap a slow sweep", async () => {
     let release: () => void = () => undefined;
     const lifecycle = fakeLifecycle(
-      () => new Promise((resolve) => (release = () => resolve({ enteredGrace: 0, expired: 0, skippedConcurrent: 0, durationMs: 0 })))
+      () =>
+        new Promise(
+          (resolve) =>
+            (release = () =>
+              resolve({ enteredGrace: 0, expired: 0, skippedConcurrent: 0, durationMs: 0 }))
+        )
     );
     const scheduler = scheduleSubscriptionGraceJob(lifecycle, {
       intervalMs: 1000,
@@ -619,7 +685,10 @@ describe("subscription status with grace (on-chain)", () => {
   const LEDGER = 1_000_000;
   const ledgersPerHour = LEDGERS_PER_DAY / 24;
 
-  function statusService(reading: Partial<KeyHoldingReading>, options: { withPolicy?: boolean; type?: string } = {}) {
+  function statusService(
+    reading: Partial<KeyHoldingReading>,
+    options: { withPolicy?: boolean; type?: string } = {}
+  ) {
     const cache = new TtlCache({ ttlSeconds: 30, namespace: "test-subscriptions", enabled: true });
     const setSpy = jest.spyOn(cache, "set");
     const service = createSubscriptionStatusService({
@@ -648,7 +717,10 @@ describe("subscription status with grace (on-chain)", () => {
   });
 
   it("uses the grace period of the wallet's subscription type", async () => {
-    const { service } = statusService({ expiryLedger: LEDGER - 30 * ledgersPerHour }, { type: "vip" });
+    const { service } = statusService(
+      { expiryLedger: LEDGER - 30 * ledgersPerHour },
+      { type: "vip" }
+    );
     expect(await service.getStatus({ wallet: WALLET, keyId: KEY_ID })).toMatchObject({
       subscribed: true,
       state: "grace",
@@ -722,4 +794,3 @@ describe("GET /subscriptions/grace-policy", () => {
     expect((await request(app).get("/subscriptions/grace-policy")).status).toBe(404);
   });
 });
-

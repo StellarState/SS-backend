@@ -7,6 +7,7 @@ export function isValidStellarPublicKey(address: unknown): address is string {
 export function isValidSorobanContractId(contractId: unknown): contractId is string {
   return (
     typeof contractId === "string" &&
-    (StrKey as { isValidContract?: (value: string) => boolean }).isValidContract?.(contractId) === true
+    (StrKey as { isValidContract?: (value: string) => boolean }).isValidContract?.(contractId) ===
+      true
   );
 }

@@ -79,7 +79,11 @@ export class SubscriptionHoldingProjection implements ContractEventHandler {
 
   constructor(
     private readonly dataSource: DataSource,
-    { statusService, now = () => new Date(), logger = globalLogger }: SubscriptionHoldingProjectionDependencies = {}
+    {
+      statusService,
+      now = () => new Date(),
+      logger = globalLogger,
+    }: SubscriptionHoldingProjectionDependencies = {}
   ) {
     this.statusService = statusService;
     this.now = now;
@@ -92,7 +96,10 @@ export class SubscriptionHoldingProjection implements ContractEventHandler {
 
   async handle(event: DecodedSorobanEvent): Promise<void> {
     const topic = normalizeTopic(event.topic);
-    if (topic !== SUBSCRIPTION_EVENTS.holdingChanged && topic !== SUBSCRIPTION_EVENTS.keyHoldingChanged) {
+    if (
+      topic !== SUBSCRIPTION_EVENTS.holdingChanged &&
+      topic !== SUBSCRIPTION_EVENTS.keyHoldingChanged
+    ) {
       return;
     }
     await this.project(event);
@@ -117,7 +124,9 @@ export class SubscriptionHoldingProjection implements ContractEventHandler {
     }
 
     recordReliabilityMetric(
-      outcome === "superseded" ? HOLDING_PROJECTION_METRICS.superseded : HOLDING_PROJECTION_METRICS.applied
+      outcome === "superseded"
+        ? HOLDING_PROJECTION_METRICS.superseded
+        : HOLDING_PROJECTION_METRICS.applied
     );
 
     // A superseded event changes nothing, so it has nothing to invalidate.
@@ -156,7 +165,10 @@ export class SubscriptionHoldingProjection implements ContractEventHandler {
     const wallet = readHoldingEventField(event, HOLDING_EVENT_WALLET_FIELDS);
     const keyId = readHoldingEventField(event, HOLDING_EVENT_KEY_FIELDS);
     const balance = parseBalance(readHoldingEventField(event, BALANCE_FIELDS), "balance");
-    const minBalance = parseBalance(readHoldingEventField(event, MIN_BALANCE_FIELDS), "min_balance");
+    const minBalance = parseBalance(
+      readHoldingEventField(event, MIN_BALANCE_FIELDS),
+      "min_balance"
+    );
     if (!wallet || !keyId || balance === null) {
       return { outcome: "cache_only", affectedSubscriptions: 0 };
     }

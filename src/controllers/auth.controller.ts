@@ -59,8 +59,7 @@ export function createAuthController(authService: AuthService) {
       },
       res: Response
     ): Promise<void> => {
-      const publicKey =
-        extractString(req.body?.publicKey) ?? extractString(req.body?.wallet);
+      const publicKey = extractString(req.body?.publicKey) ?? extractString(req.body?.wallet);
       const signature = extractString(req.body?.signature);
 
       if (!publicKey || !signature) {

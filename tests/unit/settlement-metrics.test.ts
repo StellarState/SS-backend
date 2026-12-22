@@ -32,14 +32,23 @@ describe("settlement metrics", () => {
   it("tracks start and completion so in-progress returns to zero", () => {
     recordSettlementStarted();
     expect(
-      sampleValue(registry.renderPrometheusMetrics(), 'stellarsettle_settlement_stage_count{stage="in_progress"} '),
+      sampleValue(
+        registry.renderPrometheusMetrics(),
+        'stellarsettle_settlement_stage_count{stage="in_progress"} '
+      )
     ).toBe(1);
 
     recordSettlementCompleted();
     const output = registry.renderPrometheusMetrics();
-    expect(sampleValue(output, 'stellarsettle_settlement_stage_count{stage="in_progress"} ')).toBe(0);
-    expect(sampleValue(output, 'stellarsettle_settlement_transitions_total{outcome="completed"} ')).toBe(1);
-    expect(sampleValue(output, 'stellarsettle_settlement_transitions_total{outcome="failed"} ')).toBe(0);
+    expect(sampleValue(output, 'stellarsettle_settlement_stage_count{stage="in_progress"} ')).toBe(
+      0
+    );
+    expect(
+      sampleValue(output, 'stellarsettle_settlement_transitions_total{outcome="completed"} ')
+    ).toBe(1);
+    expect(
+      sampleValue(output, 'stellarsettle_settlement_transitions_total{outcome="failed"} ')
+    ).toBe(0);
   });
 
   it("counts a failure without leaving in-progress inflated, and records a retry separately", () => {
@@ -48,15 +57,22 @@ describe("settlement metrics", () => {
     recordSettlementRetry();
 
     const output = registry.renderPrometheusMetrics();
-    expect(sampleValue(output, 'stellarsettle_settlement_stage_count{stage="in_progress"} ')).toBe(0);
-    expect(sampleValue(output, 'stellarsettle_settlement_transitions_total{outcome="failed"} ')).toBe(1);
+    expect(sampleValue(output, 'stellarsettle_settlement_stage_count{stage="in_progress"} ')).toBe(
+      0
+    );
+    expect(
+      sampleValue(output, 'stellarsettle_settlement_transitions_total{outcome="failed"} ')
+    ).toBe(1);
     expect(sampleValue(output, "stellarsettle_settlement_retries_total ")).toBe(1);
   });
 
   it("never lets in-progress go negative on an unmatched completion", () => {
     recordSettlementCompleted();
     expect(
-      sampleValue(registry.renderPrometheusMetrics(), 'stellarsettle_settlement_stage_count{stage="in_progress"} '),
+      sampleValue(
+        registry.renderPrometheusMetrics(),
+        'stellarsettle_settlement_stage_count{stage="in_progress"} '
+      )
     ).toBe(0);
   });
 
@@ -70,7 +86,9 @@ describe("settlement metrics", () => {
     expect(sampleValue(output, "stellarsettle_settlement_oldest_pending_age_seconds ")).toBe(420);
     expect(sampleValue(output, "stellarsettle_settlement_queue_latency_seconds_count ")).toBe(2);
     expect(sampleValue(output, "stellarsettle_settlement_queue_latency_seconds_sum ")).toBe(97);
-    expect(sampleValue(output, 'stellarsettle_settlement_queue_latency_seconds_bucket{le="+Inf"} ')).toBe(2);
+    expect(
+      sampleValue(output, 'stellarsettle_settlement_queue_latency_seconds_bucket{le="+Inf"} ')
+    ).toBe(2);
     expect(output).toContain("# TYPE stellarsettle_settlement_queue_latency_seconds histogram");
     expect(output).toContain("# TYPE stellarsettle_settlement_stage_count gauge");
   });

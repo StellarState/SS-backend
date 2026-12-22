@@ -34,7 +34,9 @@ describe("ensureDatabaseReady — privilege separation (#1006)", () => {
 
     await ensureDatabaseReady(dataSource);
 
-    expect((dataSource as unknown as { runMigrations: jest.Mock }).runMigrations).not.toHaveBeenCalled();
+    expect(
+      (dataSource as unknown as { runMigrations: jest.Mock }).runMigrations
+    ).not.toHaveBeenCalled();
   });
 
   it("refuses to auto-migrate pending migrations by default, with an actionable error", async () => {
@@ -45,8 +47,12 @@ describe("ensureDatabaseReady — privilege separation (#1006)", () => {
       pending: ["1700000000000-AddFoo"],
     });
 
-    await expect(ensureDatabaseReady(dataSource)).rejects.toThrow(/does not apply migrations itself/);
-    expect((dataSource as unknown as { runMigrations: jest.Mock }).runMigrations).not.toHaveBeenCalled();
+    await expect(ensureDatabaseReady(dataSource)).rejects.toThrow(
+      /does not apply migrations itself/
+    );
+    expect(
+      (dataSource as unknown as { runMigrations: jest.Mock }).runMigrations
+    ).not.toHaveBeenCalled();
   });
 
   it("applies pending migrations only when allowAutoMigrate is explicitly set", async () => {
@@ -62,13 +68,15 @@ describe("ensureDatabaseReady — privilege separation (#1006)", () => {
 
     await ensureDatabaseReady(dataSource, { allowAutoMigrate: true });
 
-    expect((dataSource as unknown as { runMigrations: jest.Mock }).runMigrations).toHaveBeenCalledTimes(1);
+    expect(
+      (dataSource as unknown as { runMigrations: jest.Mock }).runMigrations
+    ).toHaveBeenCalledTimes(1);
   });
 
   it("reports an insufficient-privilege (42501) migration failure actionably", async () => {
     const dataSource = fakeDataSource();
     (dataSource as unknown as { runMigrations: jest.Mock }).runMigrations.mockRejectedValue(
-      Object.assign(new Error("permission denied for schema public"), { code: "42501" }),
+      Object.assign(new Error("permission denied for schema public"), { code: "42501" })
     );
     jest.spyOn(preflightModule, "runPreflight").mockResolvedValue({
       ok: true,
@@ -77,14 +85,14 @@ describe("ensureDatabaseReady — privilege separation (#1006)", () => {
     });
 
     await expect(ensureDatabaseReady(dataSource, { allowAutoMigrate: true })).rejects.toThrow(
-      /insufficient privilege \(42501\).*MIGRATION_DATABASE_URL/s,
+      /insufficient privilege \(42501\).*MIGRATION_DATABASE_URL/s
     );
   });
 
   it("surfaces a non-privilege migration failure with its original reason", async () => {
     const dataSource = fakeDataSource();
     (dataSource as unknown as { runMigrations: jest.Mock }).runMigrations.mockRejectedValue(
-      new Error("syntax error near FOO"),
+      new Error("syntax error near FOO")
     );
     jest.spyOn(preflightModule, "runPreflight").mockResolvedValue({
       ok: true,
@@ -93,7 +101,7 @@ describe("ensureDatabaseReady — privilege separation (#1006)", () => {
     });
 
     await expect(ensureDatabaseReady(dataSource, { allowAutoMigrate: true })).rejects.toThrow(
-      /Migration run failed: syntax error near FOO/,
+      /Migration run failed: syntax error near FOO/
     );
   });
 
@@ -101,7 +109,9 @@ describe("ensureDatabaseReady — privilege separation (#1006)", () => {
     const dataSource = fakeDataSource();
     jest.spyOn(preflightModule, "runPreflight").mockResolvedValue({
       ok: false,
-      checks: [{ name: "database_reachable", ok: false, message: "Database is unreachable: timeout" }],
+      checks: [
+        { name: "database_reachable", ok: false, message: "Database is unreachable: timeout" },
+      ],
       pending: [],
     });
 

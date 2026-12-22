@@ -25,7 +25,7 @@ const silentLogger = {
   debug: () => undefined,
 } as unknown as AppLogger;
 
-const WALLET = "GALICE0000000000000000000000000000000000000000000000000000AA";
+const WALLET = "G" + "A".repeat(55);
 const KEY = "CKEYGATED00000000000000000000000000000000000000000000000000AA";
 
 describeWithDatabase("subscription holding projection on PostgreSQL (issue #895)", () => {
@@ -82,23 +82,28 @@ describeWithDatabase("subscription holding projection on PostgreSQL (issue #895)
     inSuccessfulContractCall: true,
   });
 
-  it.each([1, 2, 3])("converges on the newest holding under concurrent commits (run %i)", async () => {
-    const projection = new SubscriptionHoldingProjection(dataSource, { logger: silentLogger });
-    const order = [7, 2, 9, 4, 1, 8, 3, 6, 5, 10].sort(() => Math.random() - 0.5);
-    await Promise.all(order.map((n) => projection.project(event(n))));
+  it.each([1, 2, 3])(
+    "converges on the newest holding under concurrent commits (run %i)",
+    async () => {
+      const projection = new SubscriptionHoldingProjection(dataSource, { logger: silentLogger });
+      const order = [7, 2, 9, 4, 1, 8, 3, 6, 5, 10].sort(() => Math.random() - 0.5);
+      await Promise.all(order.map((n) => projection.project(event(n))));
 
-    const [row] = await dataSource.query(
-      `SELECT "current_balance", "holding_ledger", "holding_event_id" FROM "key_subscriptions" WHERE "wallet" = $1`,
-      [WALLET]
-    );
-    expect(Number(row.current_balance)).toBe(100);
-    expect(row.holding_ledger).toBe(1010);
-    expect(row.holding_event_id).toBe(event(10).id);
-  });
+      const [row] = await dataSource.query(
+        `SELECT "current_balance", "holding_ledger", "holding_event_id" FROM "key_subscriptions" WHERE "wallet" = $1`,
+        [WALLET]
+      );
+      expect(Number(row.current_balance)).toBe(100);
+      expect(row.holding_ledger).toBe(1010);
+      expect(row.holding_event_id).toBe(event(10).id);
+    }
+  );
 
   it("rejects a holding ledger without its event id", async () => {
     await expect(
-      dataSource.query(`UPDATE "key_subscriptions" SET "holding_ledger" = 5 WHERE "wallet" = $1`, [WALLET])
+      dataSource.query(`UPDATE "key_subscriptions" SET "holding_ledger" = 5 WHERE "wallet" = $1`, [
+        WALLET,
+      ])
     ).rejects.toThrow(/CHK_key_subscriptions_holding_position/);
   });
 });

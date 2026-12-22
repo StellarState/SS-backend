@@ -12,7 +12,7 @@ function createFakeDataSource(
   bids: SecondaryBid[] = [],
   investments: Investment[] = [],
   invoices: Invoice[] = [],
-  users: User[] = [],
+  users: User[] = []
 ) {
   const auctionRows = [...auctions];
   const bidRows = [...bids];
@@ -113,17 +113,21 @@ function createFakeDataSource(
                 (c) =>
                   (!c.invoiceId || i.invoiceId === c.invoiceId) &&
                   (!c.investorWallet || i.investorWallet === c.investorWallet) &&
-                  (!c.status || i.status === c.status),
-              ),
+                  (!c.status || i.status === c.status)
+              )
             ) ?? null
           );
         },
-        findOneBy: async (where: { invoiceId?: string; investorWallet?: string; status?: InvestmentStatus }) =>
+        findOneBy: async (where: {
+          invoiceId?: string;
+          investorWallet?: string;
+          status?: InvestmentStatus;
+        }) =>
           investmentRows.find(
             (i) =>
               (!where.invoiceId || i.invoiceId === where.invoiceId) &&
               (!where.investorWallet || i.investorWallet === where.investorWallet) &&
-              (!where.status || i.status === where.status),
+              (!where.status || i.status === where.status)
           ) ?? null,
         find: async (options: {
           where: Array<{ invoiceId?: string; investorWallet?: string; status?: InvestmentStatus }>;
@@ -135,8 +139,8 @@ function createFakeDataSource(
               (c) =>
                 (!c.invoiceId || i.invoiceId === c.invoiceId) &&
                 (!c.investorWallet || i.investorWallet === c.investorWallet) &&
-                (!c.status || i.status === c.status),
-            ),
+                (!c.status || i.status === c.status)
+            )
           );
         },
       };
@@ -319,7 +323,7 @@ describe("SecondaryAuctionService", () => {
         auctionId: "missing",
         bidder: "G",
         amount: "1.0000",
-      }),
+      })
     ).rejects.toMatchObject({ code: "AUCTION_NOT_FOUND", statusCode: 404 });
   });
 
@@ -390,7 +394,7 @@ describe("SecondaryAuctionService", () => {
         service.closeAuction({
           auctionId: "auc-early-close",
           occurredAt: NOW,
-        }),
+        })
       ).rejects.toMatchObject({
         code: "AUCTION_NOT_ENDED",
         statusCode: 400,
@@ -421,7 +425,7 @@ describe("SecondaryAuctionService", () => {
         service.closeAuction({
           auctionId: "auc-matured",
           occurredAt: new Date("2026-03-01T13:01:00Z"),
-        }),
+        })
       ).rejects.toMatchObject({
         code: "INVOICE_MATURED",
         statusCode: 422,
@@ -476,7 +480,7 @@ describe("SecondaryAuctionService", () => {
 
       // Winner holding created
       const winnerInv = fakeDs._state.investmentRows.find(
-        (i) => i.investorWallet === "GBIDDER_WINNER" && i.invoiceId === "inv-atomic",
+        (i) => i.investorWallet === "GBIDDER_WINNER" && i.invoiceId === "inv-atomic"
       );
       expect(winnerInv).toBeDefined();
       expect(winnerInv?.investmentAmount).toBe("150.0000");
@@ -521,7 +525,7 @@ describe("SecondaryAuctionService", () => {
           bidder: "GLATE1",
           amount: "200.0000",
           occurredAt: new Date("2026-03-01T14:00:01Z"),
-        }),
+        })
       ).rejects.toMatchObject({
         code: "AUCTION_CLOSED",
         statusCode: 400,
@@ -545,7 +549,7 @@ describe("SecondaryAuctionService", () => {
           bidder: "GLATE2",
           amount: "300.0000",
           occurredAt: new Date("2026-03-01T13:30:00Z"),
-        }),
+        })
       ).rejects.toMatchObject({
         code: "AUCTION_CLOSED",
         statusCode: 400,
@@ -644,7 +648,7 @@ describe("SecondaryAuctionService", () => {
 
       // Simulate a read-replica view that is lagging behind primary (missing latest bid GBIDDER_LATEST)
       const staleReplicaBids = primaryDs._state.bidRows.filter(
-        (b) => b.bidder !== "GBIDDER_LATEST",
+        (b) => b.bidder !== "GBIDDER_LATEST"
       );
       expect(staleReplicaBids).toHaveLength(1);
       expect(staleReplicaBids[0].bidder).toBe("GBIDDER_EARLY");
@@ -673,7 +677,7 @@ describe("SecondaryAuctionService", () => {
           bidder: "GBIDDER_RACE",
           amount: "350.0000",
           occurredAt: new Date("2026-03-01T14:02:00Z"),
-        }),
+        })
       ).rejects.toMatchObject({
         code: "AUCTION_CLOSED",
         statusCode: 400,

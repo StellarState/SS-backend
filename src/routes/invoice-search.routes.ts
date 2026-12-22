@@ -18,7 +18,10 @@ export const invoiceSearchQuerySchema = z
     status: z
       .string()
       .transform((value, ctx) => {
-        const statuses = value.split(",").map((s) => s.trim()).filter(Boolean);
+        const statuses = value
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
         if (
           statuses.length === 0 ||
           statuses.some((s) => !SEARCHABLE_STATUSES.includes(s as InvoiceStatus))
@@ -45,7 +48,10 @@ export const invoiceSearchQuerySchema = z
       value.max_amount !== undefined &&
       Number(value.min_amount) > Number(value.max_amount)
     ) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "min_amount must not exceed max_amount" });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "min_amount must not exceed max_amount",
+      });
     }
     if (value.due_before && value.due_after && value.due_after > value.due_before) {
       ctx.addIssue({
@@ -68,7 +74,7 @@ export function createInvoiceSearchHandler(searchService: InvoiceSearchService) 
         400,
         "Request validation failed.",
         "VALIDATION_ERROR",
-        parsed.error.issues.map((issue) => issue.message)
+        parsed.error.issues.map((issue) => `${issue.path.join(".") || "query"}: ${issue.message}`)
       );
     }
     const value = parsed.data;

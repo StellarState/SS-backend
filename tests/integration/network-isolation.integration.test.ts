@@ -2,7 +2,10 @@ import crypto from "crypto";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
 import { getMetadataArgsStorage } from "typeorm";
 import { AuthService } from "../../src/services/auth.service";
-import type { ChallengeRepositoryContract, UserRepositoryContract } from "../../src/services/auth.service";
+import type {
+  ChallengeRepositoryContract,
+  UserRepositoryContract,
+} from "../../src/services/auth.service";
 import { User } from "../../src/models/User.model";
 import { AuthChallenge } from "../../src/models/AuthChallenge.model";
 import { Investment } from "../../src/models/Investment.model";
@@ -43,7 +46,11 @@ class InMemoryChallengeRepository implements ChallengeRepositoryContract {
   async supersedeActive(stellarAddress: string, at: Date): Promise<number> {
     let count = 0;
     for (const challenge of this.challenges.values()) {
-      if (challenge.stellarAddress === stellarAddress && !challenge.consumedAt && challenge.expiresAt > at) {
+      if (
+        challenge.stellarAddress === stellarAddress &&
+        !challenge.consumedAt &&
+        challenge.expiresAt > at
+      ) {
         challenge.consumedAt = at;
         count++;
       }
@@ -72,7 +79,7 @@ class InMemoryChallengeRepository implements ChallengeRepositoryContract {
   async findByAddressAndNonceHash(stellarAddress: string, nonceHash: string) {
     return (
       [...this.challenges.values()].find(
-        (c) => c.stellarAddress === stellarAddress && c.nonceHash === nonceHash,
+        (c) => c.stellarAddress === stellarAddress && c.nonceHash === nonceHash
       ) ?? null
     );
   }
@@ -202,10 +209,17 @@ describe("Database-level network isolation (issue #1007)", () => {
       expiresAt: new Date(Date.now() + 60_000),
     });
 
-    const signature = keypair.sign(Buffer.from("irrelevant for this check — rejection happens before signature verification", "utf8")).toString("base64");
+    const signature = keypair
+      .sign(
+        Buffer.from(
+          "irrelevant for this check — rejection happens before signature verification",
+          "utf8"
+        )
+      )
+      .toString("base64");
 
     await expect(
-      mainnetHarness.authService.verifyChallenge({ publicKey, nonce, signature }),
+      mainnetHarness.authService.verifyChallenge({ publicKey, nonce, signature })
     ).rejects.toMatchObject({ statusCode: 401, message: "Challenge network mismatch." });
   });
 
@@ -247,14 +261,16 @@ describe("Database-level network isolation (issue #1007)", () => {
       issuedAt: new Date(testnetChallenge.issuedAt),
       expiresAt: new Date(testnetChallenge.expiresAt),
     });
-    const signature = keypair.sign(Buffer.from(testnetChallenge.message, "utf8")).toString("base64");
+    const signature = keypair
+      .sign(Buffer.from(testnetChallenge.message, "utf8"))
+      .toString("base64");
 
     await expect(
       mainnet.authService.verifyChallenge({
         publicKey,
         nonce: "shared-db-simulation",
         signature,
-      }),
+      })
     ).rejects.toMatchObject({ statusCode: 401 });
   });
 

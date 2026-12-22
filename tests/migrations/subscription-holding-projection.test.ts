@@ -19,9 +19,7 @@ describe("AddSubscriptionHoldingProjection1797620000000", () => {
     expect(sql).toMatch(/ADD COLUMN "holding_ledger" integer/);
     expect(sql).toMatch(/ADD COLUMN "holding_event_id" character varying\(128\)/);
     expect(sql).toMatch(/ADD COLUMN "holding_updated_at" TIMESTAMPTZ/);
-    expect(sql).toMatch(
-      /CHECK \(\("holding_ledger" IS NULL\) = \("holding_event_id" IS NULL\)\)/
-    );
+    expect(sql).toMatch(/CHECK \(\("holding_ledger" IS NULL\) = \("holding_event_id" IS NULL\)\)/);
   });
 
   it("reverts the columns and the constraint", async () => {

@@ -38,7 +38,10 @@ class CaptureLogger implements AppLogger {
 
 const config = { enabled: true, intervalMs: 5 * 60 * 1000, batchSize: 50 };
 
-function buildWorker(invoices: MaturedInvoice[], overrides: Partial<MaturedInvoiceRepository> = {}) {
+function buildWorker(
+  invoices: MaturedInvoice[],
+  overrides: Partial<MaturedInvoiceRepository> = {}
+) {
   const transition = { invoice: { id: "x" } } as unknown as InvoiceTransition;
   const repository: MaturedInvoiceRepository = {
     findMaturedInvoices: jest.fn().mockResolvedValue(invoices),

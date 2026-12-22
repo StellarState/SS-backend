@@ -95,7 +95,7 @@ function expandIpv6(address: string): string[] | null {
 export class WalletSessionService {
   constructor(
     private readonly store: WalletSessionStore,
-    private readonly now: () => Date = () => new Date(),
+    private readonly now: () => Date = () => new Date()
   ) {}
 
   async open(input: {

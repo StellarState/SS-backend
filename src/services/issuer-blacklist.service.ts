@@ -55,7 +55,7 @@ export class IssuerBlacklistService {
     const rows = (await this.dataSource.query(
       `SELECT is_blacklisted, reason, blacklisted_at
        FROM issuer_blacklist WHERE wallet = $1`,
-      [wallet],
+      [wallet]
     )) as BlacklistStatusRow[];
 
     let status: BlacklistStatus;
@@ -79,17 +79,17 @@ export class IssuerBlacklistService {
     if (cached) return cached;
 
     const offset = (page - 1) * pageSize;
-    const [rows, countResult] = await Promise.all([
+    const [rows, countResult] = (await Promise.all([
       this.dataSource.query(
         `SELECT wallet, reason, blacklisted_at
          FROM issuer_blacklist WHERE is_blacklisted = true
          ORDER BY blacklisted_at DESC LIMIT $1 OFFSET $2`,
-        [pageSize, offset],
+        [pageSize, offset]
       ),
       this.dataSource.query(
-        `SELECT COUNT(*) as total FROM issuer_blacklist WHERE is_blacklisted = true`,
+        `SELECT COUNT(*) as total FROM issuer_blacklist WHERE is_blacklisted = true`
       ),
-    ]) as [BlacklistedIssuerRow[], BlacklistCountRow[]];
+    ])) as [BlacklistedIssuerRow[], BlacklistCountRow[]];
 
     const result: BlacklistPage = {
       issuers: rows.map((row) => ({

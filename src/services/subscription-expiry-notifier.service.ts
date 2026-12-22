@@ -165,7 +165,8 @@ export class SubscriptionExpiryNotifierService {
     this.creatorKeyRepository = deps.creatorKeyRepository;
     this.userRepository = deps.userRepository;
     this.dedupeStore = deps.dedupeStore ?? new InMemorySubscriptionDedupeStore();
-    this.ledgersPerDay = deps.ledgersPerDay && deps.ledgersPerDay > 0 ? deps.ledgersPerDay : LEDGERS_PER_DAY;
+    this.ledgersPerDay =
+      deps.ledgersPerDay && deps.ledgersPerDay > 0 ? deps.ledgersPerDay : LEDGERS_PER_DAY;
     this.now = deps.now ?? (() => new Date());
     this.logger = deps.logger ?? globalLogger;
   }
@@ -177,7 +178,10 @@ export class SubscriptionExpiryNotifierService {
   async checkSubscription(candidate: SubscriptionCandidate): Promise<SubscriptionCheckResult> {
     const now = this.now();
     const keyName = await this.resolveKeyName(candidate);
-    const { expiryDate, window, hoursRemaining, daysRemaining } = this.calculateExpiryWindow(candidate, now);
+    const { expiryDate, window, hoursRemaining, daysRemaining } = this.calculateExpiryWindow(
+      candidate,
+      now
+    );
 
     if (hoursRemaining <= 0) {
       this.logger.debug("Subscription already expired; skipping approaching expiry warning", {
@@ -386,7 +390,10 @@ export class SubscriptionExpiryNotifierService {
     const list =
       candidates ??
       (this.subscriptionSource
-        ? await this.subscriptionSource.findExpiringCandidates({ withinDays: 7, currentDate: this.now() })
+        ? await this.subscriptionSource.findExpiringCandidates({
+            withinDays: 7,
+            currentDate: this.now(),
+          })
         : []);
 
     const results: SubscriptionCheckResult[] = [];
@@ -478,7 +485,10 @@ export class SubscriptionExpiryNotifierService {
     let daysRemaining = 0;
 
     if (candidate.expiryDate) {
-      expiryDate = candidate.expiryDate instanceof Date ? candidate.expiryDate : new Date(candidate.expiryDate);
+      expiryDate =
+        candidate.expiryDate instanceof Date
+          ? candidate.expiryDate
+          : new Date(candidate.expiryDate);
       const diffMs = expiryDate.getTime() - now.getTime();
       hoursRemaining = diffMs / MS_PER_HOUR;
       daysRemaining = diffMs / MS_PER_DAY;
@@ -510,7 +520,11 @@ export class SubscriptionExpiryNotifierService {
     minHolding: Decimal;
   }> {
     // Explicit override flags
-    if (candidate.meetsMinimumHolding === true || candidate.hasToppedUp === true || candidate.toppedUp === true) {
+    if (
+      candidate.meetsMinimumHolding === true ||
+      candidate.hasToppedUp === true ||
+      candidate.toppedUp === true
+    ) {
       const min = this.toDecimal(candidate.minHolding ?? candidate.minBalance ?? "0");
       const bal = this.toDecimal(candidate.currentBalance ?? candidate.balance ?? min);
       return { meetsHolding: true, currentBalance: bal, minHolding: min };
@@ -647,7 +661,8 @@ export class SubscriptionExpiryNotifierService {
       if (value === null || value === undefined) return new Decimal(0);
       if (value instanceof Decimal) return value;
       if (typeof value === "bigint") return new Decimal(value.toString());
-      if (typeof value === "number") return Number.isFinite(value) ? new Decimal(value) : new Decimal(0);
+      if (typeof value === "number")
+        return Number.isFinite(value) ? new Decimal(value) : new Decimal(0);
       return new Decimal(String(value).trim() || "0");
     } catch {
       return new Decimal(0);

@@ -13,10 +13,7 @@ import {
   readEventString,
   type ContractEventHandler,
 } from "./contract-event-bus.service";
-import {
-  logKeyMergeProposalExpired,
-  logKeyMergeExpirySkipped,
-} from "../lib/key-merge-expiry-log";
+import { logKeyMergeProposalExpired, logKeyMergeExpirySkipped } from "../lib/key-merge-expiry-log";
 import { logger as defaultLogger, type AppLogger } from "../observability/logger";
 import { NotificationType } from "../types/enums";
 import type { NotificationService } from "./notification.service";
@@ -40,6 +37,7 @@ export interface KeyMergeProposalInput {
   votingDeadline?: Date | null;
   timelockExpiry?: Date | null;
   proposedAt: Date;
+  expiresAt?: Date | null;
   proposalTxHash?: string | null;
   ledgerSequence?: string | null;
 }
@@ -102,10 +100,7 @@ export interface KeyMergeProposalRepositoryContract {
    * Returns true when this call made the transition, false when the row was
    * already non-pending (i.e. a concurrent worker or on-chain event got there first).
    */
-  expireProposal(input: {
-    proposalId: string;
-    expiredAt: Date;
-  }): Promise<boolean>;
+  expireProposal(input: { proposalId: string; expiredAt: Date }): Promise<boolean>;
 }
 
 export interface KeyMergeProposalView {
@@ -175,9 +170,7 @@ export class KeyMergeProposalService implements ContractEventHandler {
   private readonly now: () => Date;
   private readonly logger: AppLogger;
   private readonly notificationService?: NotificationService;
-  private readonly expiryConfig: NonNullable<
-    KeyMergeProposalServiceDependencies["expiryConfig"]
-  >;
+  private readonly expiryConfig: NonNullable<KeyMergeProposalServiceDependencies["expiryConfig"]>;
 
   constructor({
     keyMergeProposalRepository,
@@ -305,9 +298,11 @@ export class KeyMergeProposalService implements ContractEventHandler {
       readEventString(
         event,
         ["key_id", "keyId", "target_key_id", "targetKeyId", "creator_key_id"],
-        1
+        { topicIndex: 1 }
       ) ?? event.contractId;
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 2);
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 2,
+    });
     if (!keyId || !proposalId) return;
 
     const conversionRatioNum = readEventNumber(event, [
@@ -349,7 +344,8 @@ export class KeyMergeProposalService implements ContractEventHandler {
       keyId,
       proposalId,
       contractAddress:
-        readEventString(event, ["contract_address", "contractAddress"], 3) ?? event.contractId,
+        readEventString(event, ["contract_address", "contractAddress"], { topicIndex: 3 }) ??
+        event.contractId,
       sourceKeyId,
       targetKeyId,
       sourceContractAddress: readEventString(event, [
@@ -373,11 +369,13 @@ export class KeyMergeProposalService implements ContractEventHandler {
   }
 
   private async recordVote(event: DecodedSorobanEvent): Promise<void> {
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 1);
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 1,
+    });
     const voterAddress = readEventString(
       event,
       ["voter", "voter_address", "voterAddress", "holder", "holder_address", "holderAddress"],
-      2
+      { topicIndex: 2 }
     );
     if (!proposalId || !voterAddress) return;
 
@@ -448,7 +446,9 @@ export class KeyMergeProposalService implements ContractEventHandler {
   }
 
   private async recordExecution(event: DecodedSorobanEvent): Promise<void> {
-    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], 1);
+    const proposalId = readEventString(event, ["proposal_id", "proposalId", "id"], {
+      topicIndex: 1,
+    });
     if (!proposalId) return;
 
     const totalKeysNum = readEventNumber(event, [
@@ -579,7 +579,7 @@ export class KeyMergeProposalService implements ContractEventHandler {
         }
 
         // Determine which deadline was exceeded for the audit log.
-        const deadlineKind = this.resolveDeadlineKind(proposal, asOf, gracePeriodMs);
+        const deadlineKind = this.resolveDeadlineKind(proposal, asOf);
         const deadlineAt = this.resolveDeadlineAt(proposal, deadlineKind, gracePeriodMs);
 
         logKeyMergeProposalExpired(this.logger, {
@@ -642,7 +642,8 @@ export class KeyMergeProposalService implements ContractEventHandler {
     const created = await this.repository.recordProposal({
       ...input.newProposalInput,
       // expiresAt is set by the service layer, not the caller
-    } as KeyMergeProposalInput);
+      expiresAt,
+    });
 
     if (!created) {
       throw new HttpError(500, "Failed to create renewal proposal.");
@@ -653,8 +654,7 @@ export class KeyMergeProposalService implements ContractEventHandler {
 
   private resolveDeadlineKind(
     proposal: KeyMergeProposal,
-    asOf: Date,
-    gracePeriodMs: number
+    asOf: Date
   ): "proposal_timeout" | "voting_deadline" {
     // If the backend expires_at is set and has passed, that takes precedence.
     if (proposal.expiresAt && proposal.expiresAt <= asOf) {

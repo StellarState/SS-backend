@@ -171,6 +171,118 @@
     "matchedMiddleware": []
   },
   {
+    "file": "src/routes/admin/fraud-reports.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/fraud-reports.routes.ts",
+    "method": "GET",
+    "path": "/:reportId/history",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "GET",
+    "path": "/dividend-cycles/:contractId/:cycleId/freeze",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "GET",
+    "path": "/payout-addresses/:wallet",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "GET",
+    "path": "/payout-addresses/users/:userId/history",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "GET",
+    "path": "/suspension-appeals",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "GET",
+    "path": "/suspension-appeals/users/:userId",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/dividend-cycles/:contractId/:cycleId/freeze",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/dividend-cycles/:contractId/:cycleId/thaw",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/payout-addresses/:id/approve",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/payout-addresses/:id/revoke",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/suspension-appeals/:id/decision",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/governance.routes.ts",
+    "method": "POST",
+    "path": "/suspension-appeals/:id/review",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/indexer-control.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/indexer-control.routes.ts",
+    "method": "POST",
+    "path": "/pause",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/indexer-control.routes.ts",
+    "method": "POST",
+    "path": "/resume",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
     "file": "src/routes/admin/investment-eligibility.routes.ts",
     "method": "GET",
     "path": "/investments/:investmentId/eligibility-evidence",
@@ -207,8 +319,29 @@
   },
   {
     "file": "src/routes/admin/pool-rebalances.routes.ts",
+    "method": "GET",
+    "path": "/:poolId/rebalances/intents",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/pool-rebalances.routes.ts",
+    "method": "GET",
+    "path": "/:poolId/rebalances/intents/:intentId",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/pool-rebalances.routes.ts",
     "method": "POST",
     "path": "/:poolId/rebalances/:rebalanceId/execute",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/revenue-anomalies.routes.ts",
+    "method": "GET",
+    "path": "/",
     "classification": "admin",
     "matchedMiddleware": []
   },
@@ -279,6 +412,27 @@
     "file": "src/routes/admin/waitlist.routes.ts",
     "method": "POST",
     "path": "/bulk-approve",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/worker-health.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/worker-health.routes.ts",
+    "method": "GET",
+    "path": "/horizon-cursors",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/worker-health.routes.ts",
+    "method": "POST",
+    "path": "/horizon-cursors/:streamKey/release",
     "classification": "admin",
     "matchedMiddleware": []
   },
@@ -648,6 +802,34 @@
     "method": "GET",
     "path": "/rates/:pair",
     "classification": "anonymous",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/governance.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/governance.routes.ts",
+    "method": "GET",
+    "path": "/mine",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/governance.routes.ts",
+    "method": "POST",
+    "path": "/",
+    "classification": "authenticated",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/governance.routes.ts",
+    "method": "POST",
+    "path": "/",
+    "classification": "authenticated",
     "matchedMiddleware": []
   },
   {

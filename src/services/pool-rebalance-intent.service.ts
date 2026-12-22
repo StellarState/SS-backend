@@ -1,4 +1,4 @@
-import type { DataSource, EntityManager } from "typeorm";
+import type { DataSource, FindOptionsWhere } from "typeorm";
 import { PoolRebalance } from "../models/PoolRebalance.model";
 import {
   PoolRebalanceIntent,
@@ -175,7 +175,7 @@ export class PoolRebalanceIntentService {
     const limit = Math.min(100, Math.max(1, options.limit ?? 20));
     const repo = this.dataSource.getRepository(PoolRebalanceIntent);
 
-    const where: Partial<PoolRebalanceIntent> = {};
+    const where: FindOptionsWhere<PoolRebalanceIntent> = {};
     if (options.poolId) where.poolId = options.poolId;
     if (options.status) where.status = options.status;
 
@@ -213,11 +213,7 @@ export class PoolRebalanceIntentService {
         where: { id: input.rebalanceId, poolId: input.poolId },
       });
       if (!rebalance) {
-        throw new ServiceError(
-          "REBALANCE_NOT_FOUND",
-          "Source rebalance proposal not found.",
-          404
-        );
+        throw new ServiceError("REBALANCE_NOT_FOUND", "Source rebalance proposal not found.", 404);
       }
       if (rebalance.status !== "executing") {
         throw new ServiceError(
@@ -351,7 +347,7 @@ export class PoolRebalanceIntentService {
         });
 
         await this.updateStep(step.id, { status: "submitted", txReference: result.txReference });
-        intent = await this.confirmStep(intent, { ...step, status: "submitted" as const, txReference: result.txReference }, result.txReference);
+        intent = await this.confirmStep(intent, step, result.txReference);
       } catch (err) {
         const durationMs = this.now().getTime() - startedAt;
         logRebalanceIntentFailure(this.logger, {
@@ -368,9 +364,11 @@ export class PoolRebalanceIntentService {
           errorMessage: err instanceof Error ? err.message : String(err),
         });
 
-        // Enter compensation.
+        // Enter compensation with fresh step rows so earlier confirmed steps
+        // from this attempt are included in the reversal set.
         intent = await this.updateIntent(intent.id, { status: "compensating" });
-        return this.toView(await this.compensate(intent, steps));
+        const stepsToReverse = await this.loadSteps(intent.id);
+        return this.toView(await this.compensate(intent, stepsToReverse));
       }
     }
 
@@ -411,10 +409,7 @@ export class PoolRebalanceIntentService {
     // On a resume the steps arg may already have partial reversal progress.
     // "Needs reversal" means: was submitted/confirmed but not yet reversed.
     const needsReversal = steps.filter(
-      (s) =>
-        s.status === "submitted" ||
-        s.status === "confirmed" ||
-        s.status === "reversal_failed" // retry a previously failed reversal
+      (s) => s.status === "submitted" || s.status === "confirmed" || s.status === "reversal_failed" // retry a previously failed reversal
     );
 
     logRebalanceIntentCompensationStart(this.logger, {
@@ -491,9 +486,7 @@ export class PoolRebalanceIntentService {
       ? "compensation_failed"
       : "compensated";
 
-    const reason = anyReversalFailed
-      ? "one_or_more_reversals_failed"
-      : "all_reversals_confirmed";
+    const reason = anyReversalFailed ? "one_or_more_reversals_failed" : "all_reversals_confirmed";
 
     logRebalanceIntentTerminal(this.logger, {
       intentId: intent.id,
@@ -564,10 +557,7 @@ export class PoolRebalanceIntentService {
   private async updateIntent(
     intentId: string,
     patch: Partial<
-      Pick<
-        PoolRebalanceIntent,
-        "status" | "terminalReason" | "attemptCount" | "lastAttemptedAt"
-      >
+      Pick<PoolRebalanceIntent, "status" | "terminalReason" | "attemptCount" | "lastAttemptedAt">
     >
   ): Promise<PoolRebalanceIntent> {
     const repo = this.dataSource.getRepository(PoolRebalanceIntent);

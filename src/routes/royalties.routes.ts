@@ -1,5 +1,9 @@
 import type { PayoutClaimsService } from "../services/payout-claims.service";
-import { RoyaltyStatementsService, StatementOptions, statementCsv } from "../services/royalty-statements.service";
+import {
+  RoyaltyStatementsService,
+  StatementOptions,
+  statementCsv,
+} from "../services/royalty-statements.service";
 import { Router, Response, NextFunction } from "express";
 
 import { createAuthMiddleware, requireRole } from "../middleware/auth.middleware";
@@ -20,11 +24,7 @@ export interface RoyaltiesRouterDependencies {
 const DEFAULT_TRANSFER_LIMIT = 50;
 const DEFAULT_HISTORY_LIMIT = 20;
 
-function parseBoundedInt(
-  raw: unknown,
-  fallback: number,
-  max: number
-): number {
+function parseBoundedInt(raw: unknown, fallback: number, max: number): number {
   const parsed = Number.parseInt(String(raw ?? ""), 10);
   if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
   return Math.min(parsed, max);

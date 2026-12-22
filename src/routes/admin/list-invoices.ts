@@ -14,7 +14,9 @@ export async function listInvoices(req: Request, res: Response, invoiceService: 
   try {
     const statusQuery = req.query.status as string;
     if (statusQuery && statusQuery !== "pending") {
-      return res.status(400).json({ error: "Only pending status is supported for admin review list" });
+      return res
+        .status(400)
+        .json({ error: "Only pending status is supported for admin review list" });
     }
 
     const limit = parseLimit(req);

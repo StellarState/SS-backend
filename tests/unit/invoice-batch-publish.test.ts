@@ -28,6 +28,7 @@ function draftInvoice(id: string, overrides: Partial<Invoice> = {}): Invoice {
     dueDate: futureDate(48),
     ipfsHash: "QmTestHash",
     riskScore: null,
+    uploadComplete: true,
     status: InvoiceStatus.DRAFT,
     smartContractId: null,
     createdAt: new Date(),
@@ -54,10 +55,12 @@ describe("InvoiceService.publishInvoicesBatch", () => {
   /** Stub the repository so a batched `find` resolves the requested invoice ids. */
   function stubInvoices(invoices: Invoice[]) {
     storedInvoices = invoices;
-    repository.find.mockImplementation(async ({ where }: { where: { id: { value: string[] } } }) => {
-      const ids = new Set(where.id.value);
-      return invoices.filter((invoice) => ids.has(invoice.id));
-    });
+    repository.find.mockImplementation(
+      async ({ where }: { where: { id: { value: string[] } } }) => {
+        const ids = new Set(where.id.value);
+        return invoices.filter((invoice) => ids.has(invoice.id));
+      }
+    );
   }
 
   beforeEach(() => {
@@ -79,7 +82,11 @@ describe("InvoiceService.publishInvoicesBatch", () => {
 
     dataSource = {
       transaction: jest.fn(async (work: (manager: unknown) => Promise<unknown>) => {
-        const result = await work({ save: managerSave, findOne: async (_entity: unknown, { where }: { where: { id: string } }) => storedInvoices.find((row) => row.id === where.id) ?? null });
+        const result = await work({
+          save: managerSave,
+          findOne: async (_entity: unknown, { where }: { where: { id: string } }) =>
+            storedInvoices.find((row) => row.id === where.id) ?? null,
+        });
         transactionCommitted = true;
         return result;
       }),

@@ -60,6 +60,37 @@ applied in a way this static reader can't see would not be caught.
 | PUT | `/fees` | admin |
 | GET | `/fees/history` | admin |
 
+## `src/routes/admin/fraud-reports.routes.ts`
+
+| Method | Path | Classification |
+| --- | --- | --- |
+| GET | `/` | admin |
+| GET | `/:reportId/history` | admin |
+
+## `src/routes/admin/governance.routes.ts`
+
+| Method | Path | Classification |
+| --- | --- | --- |
+| GET | `/dividend-cycles/:contractId/:cycleId/freeze` | admin |
+| POST | `/dividend-cycles/:contractId/:cycleId/freeze` | admin |
+| POST | `/dividend-cycles/:contractId/:cycleId/thaw` | admin |
+| POST | `/payout-addresses/:id/approve` | admin |
+| POST | `/payout-addresses/:id/revoke` | admin |
+| GET | `/payout-addresses/:wallet` | admin |
+| GET | `/payout-addresses/users/:userId/history` | admin |
+| GET | `/suspension-appeals` | admin |
+| POST | `/suspension-appeals/:id/decision` | admin |
+| POST | `/suspension-appeals/:id/review` | admin |
+| GET | `/suspension-appeals/users/:userId` | admin |
+
+## `src/routes/admin/indexer-control.routes.ts`
+
+| Method | Path | Classification |
+| --- | --- | --- |
+| GET | `/` | admin |
+| POST | `/pause` | admin |
+| POST | `/resume` | admin |
+
 ## `src/routes/admin/investment-eligibility.routes.ts`
 
 | Method | Path | Classification |
@@ -80,6 +111,14 @@ applied in a way this static reader can't see would not be caught.
 | --- | --- | --- |
 | POST | `/:poolId/rebalances/:rebalanceId/execute` | admin |
 | GET | `/:poolId/rebalances/dry-run` | admin |
+| GET | `/:poolId/rebalances/intents` | admin |
+| GET | `/:poolId/rebalances/intents/:intentId` | admin |
+
+## `src/routes/admin/revenue-anomalies.routes.ts`
+
+| Method | Path | Classification |
+| --- | --- | --- |
+| GET | `/` | admin |
 
 ## `src/routes/admin/royalties.routes.ts`
 
@@ -110,6 +149,14 @@ applied in a way this static reader can't see would not be caught.
 | GET | `/` | admin |
 | POST | `/:wallet/approve` | admin |
 | POST | `/bulk-approve` | admin |
+
+## `src/routes/admin/worker-health.routes.ts`
+
+| Method | Path | Classification |
+| --- | --- | --- |
+| GET | `/` | admin |
+| GET | `/horizon-cursors` | admin |
+| POST | `/horizon-cursors/:streamKey/release` | admin |
 
 ## `src/routes/auth.routes.ts`
 
@@ -194,6 +241,15 @@ applied in a way this static reader can't see would not be caught.
 | --- | --- | --- |
 | GET | `/rates` | anonymous |
 | GET | `/rates/:pair` | anonymous |
+
+## `src/routes/governance.routes.ts`
+
+| Method | Path | Classification |
+| --- | --- | --- |
+| GET | `/` | authenticated |
+| POST | `/` | authenticated |
+| POST | `/` | authenticated |
+| GET | `/mine` | authenticated |
 
 ## `src/routes/indexer-views.routes.ts`
 

@@ -43,7 +43,10 @@ function makeUser(overrides: Partial<User>): User {
 /** In-memory stand-in for the parts of DataSource the service and guard use. */
 function createFakeStore() {
   const users = new Map<string, User>([
-    ["admin-1", makeUser({ id: "admin-1", stellarAddress: ADMIN_WALLET, userType: UserType.ADMIN })],
+    [
+      "admin-1",
+      makeUser({ id: "admin-1", stellarAddress: ADMIN_WALLET, userType: UserType.ADMIN }),
+    ],
     ["user-1", makeUser({ id: "user-1", stellarAddress: USER_WALLET })],
   ]);
   const audit: UserAuditLog[] = [];
@@ -104,7 +107,9 @@ describe("admin user management", () => {
     const store = createFakeStore();
     const { app } = buildApp(store);
 
-    const res = await request(app).get("/api/v1/admin/users").set("Authorization", tokenFor(USER_WALLET));
+    const res = await request(app)
+      .get("/api/v1/admin/users")
+      .set("Authorization", tokenFor(USER_WALLET));
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe("ADMIN_REQUIRED");
@@ -133,7 +138,9 @@ describe("admin user management", () => {
     ]);
 
     // Same token as before the change, now allowed through requireAdmin.
-    const list = await request(app).get("/api/v1/admin/users").set("Authorization", tokenFor(USER_WALLET));
+    const list = await request(app)
+      .get("/api/v1/admin/users")
+      .set("Authorization", tokenFor(USER_WALLET));
     expect(list.status).not.toBe(403);
   });
 
@@ -182,7 +189,9 @@ describe("admin user management", () => {
     const { app } = buildApp(store);
     const adminToken = tokenFor(ADMIN_WALLET);
 
-    const suspend = await request(app).patch("/api/v1/admin/users/admin-1/suspend").set("Authorization", adminToken);
+    const suspend = await request(app)
+      .patch("/api/v1/admin/users/admin-1/suspend")
+      .set("Authorization", adminToken);
     const demote = await request(app)
       .patch("/api/v1/admin/users/admin-1/role")
       .set("Authorization", adminToken)
@@ -198,7 +207,9 @@ describe("admin user management", () => {
     store.users.get("user-1")!.isSuspended = true;
     const { service } = buildApp(store);
 
-    await expect(service.suspend({ id: "admin-1", stellarAddress: ADMIN_WALLET }, "user-1")).rejects.toMatchObject({
+    await expect(
+      service.suspend({ id: "admin-1", stellarAddress: ADMIN_WALLET }, "user-1")
+    ).rejects.toMatchObject({
       statusCode: 409,
       code: "USER_ALREADY_SUSPENDED",
     });
@@ -243,7 +254,11 @@ describe("admin user list", () => {
   }
 
   const rows = [1, 2, 3].map((n) =>
-    makeUser({ id: `u-${n}`, stellarAddress: `G${n}`, createdAt: new Date(`2026-01-0${n}T00:00:00Z`) })
+    makeUser({
+      id: `u-${n}`,
+      stellarAddress: `G${n}`,
+      createdAt: new Date(`2026-01-0${n}T00:00:00Z`),
+    })
   );
 
   it("filters by role and returns a cursor when more rows exist", async () => {
@@ -264,6 +279,8 @@ describe("admin user list", () => {
 
     expect(calls[0][1]).toMatchObject({ id: "u-2" });
     expect(page.nextCursor).toBeNull();
-    await expect(service.listUsers({ cursor: "!!" })).rejects.toMatchObject({ code: "INVALID_CURSOR" });
+    await expect(service.listUsers({ cursor: "!!" })).rejects.toMatchObject({
+      code: "INVALID_CURSOR",
+    });
   });
 });

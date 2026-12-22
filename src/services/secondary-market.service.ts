@@ -447,7 +447,6 @@ export class SecondaryMarketService {
         );
       }
 
-
       // Create listing
       const listing = manager.create(SecondaryListing, {
         invoiceId,

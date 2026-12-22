@@ -17,14 +17,14 @@ export class AddKycVerificationWallet1732700000000 implements MigrationInterface
           type: "varchar",
           length: "56",
           isNullable: true,
-        }),
+        })
       );
       await queryRunner.createIndex(
         "kyc_verifications",
         new TableIndex({
           name: "idx_kyc_verifications_wallet",
           columnNames: ["wallet"],
-        }),
+        })
       );
       logger.info("migration.complete", { name: MIGRATION_NAME, direction: "up" });
     } catch (error) {
@@ -38,7 +38,7 @@ export class AddKycVerificationWallet1732700000000 implements MigrationInterface
         500,
         `Migration "${MIGRATION_NAME}" failed: ${message}`,
         "MIGRATION_FAILED",
-        { name: MIGRATION_NAME },
+        { name: MIGRATION_NAME }
       );
     }
   }
@@ -60,7 +60,7 @@ export class AddKycVerificationWallet1732700000000 implements MigrationInterface
         500,
         `Migration "${MIGRATION_NAME}" failed: ${message}`,
         "MIGRATION_FAILED",
-        { name: MIGRATION_NAME },
+        { name: MIGRATION_NAME }
       );
     }
   }
