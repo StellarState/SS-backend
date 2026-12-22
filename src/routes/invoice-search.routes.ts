@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import Joi from "joi";
+import { z } from "zod";
 
 import {
   SEARCH_MAX_LIMIT,
@@ -9,42 +9,50 @@ import {
 import type { InvoiceStatus } from "../types/enums";
 import { PublicAppError } from "../utils/http-error";
 
-const AMOUNT = Joi.string().pattern(/^\d+(\.\d{1,4})?$/);
+const AMOUNT = z.string().regex(/^\d+(\.\d{1,4})?$/);
 
-export const invoiceSearchQuerySchema = Joi.object({
-  q: Joi.string().trim().max(200).allow(""),
-  /** One status or a comma-separated list; marketplace-visible statuses only. */
-  status: Joi.string()
-    .custom((value: string, helpers) => {
-      const statuses = value.split(",").map((s) => s.trim()).filter(Boolean);
-      if (
-        statuses.length === 0 ||
-        statuses.some((s) => !SEARCHABLE_STATUSES.includes(s as InvoiceStatus))
-      ) {
-        return helpers.error("any.invalid");
-      }
-      return [...new Set(statuses)];
-    })
-    .messages({ "any.invalid": `status must be one of: ${SEARCHABLE_STATUSES.join(", ")}` }),
-  min_amount: AMOUNT,
-  max_amount: AMOUNT,
-  due_before: Joi.date().iso(),
-  due_after: Joi.date().iso(),
-  cursor: Joi.string().max(512),
-  limit: Joi.number().integer().min(1).max(SEARCH_MAX_LIMIT),
-})
-  .custom((value, helpers) => {
+export const invoiceSearchQuerySchema = z
+  .object({
+    q: z.string().trim().max(200).optional(),
+    /** One status or a comma-separated list; marketplace-visible statuses only. */
+    status: z
+      .string()
+      .transform((value, ctx) => {
+        const statuses = value.split(",").map((s) => s.trim()).filter(Boolean);
+        if (
+          statuses.length === 0 ||
+          statuses.some((s) => !SEARCHABLE_STATUSES.includes(s as InvoiceStatus))
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `status must be one of: ${SEARCHABLE_STATUSES.join(", ")}`,
+          });
+          return z.NEVER;
+        }
+        return [...new Set(statuses)] as InvoiceStatus[];
+      })
+      .optional(),
+    min_amount: AMOUNT.optional(),
+    max_amount: AMOUNT.optional(),
+    due_before: z.coerce.date().optional(),
+    due_after: z.coerce.date().optional(),
+    cursor: z.string().max(512).optional(),
+    limit: z.coerce.number().int().min(1).max(SEARCH_MAX_LIMIT).optional(),
+  })
+  .superRefine((value, ctx) => {
     if (
       value.min_amount !== undefined &&
       value.max_amount !== undefined &&
       Number(value.min_amount) > Number(value.max_amount)
     ) {
-      return helpers.message({ custom: "min_amount must not exceed max_amount" });
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "min_amount must not exceed max_amount" });
     }
     if (value.due_before && value.due_after && value.due_after > value.due_before) {
-      return helpers.message({ custom: "due_after must not be later than due_before" });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "due_after must not be later than due_before",
+      });
     }
-    return value;
   });
 
 /**
@@ -54,18 +62,16 @@ export const invoiceSearchQuerySchema = Joi.object({
  */
 export function createInvoiceSearchHandler(searchService: InvoiceSearchService) {
   return async (req: Request, res: Response): Promise<void> => {
-    const { error, value } = invoiceSearchQuerySchema.validate(req.query, {
-      abortEarly: false,
-      stripUnknown: true,
-    });
-    if (error) {
+    const parsed = invoiceSearchQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
       throw new PublicAppError(
         400,
         "Request validation failed.",
         "VALIDATION_ERROR",
-        error.details.map((detail) => detail.message)
+        parsed.error.issues.map((issue) => issue.message)
       );
     }
+    const value = parsed.data;
 
     const result = await searchService.search({
       q: value.q,

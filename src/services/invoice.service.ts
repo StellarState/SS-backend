@@ -1219,6 +1219,59 @@ export class InvoiceService {
     try {
       const invoiceId = input.invoiceId?.trim();
       if (!invoiceId) {
+        throw new ServiceError("invalid_input", "Invoice id is required", 400);
+      }
+
+      const invoice = await this.invoiceRepository.findOne({
+        where: { id: invoiceId },
+      });
+
+      if (!invoice) {
+        throw new ServiceError("invoice_not_found", "Invoice not found", 404);
+      }
+
+      if (!invoice.ipfsHash) {
+        throw new ServiceError(
+          "document_not_found",
+          "This invoice does not have an attached document",
+          404
+        );
+      }
+
+      if (!input.isAdmin) {
+        // Must be an investor, or the seller who owns the invoice
+        if (input.requesterType !== UserType.INVESTOR && input.requesterType !== UserType.BOTH) {
+          if (invoice.sellerId !== input.requesterId) {
+            throw new ServiceError(
+              "unauthorized_invoice_access",
+              "You do not have permission to view this document",
+              403
+            );
+          }
+        }
+      }
+
+      // Generates the signed URL via the Pinata API and logs the attempt, throwing 503 on IPFS failure.
+      return this.ipfsService.generateSignedUrl(invoice.ipfsHash);
+    } catch (error) {
+      if (error instanceof ServiceError) throw error;
+      logger.error("Failed to get document URL", { error, invoiceId: input.invoiceId });
+      throw new ServiceError("document_url_failed", "Failed to get document URL", 500);
+    }
+  }
+
+  /**
+   * Returns an invoice document identifier after verifying access.
+   */
+  async getDocumentHash(input: {
+    invoiceId: string;
+    requesterId?: string;
+    requesterType?: string;
+    isAdmin?: boolean;
+  }): Promise<string> {
+    try {
+      const invoiceId = input.invoiceId?.trim();
+      if (!invoiceId) {
          throw new ServiceError("invalid_input", "Invoice id is required", 400);
       }
 

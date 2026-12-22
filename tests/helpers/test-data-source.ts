@@ -21,7 +21,7 @@ function patchEntityMetadataForSQLite(): () => void {
   const columns = getMetadataArgsStorage().columns;
   const originalTypes = columns.map((column) => [column, column.options.type] as const);
   for (const col of columns) {
-    if (col.options.type === "timestamptz") {
+    if (col.options.type === "timestamptz" || col.options.type === "timestamp") {
       col.options.type = "datetime" as unknown as typeof col.options.type;
     }
     if (col.options.type === "jsonb") {

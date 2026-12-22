@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { DataSource, EntityManager } from "typeorm";
+import { DataSource, EntityManager as _EntityManager } from "typeorm";
 import { Decimal } from "decimal.js";
 import { InvestmentService } from "../../src/services/investment.service";
 import { Invoice } from "../../src/models/Invoice.model";
@@ -65,7 +65,11 @@ function createSerializedFakeDataSource(invoice: Invoice) {
       return next;
     },
     getRepository: () => ({
-      findOne: jest.fn().mockResolvedValue({ walletAddress: "test", termsVersion: "1", acknowledgedAt: new Date() }),
+      findOne: jest.fn().mockResolvedValue({
+        walletAddress: "test",
+        termsVersion: "1",
+        acknowledgedAt: new Date(),
+      }),
       find: jest.fn().mockResolvedValue([]),
     }),
   } as unknown as DataSource;

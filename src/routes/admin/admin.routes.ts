@@ -9,9 +9,15 @@ import { requireAdminRole } from "@/middleware/require-admin-role.middleware";
 import type { AuthService } from "@/services/auth.service";
 import type { AclService } from "@/services/acl.service";
 import type { InvoiceService } from "@/services/invoice.service";
+import type { InvestmentService } from "@/services/investment.service";
+import { createAdminInvestmentEligibilityRouter } from "./investment-eligibility.routes";
 import type { InvestorInsightsService } from "@/services/investor-insights.service";
 import type { AdminUserService } from "@/services/admin-user.service";
 import { createAdminUsersRouter } from "./users.routes";
+import { createAdminGovernanceRouter } from "./governance.routes";
+import { DividendCycleFreezeService } from "@/services/dividend-cycle-freeze.service";
+import { IssuerSuspensionAppealService } from "@/services/issuer-suspension-appeal.service";
+import { getPayoutAddressPolicy, PayoutAddressService } from "@/services/payout-address.service";
 import type { InvoiceExtensionService } from "@/services/invoice-extension.service";
 import type { AdminMetricsService, AdminMetricsQuery } from "@/services/admin-metrics.service";
 import type { AdminSettlementService } from "@/services/admin-settlement.service";
@@ -32,16 +38,36 @@ import { createAdminAnalyticsTrendsRouter } from "./analytics-trends.routes";
 import { createAdminSettlementRouter } from "./settlement.routes";
 import { createAdminFeesRouter } from "./fees.routes";
 import { createWaitlistRouter } from "./waitlist.routes";
+import { createAdminPoolRebalancesRouter } from "./pool-rebalances.routes";
+import {
+  createPoolRebalancePlanService,
+  type PoolRebalanceExecutor,
+} from "@/services/pool-rebalance-plan.service";
+import {
+  createPoolRebalanceIntentService,
+  type PoolTransferExecutor,
+} from "@/services/pool-rebalance-intent.service";
 import { AppError, PublicAppError } from "@/utils/http-error";
 import { ServiceError } from "@/utils/service-error";
 import { logger } from "@/observability/logger";
 import type { AuthenticatedRequest } from "@/types/auth";
 import { listInvoices } from "./list-invoices";
 import { reviewInvoice } from "./review-invoice";
+import { createMaintenanceRouter } from "./maintenance.routes";
+import type { MaintenanceModeService } from "@/services/maintenance-mode.service";
 import type { WaitlistService } from "@/services/waitlist.service";
 import type { NotificationDispatcher } from "@/lib/notification-dispatcher";
 import { AuditService } from "@/services/audit.service";
 import { createAuditLogsRouter } from "./audit-logs.routes";
+import { createIndexerControlRouter } from "./indexer-control.routes";
+import type { EventIndexerService } from "@/services/stellar/event-indexer.service";
+import { createWorkerHealthRouter } from "./worker-health.routes";
+import type { WorkerHealthRegistry } from "@/observability/worker-health";
+import type { HorizonCursorHealthGuard } from "@/services/stellar/horizon-cursor-health.service";
+import { createAdminFraudReportsRouter } from "./fraud-reports.routes";
+import type { InvoiceFraudReportService } from "@/services/invoice-fraud-report.service";
+import { createAdminRevenueAnomaliesRouter } from "./revenue-anomalies.routes";
+import type { CreatorRevenueAnomalyService } from "@/services/creator-revenue-anomaly.service";
 
 export interface AdminRouterDependencies {
   dataSource: DataSource;
@@ -49,6 +75,7 @@ export interface AdminRouterDependencies {
   authService: AuthService;
   aclService?: AclService;
   invoiceService?: InvoiceService;
+  investmentService?: InvestmentService;
   investorInsightsService?: InvestorInsightsService;
   /** Optional: enables the /users management endpoints (admin JWT required). */
   adminUserService?: AdminUserService;
@@ -66,6 +93,22 @@ export interface AdminRouterDependencies {
   notificationService?: import("@/services/notification.service").NotificationService;
   notificationDispatcher?: NotificationDispatcher;
   auditService?: AuditService;
+  maintenanceMode?: MaintenanceModeService;
+  logger?: typeof logger;
+  /** Optional: submits approved pool rebalances (issue #900). Without it, execute returns 503. */
+  poolRebalanceExecutor?: PoolRebalanceExecutor;
+  /** Optional: executes individual pool transfers for atomic intents (issue #901). */
+  poolTransferExecutor?: PoolTransferExecutor;
+  /** Optional: enables /indexer pause/resume controls (issue #1013). */
+  eventIndexer?: EventIndexerService;
+  /** Optional: enables /workers/health diagnostics (issue #1010). */
+  workerHealthRegistry?: WorkerHealthRegistry;
+  /** Optional: enables Horizon pagination cursor health diagnostics (issue #888). */
+  horizonCursorHealth?: HorizonCursorHealthGuard;
+  /** Optional: enables /fraud-reports deduplicated views & aggregates (issue #890). */
+  fraudReportService?: InvoiceFraudReportService;
+  /** Optional: enables /revenue-anomalies operator diagnostics (issue #899). */
+  revenueAnomalyService?: CreatorRevenueAnomalyService;
 }
 
 interface ExtensionReviewBody {
@@ -113,6 +156,7 @@ export function createAdminRouter({
   authService,
   aclService,
   invoiceService,
+  investmentService,
   adminUserService,
   extensionService: _extensionService,
   metricsService: _metricsService,
@@ -125,6 +169,15 @@ export function createAdminRouter({
   notificationService: _notificationService,
   notificationDispatcher,
   auditService: providedAuditService,
+  maintenanceMode,
+  logger: appLogger = logger,
+  poolRebalanceExecutor,
+  poolTransferExecutor,
+  eventIndexer,
+  workerHealthRegistry,
+  horizonCursorHealth,
+  fraudReportService,
+  revenueAnomalyService,
 }: AdminRouterDependencies): Router {
   const router = Router();
   const auditService = providedAuditService ?? new AuditService(dataSource);
@@ -159,6 +212,29 @@ export function createAdminRouter({
       requireAdminRoleMiddleware(req, res, next);
     });
   });
+
+  if (maintenanceMode) {
+    router.use("/maintenance", createMaintenanceRouter(maintenanceMode, appLogger));
+  }
+
+  if (eventIndexer) {
+    router.use("/indexer", createIndexerControlRouter(eventIndexer));
+  }
+
+  if (workerHealthRegistry) {
+    router.use(
+      "/workers/health",
+      createWorkerHealthRouter(workerHealthRegistry, horizonCursorHealth)
+    );
+  }
+
+  if (fraudReportService) {
+    router.use("/fraud-reports", createAdminFraudReportsRouter(fraudReportService));
+  }
+
+  if (revenueAnomalyService) {
+    router.use("/revenue-anomalies", createAdminRevenueAnomaliesRouter(revenueAnomalyService));
+  }
 
   router.post("/approve-kyc", (req, res) => {
     approveKYC(req, res, dataSource, auditService);
@@ -249,26 +325,16 @@ export function createAdminRouter({
       const authenticateJWT = createAuthMiddleware(authService);
       const requireAdminJWT = requireAdmin(adminWallets);
 
-      router.get(
-        "/invoices",
-        authenticateJWT,
-        requireAdminJWT,
-        (req, res) => {
-          listInvoices(req, res, invoiceService);
-        }
-      );
+      router.get("/invoices", authenticateJWT, requireAdminJWT, (req, res) => {
+        listInvoices(req, res, invoiceService);
+      });
 
-      router.patch(
-        "/invoices/:invoiceId",
-        authenticateJWT,
-        requireAdminJWT,
-        (req, res) => {
-          reviewInvoice(req, res, invoiceService, invoiceEscrowContractService, async (sellerId) => {
-            const seller = await dataSource.getRepository(User).findOne({ where: { id: sellerId } });
-            return seller?.stellarAddress ?? "UNKNOWN";
-          });
-        }
-      );
+      router.patch("/invoices/:invoiceId", authenticateJWT, requireAdminJWT, (req, res) => {
+        reviewInvoice(req, res, invoiceService, invoiceEscrowContractService, async (sellerId) => {
+          const seller = await dataSource.getRepository(User).findOne({ where: { id: sellerId } });
+          return seller?.stellarAddress ?? "UNKNOWN";
+        });
+      });
     }
   }
 
@@ -278,6 +344,17 @@ export function createAdminRouter({
   }
 
   router.use("/audit-logs", createAuditLogsRouter(auditService));
+  // ---- Governance: appeals (#891), payout addresses (#894), cycle freeze (#898) ----
+  router.use(
+    "/governance",
+    createAdminGovernanceRouter({
+      dataSource,
+      authService,
+      freezeService: new DividendCycleFreezeService(dataSource),
+      appealService: new IssuerSuspensionAppealService(dataSource, _notificationService),
+      payoutAddressService: new PayoutAddressService(dataSource, getPayoutAddressPolicy()),
+    })
+  );
 
   // ---- Integration ACL projected from ACLUpdated events ----
   if (aclService) {
@@ -372,6 +449,25 @@ export function createAdminRouter({
     })
   );
 
+  // ---- Pool rebalance dry-run and snapshot-bound execution (issue #900) ----
+  // Intent/compensation visibility added in issue #901.
+  router.use(
+    "/pools",
+    lazyRouter(() => {
+      const intentService = poolTransferExecutor
+        ? createPoolRebalanceIntentService({
+            dataSource,
+            executor: poolTransferExecutor,
+            logger: appLogger,
+          })
+        : undefined;
+      return createAdminPoolRebalancesRouter(
+        createPoolRebalancePlanService(dataSource, { executor: poolRebalanceExecutor }),
+        intentService
+      );
+    })
+  );
+
   if (adminSettlementService) {
     router.use("/", createAdminSettlementRouter({ adminSettlementService, auditService }));
   }
@@ -379,6 +475,11 @@ export function createAdminRouter({
   // ---- Fee schedule management (issue #592) ----
   if (feeScheduleService) {
     router.use("/", createAdminFeesRouter(feeScheduleService, auditService));
+  }
+
+  // ---- Investment eligibility audit evidence (issue #1018) ----
+  if (investmentService) {
+    router.use("/", createAdminInvestmentEligibilityRouter({ investmentService }));
   }
 
   // ---- Waitlist management (issue #599) ----

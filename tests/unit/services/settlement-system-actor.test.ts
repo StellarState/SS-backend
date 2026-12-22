@@ -7,8 +7,8 @@ import {
 } from "../../../src/services/settlement.service";
 import { Invoice } from "../../../src/models/Invoice.model";
 import { Investment } from "../../../src/models/Investment.model";
-import { InvestorReturn } from "../../../src/models/InvestorReturn.model";
-import { SettlementRemainder } from "../../../src/models/SettlementRemainder.model";
+import { InvestorReturn as _InvestorReturn } from "../../../src/models/InvestorReturn.model";
+import { SettlementRemainder as _SettlementRemainder } from "../../../src/models/SettlementRemainder.model";
 import { User } from "../../../src/models/User.model";
 import { InvoiceStatus, InvestmentStatus } from "../../../src/types/enums";
 

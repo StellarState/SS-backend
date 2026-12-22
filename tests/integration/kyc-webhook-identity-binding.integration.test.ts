@@ -38,10 +38,19 @@ interface HistoryRecord {
 
 const WEBHOOK_SECRET = "test-kyc-webhook-secret";
 
-function signPayload(payload: Record<string, unknown>): { raw: string; signature: string } {
+/** Signs `<timestamp>.<body>`, as the timestamped KYC webhook verifier requires. */
+function signPayload(payload: Record<string, unknown>): {
+  raw: string;
+  signature: string;
+  timestamp: string;
+} {
   const raw = JSON.stringify(payload);
-  const digest = crypto.createHmac("sha256", WEBHOOK_SECRET).update(raw).digest("hex");
-  return { raw, signature: `sha256=${digest}` };
+  const timestamp = String(Date.now());
+  const digest = crypto
+    .createHmac("sha256", WEBHOOK_SECRET)
+    .update(`${timestamp}.${raw}`)
+    .digest("hex");
+  return { raw, signature: `sha256=${digest}`, timestamp };
 }
 
 function createTestHarness() {
@@ -204,7 +213,7 @@ function createTestHarness() {
 describe("KYC webhook identity binding integration", () => {
   it("rejects pairing user A with user B's verification and preserves all records", async () => {
     const { app, users, verifications, history, notificationService } = createTestHarness();
-    const { raw, signature } = signPayload({
+    const { raw, signature, timestamp } = signPayload({
       userId: "user-a",
       verificationId: "ver-b",
       status: KYCStatus.APPROVED,
@@ -214,6 +223,7 @@ describe("KYC webhook identity binding integration", () => {
       .post("/api/v1/kyc/webhook")
       .set("Content-Type", "application/json")
       .set("x-provider-signature", signature)
+      .set("x-webhook-timestamp", timestamp)
       .send(raw);
 
     expect(response.status).toBe(404);
@@ -239,7 +249,7 @@ describe("KYC webhook identity binding integration", () => {
 
   it("rejects wallet mismatch when payload wallet belongs to another user", async () => {
     const { app, users, verifications, history, notificationService } = createTestHarness();
-    const { raw, signature } = signPayload({
+    const { raw, signature, timestamp } = signPayload({
       userId: "user-a",
       verificationId: "ver-a",
       wallet: users.get("user-b")!.stellarAddress,
@@ -250,6 +260,7 @@ describe("KYC webhook identity binding integration", () => {
       .post("/api/v1/kyc/webhook")
       .set("Content-Type", "application/json")
       .set("x-provider-signature", signature)
+      .set("x-webhook-timestamp", timestamp)
       .send(raw);
 
     expect(response.status).toBe(409);
@@ -267,7 +278,7 @@ describe("KYC webhook identity binding integration", () => {
 
   it("rejects providerReference mismatch when record carries a different reference", async () => {
     const { app, users, verifications, history, notificationService } = createTestHarness();
-    const { raw, signature } = signPayload({
+    const { raw, signature, timestamp } = signPayload({
       userId: "user-a",
       verificationId: "ver-a",
       providerReference: "prov-ref-b",
@@ -278,6 +289,7 @@ describe("KYC webhook identity binding integration", () => {
       .post("/api/v1/kyc/webhook")
       .set("Content-Type", "application/json")
       .set("x-provider-signature", signature)
+      .set("x-webhook-timestamp", timestamp)
       .send(raw);
 
     expect(response.status).toBe(409);
@@ -305,6 +317,7 @@ describe("KYC webhook identity binding integration", () => {
       .post("/api/v1/kyc/webhook")
       .set("Content-Type", "application/json")
       .set("x-provider-signature", unknownUser.signature)
+      .set("x-webhook-timestamp", unknownUser.timestamp)
       .send(unknownUser.raw);
 
     expect(unknownUserRes.status).toBe(404);
@@ -318,6 +331,7 @@ describe("KYC webhook identity binding integration", () => {
       .post("/api/v1/kyc/webhook")
       .set("Content-Type", "application/json")
       .set("x-provider-signature", unknownVer.signature)
+      .set("x-webhook-timestamp", unknownVer.timestamp)
       .send(unknownVer.raw);
 
     expect(unknownVerRes.status).toBe(404);
@@ -339,6 +353,7 @@ describe("KYC webhook identity binding integration", () => {
       .post("/api/v1/kyc/webhook")
       .set("Content-Type", "application/json")
       .set("x-provider-signature", approveUserA.signature)
+      .set("x-webhook-timestamp", approveUserA.timestamp)
       .send(approveUserA.raw);
 
     expect(approveRes.status).toBe(204);
@@ -365,6 +380,7 @@ describe("KYC webhook identity binding integration", () => {
       .post("/api/v1/kyc/webhook")
       .set("Content-Type", "application/json")
       .set("x-provider-signature", rejectUserB.signature)
+      .set("x-webhook-timestamp", rejectUserB.timestamp)
       .send(rejectUserB.raw);
 
     expect(rejectRes.status).toBe(204);

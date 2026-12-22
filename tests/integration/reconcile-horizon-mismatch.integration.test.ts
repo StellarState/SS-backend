@@ -19,6 +19,7 @@ import {
 import { ReconcilePendingStellarStateWorker } from "../../src/workers/reconcile-pending-stellar-state.worker";
 import { VerifyPaymentService } from "../../src/services/stellar/verify-payment.service";
 import { logger } from "../../src/observability/logger";
+import { createInvestmentFundingMemo } from "../../src/utils/stellar-memo";
 
 /**
  * Integration coverage for issue #221: Horizon reconciliation must detect and
@@ -53,6 +54,11 @@ describe("Horizon Reconciliation Worker Integration Test - mismatch handling", (
       retryAttempts: 3,
       retryBaseDelayMs: 100,
     },
+  };
+
+  const horizonSuccess = (fundingInvestment: Investment) => {
+    const memo = createInvestmentFundingMemo(fundingInvestment.invoiceId, fundingInvestment.id);
+    return { successful: true, memo_type: memo.type, memo: memo.value };
   };
 
   beforeAll(async () => {
@@ -219,7 +225,7 @@ describe("Horizon Reconciliation Worker Integration Test - mismatch handling", (
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
-          json: async () => ({ successful: true }),
+          json: async () => horizonSuccess(investment),
         })
         .mockResolvedValueOnce({
           ok: true,
@@ -268,7 +274,7 @@ describe("Horizon Reconciliation Worker Integration Test - mismatch handling", (
       }
 
       const investmentRepository = dataSource.getRepository(Investment);
-      await investmentRepository.save(
+      const investment = await investmentRepository.save(
         investmentRepository.create({
           invoiceId: invoice.id,
           investorId: investor.id,
@@ -307,7 +313,7 @@ describe("Horizon Reconciliation Worker Integration Test - mismatch handling", (
           .mockResolvedValueOnce({
             ok: true,
             status: 200,
-            json: async () => ({ successful: true }),
+            json: async () => horizonSuccess(investment),
           })
           .mockResolvedValueOnce({
             ok: true,
@@ -330,13 +336,9 @@ describe("Horizon Reconciliation Worker Integration Test - mismatch handling", (
         sleep: async () => undefined,
       });
 
-      const investment = await investmentRepository.findOne({
-        where: { transactionHash: "test-tx-amount-mismatch-direct" },
-      });
-
       await expect(
         paymentVerifier.verifyPayment({
-          investmentId: investment!.id,
+          investmentId: investment.id,
           stellarTxHash: "test-tx-amount-mismatch-direct",
         })
       ).rejects.toMatchObject({
@@ -371,7 +373,7 @@ describe("Horizon Reconciliation Worker Integration Test - mismatch handling", (
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
-          json: async () => ({ successful: true }),
+          json: async () => horizonSuccess(investment),
         })
         .mockResolvedValueOnce({
           ok: true,
@@ -435,7 +437,7 @@ describe("Horizon Reconciliation Worker Integration Test - mismatch handling", (
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
-          json: async () => ({ successful: true }),
+          json: async () => horizonSuccess(investment),
         })
         .mockResolvedValueOnce({
           ok: true,
@@ -518,7 +520,11 @@ describe("Horizon Reconciliation Worker Integration Test - mismatch handling", (
               }),
             };
           }
-          return { ok: true, status: 200, json: async () => ({ successful: true }) };
+          return {
+            ok: true,
+            status: 200,
+            json: async () => horizonSuccess(mismatchedInvestment),
+          };
         }
 
         if (url.includes("test-tx-mismatch-then-valid-good")) {
@@ -543,7 +549,11 @@ describe("Horizon Reconciliation Worker Integration Test - mismatch handling", (
               }),
             };
           }
-          return { ok: true, status: 200, json: async () => ({ successful: true }) };
+          return {
+            ok: true,
+            status: 200,
+            json: async () => horizonSuccess(validInvestment),
+          };
         }
 
         throw new Error(`Unexpected Horizon request in test: ${url}`);

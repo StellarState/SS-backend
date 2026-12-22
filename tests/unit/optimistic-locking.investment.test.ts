@@ -3,9 +3,14 @@ import { DataSource } from "typeorm";
 import { Invoice } from "../../src/models/Invoice.model";
 import { Investment } from "../../src/models/Investment.model";
 import { User } from "../../src/models/User.model";
-import { InvoiceStatus, InvestmentStatus, UserType, KYCStatus } from "../../src/types/enums";
+import {
+  InvoiceStatus,
+  InvestmentStatus,
+  UserType as _UserType,
+  KYCStatus as _KYCStatus,
+} from "../../src/types/enums";
 import { InvestmentService } from "../../src/services/investment.service";
-import { ServiceError } from "../../src/utils/service-error";
+import { ServiceError as _ServiceError } from "../../src/utils/service-error";
 import { createInvestmentService } from "../../src/services/investment.service";
 import Decimal from "decimal.js";
 
@@ -21,78 +26,93 @@ describe("Investment optimistic locking concurrency (issue #143)", () => {
   const netAmount = "10000.0000";
   const faceAmount = "10000.0000";
 
-  const createMockInvoice = (version = 1): Invoice => ({
-    id: invoiceId,
-    sellerId,
-    invoiceNumber: "INV-001",
-    customerName: "Test Customer",
-    amount: faceAmount,
-    discountRate: "0.00",
-    netAmount,
-    dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-    ipfsHash: "QmTest",
-    riskScore: null,
-    status: InvoiceStatus.PUBLISHED,
-    smartContractId: null,
-    rejectionReason: null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    deletedAt: null,
-    version,
-    seller: {} as User,
-    investments: [],
-    transactions: [],
-  } as unknown as Invoice);
+  const createMockInvoice = (version = 1): Invoice =>
+    ({
+      id: invoiceId,
+      sellerId,
+      invoiceNumber: "INV-001",
+      customerName: "Test Customer",
+      amount: faceAmount,
+      discountRate: "0.00",
+      netAmount,
+      dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      ipfsHash: "QmTest",
+      riskScore: null,
+      status: InvoiceStatus.PUBLISHED,
+      smartContractId: null,
+      rejectionReason: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      deletedAt: null,
+      version,
+      seller: {} as User,
+      investments: [],
+      transactions: [],
+    }) as unknown as Invoice;
 
-  const createMockInvestment = (overrides: Partial<Investment> = {}): Investment => ({
-    id: `inv-${crypto.randomUUID()}`,
-    invoiceId,
-    investorId: `investor-${crypto.randomUUID()}`,
-    investmentAmount: "1000.0000",
-    expectedReturn: "1000.0000",
-    actualReturn: null,
-    status: InvestmentStatus.PENDING,
-    transactionHash: null,
-    stellarOperationIndex: null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    deletedAt: null,
-    version: 1,
-    invoice: {} as unknown as Invoice,
-    investor: {} as unknown as User,
-    transactions: [],
-    ...overrides,
-  } as unknown as Investment);
+  const _createMockInvestment = (overrides: Partial<Investment> = {}): Investment =>
+    ({
+      id: `inv-${crypto.randomUUID()}`,
+      invoiceId,
+      investorId: `investor-${crypto.randomUUID()}`,
+      investmentAmount: "1000.0000",
+      expectedReturn: "1000.0000",
+      actualReturn: null,
+      status: InvestmentStatus.PENDING,
+      transactionHash: null,
+      stellarOperationIndex: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      deletedAt: null,
+      version: 1,
+      invoice: {} as unknown as Invoice,
+      investor: {} as unknown as User,
+      transactions: [],
+      ...overrides,
+    }) as unknown as Investment;
 
   beforeEach(() => {
     const invoices = new Map<string, Invoice>();
     const investments = new Map<string, Investment>();
 
     mockInvoiceRepository = {
-      findOne: jest.fn().mockImplementation(async () => invoices.get(invoiceId) ?? createMockInvoice()),
+      findOne: jest
+        .fn()
+        .mockImplementation(async () => invoices.get(invoiceId) ?? createMockInvoice()),
       save: jest.fn().mockImplementation(async (invoice: Invoice) => {
-        invoices.set(invoice.id, { ...invoice, version: (invoice.version ?? 1) + 1 } as unknown as Invoice);
+        invoices.set(invoice.id, {
+          ...invoice,
+          version: (invoice.version ?? 1) + 1,
+        } as unknown as Invoice);
         return invoices.get(invoice.id)!;
       }),
       createQueryBuilder: jest.fn().mockReturnValue({
         setLock: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
-        getOne: jest.fn().mockImplementation(async () => invoices.get(invoiceId) ?? createMockInvoice()),
+        getOne: jest
+          .fn()
+          .mockImplementation(async () => invoices.get(invoiceId) ?? createMockInvoice()),
       }),
     };
 
     mockInvestmentRepository = {
       find: jest.fn().mockImplementation(async () => Array.from(investments.values())),
       save: jest.fn().mockImplementation(async (investment: Investment) => {
-        investments.set(investment.id, { ...investment, version: (investment.version ?? 1) + 1 } as unknown as Investment);
+        investments.set(investment.id, {
+          ...investment,
+          version: (investment.version ?? 1) + 1,
+        } as unknown as Investment);
         return investments.get(investment.id)!;
       }),
-      create: jest.fn().mockImplementation((data: Partial<Investment>) => ({
-        id: `inv-${crypto.randomUUID()}`,
-        status: InvestmentStatus.PENDING,
-        createdAt: new Date(),
-        ...data,
-      } as unknown as Investment)),
+      create: jest.fn().mockImplementation(
+        (data: Partial<Investment>) =>
+          ({
+            id: `inv-${crypto.randomUUID()}`,
+            status: InvestmentStatus.PENDING,
+            createdAt: new Date(),
+            ...data,
+          }) as unknown as Investment
+      ),
       createQueryBuilder: jest.fn().mockReturnValue({
         leftJoinAndSelect: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
@@ -154,7 +174,11 @@ describe("Investment optimistic locking concurrency (issue #143)", () => {
         if (entity === Investment) return mockInvestmentRepository;
         if (entity?.name === "InvestorAcknowledgement") {
           return {
-            findOne: jest.fn().mockResolvedValue({ walletAddress: "test", termsVersion: "1", acknowledgedAt: new Date() }),
+            findOne: jest.fn().mockResolvedValue({
+              walletAddress: "test",
+              termsVersion: "1",
+              acknowledgedAt: new Date(),
+            }),
             find: jest.fn().mockResolvedValue([]),
           };
         }
@@ -171,7 +195,7 @@ describe("Investment optimistic locking concurrency (issue #143)", () => {
   it("handles 10 concurrent investment requests without over-subscription", async () => {
     const investorCount = 10;
     const investmentAmount = "1000.0000";
-    const expectedTotal = new Decimal(investmentAmount).times(investorCount).toFixed(4);
+    const _expectedTotal = new Decimal(investmentAmount).times(investorCount).toFixed(4);
 
     const results: Array<{ success: boolean; error?: string }> = [];
 

@@ -20,6 +20,7 @@ import {
 import { ReconcilePendingStellarStateWorker } from "../../src/workers/reconcile-pending-stellar-state.worker";
 import { VerifyPaymentService } from "../../src/services/stellar/verify-payment.service";
 import { logger } from "../../src/observability/logger";
+import { createInvestmentFundingMemo } from "../../src/utils/stellar-memo";
 
 describe("Horizon Reconciliation Worker Integration Test", () => {
   let dataSource: DataSource;
@@ -46,6 +47,11 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
       retryAttempts: 3,
       retryBaseDelayMs: 100,
     },
+  };
+
+  const horizonSuccess = (fundingInvestment: Investment) => {
+    const memo = createInvestmentFundingMemo(fundingInvestment.invoiceId, fundingInvestment.id);
+    return { successful: true, memo_type: memo.type, memo: memo.value };
   };
 
   beforeAll(async () => {
@@ -213,7 +219,7 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
-          json: async () => ({ successful: true }),
+          json: async () => horizonSuccess(investment),
         })
         .mockResolvedValueOnce({
           ok: true,
@@ -336,7 +342,11 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: async () => ({ successful: false }),
+        json: async () => ({
+          successful: false,
+          memo_type: "hash",
+          memo: createInvestmentFundingMemo(invoice.id, investment.id).value,
+        }),
       });
 
       // Run reconciliation cycle
@@ -386,7 +396,7 @@ describe("Horizon Reconciliation Worker Integration Test", () => {
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
-          json: async () => ({ successful: true }),
+          json: async () => horizonSuccess(_investment),
         })
         .mockResolvedValueOnce({
           ok: true,

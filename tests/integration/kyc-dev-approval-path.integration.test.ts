@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { KYCStatus, InvoiceStatus } from "../../src/types/enums";
+import { KYCStatus, InvoiceStatus as _InvoiceStatus } from "../../src/types/enums";
 import { requireKYC } from "../../src/middleware/auth.middleware";
 import type { AuthenticatedRequest } from "../../src/types/auth";
 
@@ -14,7 +14,7 @@ function createMockContext() {
   let statusCode = 0;
   let errorMessage = "";
 
-  const res = {} as any;
+  const _res = {} as any;
 
   const next = (error?: any) => {
     if (error) {

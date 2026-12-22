@@ -118,7 +118,7 @@ describe("Notifications Endpoint (Issue #458)", () => {
     const kycRepo = dataSource.getRepository(KycEvent);
     const investRepo = dataSource.getRepository(InvestmentEvent);
     const settleRepo = dataSource.getRepository(SettlementEvent);
-    const notifRepo = dataSource.getRepository(Notification);
+    const _notifRepo = dataSource.getRepository(Notification);
 
     const now = Date.now();
 

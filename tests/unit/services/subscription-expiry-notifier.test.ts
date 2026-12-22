@@ -1,8 +1,8 @@
-import Decimal from "decimal.js";
+import _Decimal from "decimal.js";
 import {
-  SubscriptionExpiryNotifierService,
+  SubscriptionExpiryNotifierService as _SubscriptionExpiryNotifierService,
   createSubscriptionExpiryNotifierService,
-  InMemorySubscriptionDedupeStore,
+  InMemorySubscriptionDedupeStore as _InMemorySubscriptionDedupeStore,
   type SubscriptionCandidate,
   type SubscriptionNotificationSink,
 } from "../../../src/services/subscription-expiry-notifier.service";
@@ -33,7 +33,9 @@ function createMockNotificationSink(): {
   const sink: SubscriptionNotificationSink = {
     async createNotification(userId, type, title, message, data, dedupeKey) {
       if (dedupeKey && dedupeMap.has(dedupeKey)) {
-        throw new Error(`duplicate key value violates unique constraint "uq_notifications_dedupe_key"`);
+        throw new Error(
+          `duplicate key value violates unique constraint "uq_notifications_dedupe_key"`
+        );
       }
       const record: SentNotification = {
         userId,

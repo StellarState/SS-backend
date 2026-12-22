@@ -106,8 +106,8 @@ function toNum(val: unknown): number {
  * Test timeout configuration with exponential backoff for retries.
  * Prevents cascading timeouts in slow CI/CD environments.
  */
-const TEST_TIMEOUT_MS = 30000;
-const REQUEST_TIMEOUT_MS = 5000;
+const _TEST_TIMEOUT_MS = 30000;
+const _REQUEST_TIMEOUT_MS = 5000;
 const RETRY_MAX_ATTEMPTS = 3;
 const RETRY_BACKOFF_MS = 1000;
 
@@ -156,7 +156,7 @@ async function withErrorContext<T>(
  * Retry operation with exponential backoff.
  * Resilience against transient failures in database or network operations.
  */
-async function withRetry<T>(
+async function _withRetry<T>(
   operation: () => Promise<T>,
   contextName: string,
   maxAttempts: number = RETRY_MAX_ATTEMPTS
@@ -171,9 +171,12 @@ async function withRetry<T>(
 
       if (attempt < maxAttempts) {
         const backoffMs = RETRY_BACKOFF_MS * Math.pow(2, attempt - 1);
-        logger.warn(`${contextName} attempt ${attempt}/${maxAttempts} failed, retrying in ${backoffMs}ms`, {
-          error: lastError.message,
-        });
+        logger.warn(
+          `${contextName} attempt ${attempt}/${maxAttempts} failed, retrying in ${backoffMs}ms`,
+          {
+            error: lastError.message,
+          }
+        );
         await new Promise((resolve) => setTimeout(resolve, backoffMs));
       }
     }
@@ -392,12 +395,12 @@ describe("E2E: Complete Invoice Financing Flow", () => {
           SecondaryListing,
           Watchlist,
           InvoiceStatusHistory,
-            InvestorReturn,
-            SettlementRemainder,
-            InvestorAcknowledgement,
-            // auth/verify records a session per issued token (#919).
-            WalletSession,
-          ],
+          InvestorReturn,
+          SettlementRemainder,
+          InvestorAcknowledgement,
+          // auth/verify records a session per issued token (#919).
+          WalletSession,
+        ],
       });
 
       await dataSource.initialize();

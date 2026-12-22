@@ -135,4 +135,40 @@ describe("TypeOrmNotificationJobStore", () => {
     expect(await store.pruneDeadLetters(new Date(claimedAt.getTime() + 1))).toBe(1);
     expect(await store.countActive()).toBe(0);
   });
+
+  it("reports queue depth and oldest-pending age across pending, processing and dead jobs (#1011)", async () => {
+    const now = new Date("2026-01-01T00:00:00.000Z");
+
+    await store.create({ eventId: "evt-pending-old", event, nextAttemptAt: new Date(now.getTime() - 120_000) });
+    await store.create({ eventId: "evt-pending-new", event, nextAttemptAt: new Date(now.getTime() - 10_000) });
+
+    const empty = await store.getQueueStats(now);
+    expect(empty).toEqual({
+      pending: 2,
+      processing: 0,
+      dead: 0,
+      oldestPendingAgeSeconds: 120,
+    });
+
+    await store.claimDue({ workerId: "w", now, limit: 1, leaseMs: 60_000 });
+    const afterClaim = await store.getQueueStats(now);
+    expect(afterClaim.pending).toBe(1);
+    expect(afterClaim.processing).toBe(1);
+    // The remaining pending job is the newer one, now 10s old.
+    expect(afterClaim.oldestPendingAgeSeconds).toBe(10);
+
+    await store.markDead("evt-pending-old", "w", 3, "boom", now);
+    const afterDead = await store.getQueueStats(now);
+    expect(afterDead).toEqual({
+      pending: 1,
+      processing: 0,
+      dead: 1,
+      oldestPendingAgeSeconds: 10,
+    });
+  });
+
+  it("reports a null oldest-pending age when no job is waiting", async () => {
+    const stats = await store.getQueueStats(new Date());
+    expect(stats).toEqual({ pending: 0, processing: 0, dead: 0, oldestPendingAgeSeconds: null });
+  });
 });

@@ -14,6 +14,7 @@ import type { Investment } from "./Investment.model";
 import type { Invoice } from "./Invoice.model";
 import { AppError } from "../utils/http-error";
 import { logger } from "../observability/logger";
+import type { StellarMemoType } from "../utils/stellar-memo";
 
 @Entity("transactions")
 @Index("idx_transactions_status_type_timestamp", ["status", "type", "timestamp"])
@@ -21,6 +22,7 @@ import { logger } from "../observability/logger";
 @Index("idx_transactions_user_status_timestamp", ["userId", "status", "timestamp"])
 @Index("idx_transactions_investment_status", ["investmentId", "status"])
 @Index("idx_transactions_invoice_status", ["invoiceId", "status"])
+@Index("uq_transactions_stellar_memo", ["stellarMemo"], { unique: true })
 export class Transaction {
   @PrimaryGeneratedColumn("uuid")
   id!: string;
@@ -53,6 +55,12 @@ export class Transaction {
 
   @Column({ name: "stellar_operation_index", type: "integer", nullable: true })
   stellarOperationIndex!: number | null;
+
+  @Column({ name: "stellar_memo_type", type: "varchar", length: 8, nullable: true })
+  stellarMemoType!: StellarMemoType | null;
+
+  @Column({ name: "stellar_memo", type: "varchar", length: 64, nullable: true })
+  stellarMemo!: string | null;
 
   @Column({
     type: "enum",

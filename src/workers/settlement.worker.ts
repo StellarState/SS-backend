@@ -8,6 +8,7 @@ import { logger } from "../observability/logger";
 export interface SettlementWorkerDependencies {
   dataSource: DataSource;
   settlementService: SettlementService;
+  isMaintenanceMode?: () => boolean;
 }
 
 export class SettlementWorker {
@@ -27,6 +28,11 @@ export class SettlementWorker {
     }
 
     this.cronJob = cron.schedule(cronExpression, async () => {
+      if (this.dependencies.isMaintenanceMode?.()) {
+        logger.info("Skipping settlement worker cycle during maintenance mode");
+        return;
+      }
+
       if (this.isRunning) {
         logger.info("Settlement worker already running, skipping this cycle");
         return;
@@ -178,7 +184,8 @@ export class SettlementWorker {
 
 export function createSettlementWorker(
   dataSource: DataSource,
-  settlementService: SettlementService
+  settlementService: SettlementService,
+  isMaintenanceMode?: () => boolean
 ): SettlementWorker {
-  return new SettlementWorker({ dataSource, settlementService });
+  return new SettlementWorker({ dataSource, settlementService, isMaintenanceMode });
 }

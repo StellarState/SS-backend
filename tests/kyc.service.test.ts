@@ -69,9 +69,61 @@ describe("KycService", () => {
   it("validates HMAC signatures using the raw body", () => {
     const { service } = createHarness();
     const body = Buffer.from('{"userId":"user-1"}');
-    const signature = crypto.createHmac("sha256", "webhook-secret").update(body).digest("hex");
-    expect(service.verifyWebhookSignature(body, `sha256=${signature}`)).toBe(true);
-    expect(service.verifyWebhookSignature(body, "sha256=deadbeef")).toBe(false);
+    const timestamp = String(Date.now());
+    const signature = crypto
+      .createHmac("sha256", "webhook-secret")
+      .update(`${timestamp}.${body.toString("utf8")}`)
+      .digest("hex");
+    expect(service.verifyWebhookSignature(body, `sha256=${signature}`, timestamp)).toBe(true);
+    expect(service.verifyWebhookSignature(body, "sha256=deadbeef", timestamp)).toBe(false);
+    expect(service.verifyWebhookSignature(body, `sha256=${signature}`, "1")).toBe(false);
+  });
+
+  it("audits key rotation and records only the key ID that verified", () => {
+    const appLogger = {
+      info: jest.fn(),
+      debug: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+      child: jest.fn(),
+    };
+    const currentKey = { id: "kyc-key-2026", secret: "current-webhook-secret" };
+    const previousKey = {
+      id: "kyc-key-2025",
+      secret: "previous-webhook-secret",
+      expiresAt: Date.now() + 60_000,
+    };
+    const service = new KycService(
+      {} as any,
+      { current: currentKey, previous: previousKey },
+      appLogger as any
+    );
+    const timestamp = String(Date.now());
+    const body = Buffer.from('{"userId":"user-1"}');
+    const signature = crypto
+      .createHmac("sha256", previousKey.secret)
+      .update(`${timestamp}.${body.toString("utf8")}`)
+      .digest("hex");
+
+    expect(service.verifyWebhookSignatureWithKey(body, signature, timestamp)).toEqual({
+      timestamp,
+      keyId: previousKey.id,
+    });
+    expect(appLogger.info).toHaveBeenNthCalledWith(
+      1,
+      "kyc.webhook.key.rotation.configured",
+      expect.objectContaining({
+        current_key_id: currentKey.id,
+        previous_key_id: previousKey.id,
+      })
+    );
+    expect(appLogger.info).toHaveBeenNthCalledWith(
+      2,
+      "kyc.webhook.signature.verified",
+      expect.objectContaining({ key_id: previousKey.id })
+    );
+    expect(JSON.stringify(appLogger.info.mock.calls)).not.toContain(currentKey.secret);
+    expect(JSON.stringify(appLogger.info.mock.calls)).not.toContain(previousKey.secret);
   });
 
   it.each([

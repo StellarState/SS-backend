@@ -115,7 +115,7 @@ describe("Invoice detail endpoint: investor commitments with share percentages",
     // invoic detail endpoint that would load them. Here we simulate the full pipeline.
     // The real endpoint loads the invoice; the controller must separately load commitments.
     // For this integration test we test the combined logic directly.
-    const invoiceDetail = await invoiceService.getInvoiceById(invoice.id);
+    const _invoiceDetail = await invoiceService.getInvoiceById(invoice.id);
 
     // The base DTO doesn't include commitments in getInvoiceById (they come from getInvoiceDetail
     // or controller-level aggregation). We load them here to mimic the endpoint.
@@ -156,7 +156,7 @@ describe("Invoice detail endpoint: investor commitments with share percentages",
   });
 
   it("provides a fully truncated investor wallet for each commitment", async () => {
-    const { invoiceService, invoices, investments } = createFakeInvoiceService();
+    const { invoices, investments } = createFakeInvoiceService();
 
     const invoice = createInvoice({
       amount: "10000.0000",

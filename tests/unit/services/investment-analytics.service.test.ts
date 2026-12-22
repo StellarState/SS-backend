@@ -1,6 +1,6 @@
 import { DataSource } from "typeorm";
 import { InvestmentService } from "../../../src/services/investment.service";
-import { Investment } from "../../../src/models/Investment.model";
+import { Investment as _Investment } from "../../../src/models/Investment.model";
 import { InvestmentStatus, InvoiceStatus } from "../../../src/types/enums";
 
 describe("InvestmentService.calculateInvestorAnalytics", () => {

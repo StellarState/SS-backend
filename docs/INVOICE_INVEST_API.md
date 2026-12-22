@@ -36,6 +36,8 @@ requests per wallet per minute and blocked while the escrow contract is paused.
       "expectedReturn": "263.6842",
       "status": "pending",
       "fundingBlock": "51234567",
+      "stellarMemoType": "hash",
+      "stellarMemo": "…64 lowercase hexadecimal characters…",
       "createdAt": "…"
     },
     "funding": {
@@ -53,6 +55,12 @@ requests per wallet per minute and blocked while the escrow contract is paused.
 
 When the investment fills the invoice, `funding.status` is `funded` and the
 invoice moves to `funded` through the status state machine.
+
+The server derives a unique Stellar hash memo from both `invoiceId` and the
+investment `id`. Include the returned `stellarMemoType` and `stellarMemo`
+unchanged in the funding transaction. Horizon reconciliation requires this
+canonical memo and rejects aliases, malformed memo values, and memos bound to
+another investment.
 
 ## Errors
 

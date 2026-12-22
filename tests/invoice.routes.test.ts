@@ -10,6 +10,9 @@ import { InvoiceStatus } from "../src/types/enums";
 describe("Invoice Routes", () => {
   let app: express.Application;
   let mockInvoiceService: any;
+  const mockDownloadCapabilityService = {
+    createLink: jest.fn(),
+  };
 
   const mockConfig = {
     ipfs: {
@@ -56,7 +59,14 @@ describe("Invoice Routes", () => {
       deleteInvoice: jest.fn(),
       publishInvoice: jest.fn(),
       uploadDocument: jest.fn(),
+      getDocumentHash: jest.fn(),
     };
+    mockDownloadCapabilityService.createLink.mockResolvedValue({
+      jobId: "job-123",
+      url: "/api/v1/downloads/redeem?token=signed-token",
+      expiresAt: "2026-01-01T00:05:00.000Z",
+      maxDownloads: 1,
+    });
 
     process.env.JWT_SECRET = "test-secret";
 
@@ -67,6 +77,7 @@ describe("Invoice Routes", () => {
       createInvoiceRouter({
         invoiceService: mockInvoiceService,
         config: mockConfig as any,
+        downloadCapabilityService: mockDownloadCapabilityService as any,
       })
     );
     app.use(createErrorMiddleware(logger));
@@ -74,6 +85,30 @@ describe("Invoice Routes", () => {
 
   afterEach(() => {
     delete process.env.JWT_SECRET;
+  });
+
+  it("issues a subject-bound document link instead of exposing the provider URL", async () => {
+    mockInvoiceService.getDocumentHash.mockResolvedValue("QmInvoiceDocument");
+
+    const response = await request(app)
+      .get("/api/v1/invoices/invoice-123/document")
+      .set("Authorization", `Bearer ${validToken}`)
+      .expect(200);
+
+    expect(mockInvoiceService.getDocumentHash).toHaveBeenCalledWith(
+      expect.objectContaining({ invoiceId: "invoice-123", requesterId: sellerId })
+    );
+    expect(mockDownloadCapabilityService.createLink).toHaveBeenCalledWith({
+      subjectId: sellerId,
+      audience: "invoice-document",
+      resourceId: "QmInvoiceDocument",
+    });
+    expect(response.body.data).toMatchObject({
+      jobId: "job-123",
+      url: "/api/v1/downloads/redeem?token=signed-token",
+      maxDownloads: 1,
+    });
+    expect(response.body.data.url).not.toContain("pinata");
   });
 
   // ============ CREATE INVOICE TESTS ============

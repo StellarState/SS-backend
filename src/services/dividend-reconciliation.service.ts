@@ -8,6 +8,7 @@ import { DividendDistribution } from "../models/DividendDistribution.model";
 import { PayoutAttempt } from "../models/PayoutAttempt.model";
 import { AppError } from "../utils/http-error";
 import { assertRevision, assertSnapshotId, lockPayoutScope } from "./payout-claims.service";
+import { assertCycleNotFrozen } from "./dividend-cycle-freeze.service";
 import type {
   DividendAllocationInput,
   DividendDistributionInput,
@@ -61,6 +62,7 @@ export class DividendReconciliationService {
       .digest("hex");
     await this.dataSource.transaction(async (m) => {
       await lockPayoutScope(m, `dividend:${contractId}:${cycleId}`);
+      await assertCycleNotFrozen(m, contractId, cycleId);
       const old = await m.findBy(DividendSnapshot, { contractId, cycleId });
       const existing = old.find((s) => s.revision === revision);
       if (existing) {

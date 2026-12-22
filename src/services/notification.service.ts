@@ -354,15 +354,45 @@ class TypeOrmNotificationRepository implements NotificationRepositoryContract {
           filtered = filtered.filter((n) => n.type === type);
         }
 
-        // Sort by createdAt descending (or asc if requested)
+        // Sort by createdAt, with `id` as a secondary tiebreaker so items
+        // that share the exact same timestamp (common when several events
+        // land in the same request/transaction) still come back in one
+        // stable order across pages, instead of whatever order the four
+        // separate table scans above happened to produce that call.
+        const directionSign = sortOrder === "asc" ? 1 : -1;
         filtered.sort((a, b) => {
           const dateA = new Date(a.createdAt || a.timestamp).getTime();
           const dateB = new Date(b.createdAt || b.timestamp).getTime();
-          return sortOrder === "asc" ? dateA - dateB : dateB - dateA;
+          if (dateA !== dateB) return directionSign * (dateA - dateB);
+          return directionSign * a.id.localeCompare(b.id);
         });
 
         const total = filtered.length;
-        const startIndex = (page - 1) * limit;
+
+        // This path aggregates from four separate tables, so it can't use a
+        // SQL cursor predicate; it emulates one by walking past every row at
+        // or before the decoded (timestamp, id) position instead of slicing
+        // by page number. That keeps a concurrent insert elsewhere in the
+        // list from shifting an already-returned page the way bare
+        // `(page - 1) * limit` offsetting would.
+        let startIndex = (page - 1) * limit;
+        if (cursor) {
+          const decoded = Buffer.from(cursor, "base64").toString("utf8").split("::");
+          if (decoded.length !== 2 || !decoded[0] || !decoded[1] || Number.isNaN(Date.parse(decoded[0]))) {
+            throw new HttpError(400, "Invalid notification cursor.");
+          }
+          const [cursorTimestampStr, cursorId] = decoded;
+          const cursorTimestamp = new Date(cursorTimestampStr).getTime();
+          startIndex = filtered.findIndex((item) => {
+            const itemTime = new Date(item.createdAt || item.timestamp).getTime();
+            if (itemTime !== cursorTimestamp) {
+              return directionSign * (itemTime - cursorTimestamp) > 0;
+            }
+            return directionSign * item.id.localeCompare(cursorId) > 0;
+          });
+          if (startIndex === -1) startIndex = filtered.length;
+        }
+
         const data = filtered.slice(startIndex, startIndex + limit);
         const hasMore = startIndex + limit < total;
 

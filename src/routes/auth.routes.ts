@@ -5,7 +5,7 @@ import {
   type RequestHandler,
   type Response,
 } from "express";
-import Joi from "joi";
+import { z, type ZodType } from "zod";
 import { createAuthController } from "../controllers/auth.controller";
 import jwt from "jsonwebtoken";
 import { createAuthMiddleware, extractBearerToken } from "../middleware/auth.middleware";
@@ -24,20 +24,33 @@ const _SIGNATURE_PATTERN = /^[A-Za-z0-9+/=:_\-.]+$/;
 
 type AsyncRouteHandler = (req: Request, res: Response, next: NextFunction) => Promise<void> | void;
 
-const publicKeySchema = Joi.string().trim();
+const publicKeySchema = z.string().trim().optional();
 
-const challengeSchema = Joi.object({
-  publicKey: publicKeySchema,
-  wallet: publicKeySchema,
-}).or("publicKey", "wallet").unknown(true);
+const challengeSchema = z
+  .object({
+    publicKey: publicKeySchema,
+    wallet: publicKeySchema,
+  })
+  .passthrough()
+  .refine((v) => Boolean(v.publicKey || v.wallet), {
+    message: "publicKey or wallet is required",
+  });
 
-const verifySchema = Joi.object({
-  publicKey: publicKeySchema,
-  wallet: publicKeySchema,
-  nonce: Joi.string().trim(),
-  challenge: Joi.string().trim(),
-  signature: Joi.string().trim().required(),
-}).or("publicKey", "wallet").or("nonce", "challenge").unknown(true);
+const verifySchema = z
+  .object({
+    publicKey: publicKeySchema,
+    wallet: publicKeySchema,
+    nonce: z.string().trim().optional(),
+    challenge: z.string().trim().optional(),
+    signature: z.string().trim().min(1),
+  })
+  .passthrough()
+  .refine((v) => Boolean(v.publicKey || v.wallet), {
+    message: "publicKey or wallet is required",
+  })
+  .refine((v) => Boolean(v.nonce || v.challenge), {
+    message: "nonce or challenge is required",
+  });
 
 function wrapAuthHandler(
   routeName: string,
@@ -134,19 +147,16 @@ function createIdempotencyMiddleware() {
   };
 }
 
-function validateQuery(schema: Joi.Schema): RequestHandler {
+function validateQuery<T>(schema: ZodType<T>): RequestHandler {
   return (req: Request, _res: Response, next: NextFunction) => {
-    const { error, value } = schema.validate(req.query, {
-      stripUnknown: true,
-      convert: true,
-    });
-
-    if (error) {
-      return next(new HttpError(400, `Invalid query parameters: ${error.message}`));
+    const parsed = schema.safeParse(req.query);
+    if (!parsed.success) {
+      const message = parsed.error.issues.map((i) => i.message).join("; ");
+      return next(new HttpError(400, `Invalid query parameters: ${message}`));
     }
 
     Object.defineProperty(req, "query", {
-      value,
+      value: parsed.data,
       writable: true,
       configurable: true,
       enumerable: true,

@@ -18,6 +18,7 @@ import {
   KYCStatus,
 } from "../../src/types/enums";
 import { VerifyPaymentService } from "../../src/services/stellar/verify-payment.service";
+import { createInvestmentFundingMemo, type StellarMemo } from "../../src/utils/stellar-memo";
 
 /**
  * Integration coverage for issue #219: retrying the same investment funding
@@ -86,13 +87,17 @@ describe("Duplicate investment funding idempotency (issue #219)", () => {
     });
   }
 
-  function mockHorizonSuccess(amount: string): jest.Mock {
+  function mockHorizonSuccess(amount: string, memo: StellarMemo): jest.Mock {
     return jest
       .fn()
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: async () => ({ successful: true }),
+        json: async () => ({
+          successful: true,
+          memo_type: memo.type,
+          memo: memo.value,
+        }),
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -209,7 +214,8 @@ describe("Duplicate investment funding idempotency (issue #219)", () => {
 
     // First submission: the request identity is the Stellar transaction hash,
     // standing in for a client-supplied idempotency key / request identity.
-    const firstVerifier = createVerifier(mockHorizonSuccess("500.0000"));
+    const memo = createInvestmentFundingMemo(invoice.id, investment.id);
+    const firstVerifier = createVerifier(mockHorizonSuccess("500.0000", memo));
     const firstResult = await firstVerifier.verifyPayment({
       investmentId: investment.id,
       stellarTxHash,
@@ -220,7 +226,7 @@ describe("Duplicate investment funding idempotency (issue #219)", () => {
 
     // Second submission: the investor (or a retried webhook/client) resubmits
     // the exact same payment confirmation for the exact same investment.
-    const secondVerifier = createVerifier(mockHorizonSuccess("500.0000"));
+    const secondVerifier = createVerifier(mockHorizonSuccess("500.0000", memo));
     const secondResult = await secondVerifier.verifyPayment({
       investmentId: investment.id,
       stellarTxHash,
@@ -271,7 +277,8 @@ describe("Duplicate investment funding idempotency (issue #219)", () => {
       })
     );
 
-    const firstVerifier = createVerifier(mockHorizonSuccess("250.0000"));
+    const memo = createInvestmentFundingMemo(invoice.id, investment.id);
+    const firstVerifier = createVerifier(mockHorizonSuccess("250.0000", memo));
     const firstResult = await firstVerifier.verifyPayment({
       investmentId: investment.id,
       stellarTxHash: "dup-tx-hash-conflict-original",
@@ -281,7 +288,7 @@ describe("Duplicate investment funding idempotency (issue #219)", () => {
     // A different transaction hash for the same investment is not a retry —
     // it must not be treated as idempotent and must not silently overwrite
     // the original confirmed state.
-    const secondVerifier = createVerifier(mockHorizonSuccess("250.0000"));
+    const secondVerifier = createVerifier(mockHorizonSuccess("250.0000", memo));
     await expect(
       secondVerifier.verifyPayment({
         investmentId: investment.id,

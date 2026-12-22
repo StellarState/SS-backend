@@ -1,5 +1,9 @@
-import { VerifyPaymentService, PaymentVerificationInput } from "../../../../src/services/stellar/verify-payment.service";
-import { ServiceError } from "../../../../src/utils/service-error";
+import {
+  VerifyPaymentService,
+  PaymentVerificationInput as _PaymentVerificationInput,
+} from "../../../../src/services/stellar/verify-payment.service";
+import { ServiceError as _ServiceError } from "../../../../src/utils/service-error";
+import { createInvestmentFundingMemo } from "../../../../src/utils/stellar-memo";
 import { InvestmentStatus, TransactionStatus, TransactionType } from "../../../../src/types/enums";
 import type { Investment } from "../../../../src/models/Investment.model";
 import type { Transaction } from "../../../../src/models/Transaction.model";
@@ -22,32 +26,34 @@ describe("VerifyPaymentService", () => {
     retryBaseDelayMs: 10,
   };
 
-  const createMockInvestment = (overrides: Partial<Investment> = {}): Investment => ({
-    id: TEST_INVESTMENT_ID,
-    invoiceId: "invoice-001",
-    investorId: "user-001",
-    investmentAmount: "500.0000",
-    expectedReturn: "550.0000",
-    actualReturn: null,
-    status: InvestmentStatus.PENDING,
-    transactionHash: null,
-    stellarOperationIndex: null,
-    investorWallet: TEST_INVESTOR_WALLET,
-    ...overrides,
-  } as Investment);
+  const createMockInvestment = (overrides: Partial<Investment> = {}): Investment =>
+    ({
+      id: TEST_INVESTMENT_ID,
+      invoiceId: "invoice-001",
+      investorId: "user-001",
+      investmentAmount: "500.0000",
+      expectedReturn: "550.0000",
+      actualReturn: null,
+      status: InvestmentStatus.PENDING,
+      transactionHash: null,
+      stellarOperationIndex: null,
+      investorWallet: TEST_INVESTOR_WALLET,
+      ...overrides,
+    }) as Investment;
 
-  const createMockTransaction = (overrides: Partial<Transaction> = {}): Transaction => ({
-    id: "tx-001",
-    userId: "user-001",
-    investmentId: TEST_INVESTMENT_ID,
-    invoiceId: "invoice-001",
-    type: TransactionType.INVESTMENT,
-    amount: "500.0000",
-    status: TransactionStatus.PENDING,
-    stellarTxHash: null,
-    stellarOperationIndex: null,
-    ...overrides,
-  } as Transaction);
+  const createMockTransaction = (overrides: Partial<Transaction> = {}): Transaction =>
+    ({
+      id: "tx-001",
+      userId: "user-001",
+      investmentId: TEST_INVESTMENT_ID,
+      invoiceId: "invoice-001",
+      type: TransactionType.INVESTMENT,
+      amount: "500.0000",
+      status: TransactionStatus.PENDING,
+      stellarTxHash: null,
+      stellarOperationIndex: null,
+      ...overrides,
+    }) as Transaction;
 
   const createMockFetch = (responses: Response[]): jest.MockedFunction<typeof fetch> => {
     let callIndex = 0;
@@ -60,7 +66,14 @@ describe("VerifyPaymentService", () => {
   };
 
   const createJsonResponse = (data: unknown, status = 200): Response => {
-    const body = data as {
+    const defaultMemo = createInvestmentFundingMemo("invoice-001", TEST_INVESTMENT_ID);
+    const body = (
+      typeof data === "object" &&
+      data !== null &&
+      typeof (data as { successful?: unknown }).successful === "boolean"
+        ? { memo_type: defaultMemo.type, memo: defaultMemo.value, ...data }
+        : data
+    ) as {
       _embedded?: { records?: Array<Record<string, unknown>> };
     };
     if (body?._embedded?.records) {
@@ -82,20 +95,24 @@ describe("VerifyPaymentService", () => {
 
   const createMockTransactionRunner = (
     investment: Investment | null,
-    transactions: Transaction[],
+    transactions: Transaction[]
   ) => ({
     runInTransaction: jest.fn().mockImplementation(async (callback: any) => {
       return callback({
         findInvestmentByIdForUpdate: jest.fn().mockResolvedValue(investment),
         findTransactionsByInvestmentIdForUpdate: jest.fn().mockResolvedValue(transactions),
-        saveInvestment: jest.fn().mockImplementation((inv: Investment) => Promise.resolve({
-          ...inv,
-          id: inv.id || "saved-inv",
-        })),
-        saveTransaction: jest.fn().mockImplementation((tx: Transaction) => Promise.resolve({
-          ...tx,
-          id: tx.id || "saved-tx",
-        })),
+        saveInvestment: jest.fn().mockImplementation((inv: Investment) =>
+          Promise.resolve({
+            ...inv,
+            id: inv.id || "saved-inv",
+          })
+        ),
+        saveTransaction: jest.fn().mockImplementation((tx: Transaction) =>
+          Promise.resolve({
+            ...tx,
+            id: tx.id || "saved-tx",
+          })
+        ),
         createTransaction: jest.fn().mockImplementation((input: Partial<Transaction>) => ({
           id: "",
           userId: "",
@@ -112,13 +129,15 @@ describe("VerifyPaymentService", () => {
     }),
   });
 
-  const createService = (options: {
-    investment?: Investment | null;
-    lockedInvestment?: Investment | null;
-    transactions?: Transaction[];
-    fetchResponses?: Response[];
-    sleepFn?: (ms: number) => Promise<void>;
-  } = {}) => {
+  const createService = (
+    options: {
+      investment?: Investment | null;
+      lockedInvestment?: Investment | null;
+      transactions?: Transaction[];
+      fetchResponses?: Response[];
+      sleepFn?: (ms: number) => Promise<void>;
+    } = {}
+  ) => {
     const {
       investment = createMockInvestment(),
       lockedInvestment,
@@ -127,9 +146,8 @@ describe("VerifyPaymentService", () => {
       sleepFn = jest.fn().mockResolvedValue(undefined),
     } = options;
 
-    const resolvedLocked = lockedInvestment !== undefined
-      ? lockedInvestment
-      : (investment ?? createMockInvestment());
+    const resolvedLocked =
+      lockedInvestment !== undefined ? lockedInvestment : (investment ?? createMockInvestment());
 
     const fetchImpl = createMockFetch(fetchResponses);
     const reader = createMockInvestmentReader(investment);
@@ -150,10 +168,12 @@ describe("VerifyPaymentService", () => {
     it("should throw investment_not_found when investment does not exist", async () => {
       const { service } = createService({ investment: null });
 
-      await expect(service.verifyPayment({
-        investmentId: "nonexistent",
-        stellarTxHash: TEST_TX_HASH,
-      })).rejects.toMatchObject({
+      await expect(
+        service.verifyPayment({
+          investmentId: "nonexistent",
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
         code: "investment_not_found",
         statusCode: 404,
       });
@@ -187,10 +207,12 @@ describe("VerifyPaymentService", () => {
 
       const { service } = createService({ investment });
 
-      await expect(service.verifyPayment({
-        investmentId: TEST_INVESTMENT_ID,
-        stellarTxHash: TEST_TX_HASH,
-      })).rejects.toMatchObject({
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
         code: "reconciliation_conflict",
         statusCode: 409,
       });
@@ -230,6 +252,11 @@ describe("VerifyPaymentService", () => {
       expect(result.outcome).toBe("verified");
       expect(result.investmentId).toBe(TEST_INVESTMENT_ID);
       expect(result.status).toBe(InvestmentStatus.CONFIRMED);
+      const memo = createInvestmentFundingMemo(investment.invoiceId, investment.id);
+      expect(lockedInvestment).toMatchObject({
+        stellarMemoType: memo.type,
+        stellarMemo: memo.value,
+      });
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
   });
@@ -247,10 +274,12 @@ describe("VerifyPaymentService", () => {
         ],
       });
 
-      await expect(service.verifyPayment({
-        investmentId: TEST_INVESTMENT_ID,
-        stellarTxHash: "nonexistent-hash",
-      })).rejects.toMatchObject({
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: "nonexistent-hash",
+        })
+      ).rejects.toMatchObject({
         code: "transaction_not_found",
         statusCode: 404,
       });
@@ -261,15 +290,96 @@ describe("VerifyPaymentService", () => {
 
       const { service } = createService({
         investment,
+        fetchResponses: [createJsonResponse({ successful: false })],
+      });
+
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
+        code: "invalid_payment",
+        statusCode: 422,
+      });
+    });
+
+    it("should reject a transaction without the investment-bound memo", async () => {
+      const investment = createMockInvestment();
+
+      const { service, fetchMock } = createService({
+        investment,
+        fetchResponses: [createJsonResponse({ successful: true, memo_type: "none", memo: null })],
+      });
+
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
+        code: "invalid_payment_memo",
+        statusCode: 422,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("should reject provider-normalized memo field names", async () => {
+      const investment = createMockInvestment();
+
+      const { service } = createService({
+        investment,
         fetchResponses: [
-          createJsonResponse({ successful: false }),
+          createJsonResponse({
+            successful: true,
+            memoType: "hash",
+            memo: createInvestmentFundingMemo(investment.invoiceId, investment.id).value,
+          }),
         ],
       });
 
-      await expect(service.verifyPayment({
-        investmentId: TEST_INVESTMENT_ID,
-        stellarTxHash: TEST_TX_HASH,
-      })).rejects.toMatchObject({
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
+        code: "invalid_payment",
+        statusCode: 422,
+      });
+    });
+
+    it("should reject a payment operation carrying a different memo", async () => {
+      const investment = createMockInvestment();
+
+      const { service } = createService({
+        investment,
+        fetchResponses: [
+          createJsonResponse({ successful: true }),
+          createJsonResponse({
+            _embedded: {
+              records: [
+                {
+                  type: "payment",
+                  asset_code: "USDC",
+                  asset_issuer: TEST_USDC_ISSUER,
+                  amount: "500.0000",
+                  to: TEST_ESCROW_KEY,
+                  memo_type: "hash",
+                  memo: "b".repeat(64),
+                },
+              ],
+            },
+          }),
+        ],
+      });
+
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
         code: "invalid_payment",
         statusCode: 422,
       });
@@ -298,10 +408,12 @@ describe("VerifyPaymentService", () => {
         ],
       });
 
-      await expect(service.verifyPayment({
-        investmentId: TEST_INVESTMENT_ID,
-        stellarTxHash: TEST_TX_HASH,
-      })).rejects.toMatchObject({
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
         code: "invalid_payment",
         statusCode: 422,
       });
@@ -337,10 +449,12 @@ describe("VerifyPaymentService", () => {
         ],
       });
 
-      await expect(service.verifyPayment({
-        investmentId: TEST_INVESTMENT_ID,
-        stellarTxHash: TEST_TX_HASH,
-      })).rejects.toMatchObject({
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
         code: "invalid_payment",
         statusCode: 422,
       });
@@ -405,10 +519,12 @@ describe("VerifyPaymentService", () => {
         ],
       });
 
-      await expect(service.verifyPayment({
-        investmentId: TEST_INVESTMENT_ID,
-        stellarTxHash: TEST_TX_HASH,
-      })).rejects.toMatchObject({
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
         code: "invalid_payment",
         statusCode: 422,
       });
@@ -502,19 +618,21 @@ describe("VerifyPaymentService", () => {
         if (callCount === 2) {
           return Promise.resolve(createJsonResponse({ successful: true }));
         }
-        return Promise.resolve(createJsonResponse({
-          _embedded: {
-            records: [
-              {
-                type: "payment",
-                asset_code: "USDC",
-                asset_issuer: TEST_USDC_ISSUER,
-                amount: "500.0000000",
-                to: TEST_ESCROW_KEY,
-              },
-            ],
-          },
-        }));
+        return Promise.resolve(
+          createJsonResponse({
+            _embedded: {
+              records: [
+                {
+                  type: "payment",
+                  asset_code: "USDC",
+                  asset_issuer: TEST_USDC_ISSUER,
+                  amount: "500.0000000",
+                  to: TEST_ESCROW_KEY,
+                },
+              ],
+            },
+          })
+        );
       }) as unknown as jest.MockedFunction<typeof fetch>;
 
       const reader = createMockInvestmentReader(investment);
@@ -550,10 +668,12 @@ describe("VerifyPaymentService", () => {
         sleepFn: jest.fn().mockResolvedValue(undefined),
       });
 
-      await expect(service.verifyPayment({
-        investmentId: TEST_INVESTMENT_ID,
-        stellarTxHash: TEST_TX_HASH,
-      })).rejects.toMatchObject({
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
         code: "horizon_unavailable",
         statusCode: 503,
       });
@@ -566,15 +686,15 @@ describe("VerifyPaymentService", () => {
 
       const { service, fetchMock } = createService({
         investment,
-        fetchResponses: [
-          createJsonResponse({}, 400),
-        ],
+        fetchResponses: [createJsonResponse({}, 400)],
       });
 
-      await expect(service.verifyPayment({
-        investmentId: TEST_INVESTMENT_ID,
-        stellarTxHash: TEST_TX_HASH,
-      })).rejects.toMatchObject({
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
         code: "horizon_request_failed",
         statusCode: 502,
       });
@@ -647,10 +767,12 @@ describe("VerifyPaymentService", () => {
         ],
       });
 
-      await expect(service.verifyPayment({
-        investmentId: TEST_INVESTMENT_ID,
-        stellarTxHash: TEST_TX_HASH,
-      })).rejects.toMatchObject({
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
         code: "reconciliation_conflict",
         statusCode: 409,
       });
@@ -684,10 +806,12 @@ describe("VerifyPaymentService", () => {
         ],
       });
 
-      await expect(service.verifyPayment({
-        investmentId: TEST_INVESTMENT_ID,
-        stellarTxHash: TEST_TX_HASH,
-      })).rejects.toMatchObject({
+      await expect(
+        service.verifyPayment({
+          investmentId: TEST_INVESTMENT_ID,
+          stellarTxHash: TEST_TX_HASH,
+        })
+      ).rejects.toMatchObject({
         code: "reconciliation_conflict",
         statusCode: 409,
       });

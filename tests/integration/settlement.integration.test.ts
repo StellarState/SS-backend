@@ -815,7 +815,7 @@ describe("Settlement integration: pro-rata distribution edge cases", () => {
 
     const shares = [{ amount: "6000.0000", wallet: "GINVESTOR_FULL" + "Z".repeat(50) }];
 
-    const createdInvestments = await fullyFundInvoice(dataSource, investments, invoice, shares);
+    const _createdInvestments = await fullyFundInvoice(dataSource, investments, invoice, shares);
     expect(invoices.get(invoice.id)?.status).toBe(InvoiceStatus.FUNDED);
 
     const settlementService = new SettlementService(dataSource);

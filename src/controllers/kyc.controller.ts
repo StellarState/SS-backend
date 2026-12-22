@@ -132,7 +132,12 @@ export function createKycController(service: KycService) {
           .json({ error: { code: "RAW_BODY_REQUIRED", message: "Raw webhook body required" } });
       }
       const rawBody = req.body;
-      if (!service.verifyWebhookSignature(rawBody, req.header("x-provider-signature"))) {
+      const verifiedSignature = service.verifyWebhookSignatureWithKey(
+        rawBody,
+        req.header("x-provider-signature"),
+        req.header("x-webhook-timestamp")
+      );
+      if (!verifiedSignature) {
         return res.status(401).json({
           error: { code: "INVALID_WEBHOOK_SIGNATURE", message: "Invalid webhook signature" },
         });

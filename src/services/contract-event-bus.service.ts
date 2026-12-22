@@ -19,10 +19,16 @@ export interface ContractEventHandler {
 
 /** Normalises `ACLUpdated`, `acl_updated`, `acl-updated` to `acl_updated`. */
 export function normalizeTopic(topic: string): string {
-  return topic
-    .trim()
-    .replace(/[-\s]+/g, "_")
-    .toLowerCase();
+  return (
+    topic
+      .trim()
+      // Ends an acronym before the next word: `ACLUpdated` -> `ACL_Updated`.
+      .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+      // Splits CamelCase words: `VoteCast` -> `Vote_Cast`.
+      .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+      .replace(/[-\s]+/g, "_")
+      .toLowerCase()
+  );
 }
 
 export interface ContractEventBusDependencies {
@@ -45,6 +51,8 @@ export class ContractEventBus {
     for (const topic of handler.topics()) {
       const key = normalizeTopic(topic);
       const existing = this.handlersByTopic.get(key) ?? [];
+      // Equivalent spellings share a key; subscribe the handler only once.
+      if (existing.includes(handler)) continue;
       existing.push(handler);
       this.handlersByTopic.set(key, existing);
     }

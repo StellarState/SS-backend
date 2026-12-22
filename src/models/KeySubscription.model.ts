@@ -6,12 +6,15 @@ import {
   UpdateDateColumn,
   Index,
 } from "typeorm";
+import type { SubscriptionState } from "../lib/subscription-grace-policy";
 
 /**
  * Tracks a subscriber's key-based subscription for status and expiry notification dispatch.
  */
 @Entity("key_subscriptions")
 @Index("idx_key_subscriptions_wallet_key", ["wallet", "keyId"], { unique: true })
+@Index("idx_key_subscriptions_status_expiry", ["status", "expiryDate"])
+@Index("idx_key_subscriptions_status_grace_ends", ["status", "graceEndsAt"])
 export class KeySubscription {
   @PrimaryGeneratedColumn("uuid")
   id!: string;
@@ -38,6 +41,20 @@ export class KeySubscription {
   @Column({ name: "current_balance", type: "decimal", precision: 30, scale: 7, nullable: true })
   currentBalance!: string | null;
 
+  /**
+   * Position of the holding event that set `currentBalance` (issue #895).
+   * A projection applies only when it is newer by (ledger, event id), so
+   * concurrent or out-of-order holding updates converge on the latest one.
+   */
+  @Column({ name: "holding_ledger", type: "integer", nullable: true })
+  holdingLedger!: number | null;
+
+  @Column({ name: "holding_event_id", type: "varchar", length: 128, nullable: true })
+  holdingEventId!: string | null;
+
+  @Column({ name: "holding_updated_at", type: "timestamptz", nullable: true })
+  holdingUpdatedAt!: Date | null;
+
   /** Ledger at which access lapses; null when subscription does not expire */
   @Column({ name: "expiry_ledger", type: "integer", nullable: true })
   expiryLedger!: number | null;
@@ -55,9 +72,31 @@ export class KeySubscription {
   @Column({ name: "last_notified_window", type: "varchar", length: 32, nullable: true })
   lastNotifiedWindow!: string | null;
 
-  /** True while the subscription is active */
+  /** True while the subscription grants access (`active` or `grace`). */
   @Column({ name: "is_active", type: "boolean", default: true })
   isActive!: boolean;
+
+  /** Grace-policy type (issue #896); selects the configured grace period. */
+  @Column({ name: "subscription_type", type: "varchar", length: 64, default: "default" })
+  subscriptionType!: string;
+
+  /**
+   * Lifecycle state (issue #896): `active` until the paid period lapses,
+   * `grace` while the configured grace period runs, then `expired`
+   * (terminal until renewed). Changed only together with `isActive`.
+   */
+  @Column({ type: "varchar", length: 16, default: "active" })
+  status!: SubscriptionState;
+
+  /** Fixed when grace starts: expiry date plus the type's grace period. */
+  @Column({ name: "grace_ends_at", type: "timestamptz", nullable: true })
+  graceEndsAt!: Date | null;
+
+  @Column({ name: "expired_at", type: "timestamptz", nullable: true })
+  expiredAt!: Date | null;
+
+  @Column({ name: "status_changed_at", type: "timestamptz", nullable: true })
+  statusChangedAt!: Date | null;
 
   @CreateDateColumn({ name: "created_at" })
   createdAt!: Date;
