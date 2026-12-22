@@ -129,8 +129,6 @@ export class KycService {
     private readonly notificationService?: NotificationService,
     private readonly auditService?: AuditService
   ) {
-    private readonly notificationService?: NotificationService
-  ) {
     this.webhookKeys =
       typeof webhookKeys === "string"
         ? { current: { id: "kyc-current", secret: webhookKeys } }

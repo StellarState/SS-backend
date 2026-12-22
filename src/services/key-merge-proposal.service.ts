@@ -39,6 +39,7 @@ export interface KeyMergeProposalInput {
   voteThreshold: string;
   votingDeadline?: Date | null;
   timelockExpiry?: Date | null;
+  expiresAt?: Date | null;
   proposedAt: Date;
   proposalTxHash?: string | null;
   ledgerSequence?: string | null;
@@ -579,7 +580,7 @@ export class KeyMergeProposalService implements ContractEventHandler {
         }
 
         // Determine which deadline was exceeded for the audit log.
-        const deadlineKind = this.resolveDeadlineKind(proposal, asOf, gracePeriodMs);
+        const deadlineKind = this.resolveDeadlineKind(proposal, asOf);
         const deadlineAt = this.resolveDeadlineAt(proposal, deadlineKind, gracePeriodMs);
 
         logKeyMergeProposalExpired(this.logger, {
@@ -641,7 +642,7 @@ export class KeyMergeProposalService implements ContractEventHandler {
     const expiresAt = this.computeExpiresAt(this.now());
     const created = await this.repository.recordProposal({
       ...input.newProposalInput,
-      // expiresAt is set by the service layer, not the caller
+      expiresAt,
     } as KeyMergeProposalInput);
 
     if (!created) {
@@ -653,8 +654,7 @@ export class KeyMergeProposalService implements ContractEventHandler {
 
   private resolveDeadlineKind(
     proposal: KeyMergeProposal,
-    asOf: Date,
-    gracePeriodMs: number
+    asOf: Date
   ): "proposal_timeout" | "voting_deadline" {
     // If the backend expires_at is set and has passed, that takes precedence.
     if (proposal.expiresAt && proposal.expiresAt <= asOf) {

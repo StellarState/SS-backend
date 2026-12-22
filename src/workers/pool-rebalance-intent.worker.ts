@@ -1,10 +1,6 @@
 import cron from "node-cron";
 import type { DataSource } from "typeorm";
-import { Not, In } from "typeorm";
-import {
-  PoolRebalanceIntent,
-  TERMINAL_INTENT_STATUSES,
-} from "../models/PoolRebalanceIntent.model";
+import { PoolRebalanceIntent } from "../models/PoolRebalanceIntent.model";
 import type { PoolRebalanceIntentService } from "../services/pool-rebalance-intent.service";
 import { logger as defaultLogger, type AppLogger } from "../observability/logger";
 

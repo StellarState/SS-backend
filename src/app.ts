@@ -362,6 +362,7 @@ export function createApp({
   workerHealthRegistry,
   horizonCursorHealth,
   fraudReportService,
+  revenueAnomalyService,
   suspensionLookup,
   suspensionAppealService,
   payoutAddressService,

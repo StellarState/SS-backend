@@ -10,7 +10,6 @@ import {
 } from "../src/workers/pool-rebalance-intent.worker";
 import {
   PoolRebalanceIntent,
-  TERMINAL_INTENT_STATUSES,
   type PoolRebalanceIntentStatus,
 } from "../src/models/PoolRebalanceIntent.model";
 import type {
@@ -174,7 +173,7 @@ describe("PoolRebalanceIntentWorker", () => {
         makeIntent("i-ok", "executing", cutoff),
       ];
 
-      const { worker, fakeService } = buildWorker(intents, async (id) => {
+      const { worker } = buildWorker(intents, async (id) => {
         if (id === "i-fail") throw new Error("provider down");
         return {
           id,

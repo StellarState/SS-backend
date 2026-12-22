@@ -1,4 +1,4 @@
-import type { DataSource, EntityManager } from "typeorm";
+import type { DataSource } from "typeorm";
 import { PoolRebalance } from "../models/PoolRebalance.model";
 import {
   PoolRebalanceIntent,

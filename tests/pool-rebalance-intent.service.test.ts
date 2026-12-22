@@ -12,17 +12,13 @@ import {
   PoolRebalanceIntentService,
   type PlannedTransfer,
   type PoolTransferExecutor,
-  type StepExecutionResult,
-  type StepReversalResult,
 } from "../src/services/pool-rebalance-intent.service";
 import {
   PoolRebalanceIntent,
-  TERMINAL_INTENT_STATUSES,
   type PoolRebalanceIntentStatus,
 } from "../src/models/PoolRebalanceIntent.model";
 import {
   PoolRebalanceIntentStep,
-  type PoolRebalanceIntentStepStatus,
 } from "../src/models/PoolRebalanceIntentStep.model";
 import { PoolRebalance } from "../src/models/PoolRebalance.model";
 import type { AppLogger, LogMetadata } from "../src/observability/logger";
@@ -502,10 +498,8 @@ describe("PoolRebalanceIntentService", () => {
       const service = buildService(ds, countingExecutor, logger);
 
       // First run: second step fails → compensating
-      let calls = 0;
       const failSecondExecutor: PoolTransferExecutor = {
         async executeStep(input) {
-          calls++;
           if (input.stepIndex === 1) throw new Error("step 1 fails");
           return { txReference: `tx-${input.stepIndex}` };
         },

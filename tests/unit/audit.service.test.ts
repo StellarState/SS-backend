@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import type { DataSource, EntityManager, Repository } from "typeorm";
+import type { DataSource, EntityManager } from "typeorm";
 import express from "express";
 import request from "supertest";
 import { AuditLog } from "../../src/models/AuditLog.model";
