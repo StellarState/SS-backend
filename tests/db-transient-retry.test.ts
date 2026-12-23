@@ -14,10 +14,7 @@ describe("withTransientRetry", () => {
   });
 
   it("retries once on serialization_failure (40001) and then succeeds", async () => {
-    const fn = jest
-      .fn()
-      .mockRejectedValueOnce(pgError("40001"))
-      .mockResolvedValueOnce("ok");
+    const fn = jest.fn().mockRejectedValueOnce(pgError("40001")).mockResolvedValueOnce("ok");
 
     const result = await withTransientRetry(fn, { operation: "test", baseDelayMs: 0 });
 
@@ -26,10 +23,7 @@ describe("withTransientRetry", () => {
   });
 
   it("retries once on deadlock_detected (40P01)", async () => {
-    const fn = jest
-      .fn()
-      .mockRejectedValueOnce(pgError("40P01"))
-      .mockResolvedValueOnce("ok");
+    const fn = jest.fn().mockRejectedValueOnce(pgError("40P01")).mockResolvedValueOnce("ok");
 
     const result = await withTransientRetry(fn, { operation: "test", baseDelayMs: 0 });
 

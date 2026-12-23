@@ -14,6 +14,7 @@ import { createApp } from "./app";
 import dataSource from "./config/database";
 import { ensureDatabaseReady } from "./config/migration-startup";
 import { getConfig } from "./config/env";
+import { getSecretRotationStatuses } from "./config/secret-rotation";
 import { logger } from "./observability/logger";
 import { MetricsRegistry } from "./observability/metrics";
 import { WorkerHealthRegistry } from "./observability/worker-health";
@@ -575,11 +576,15 @@ export async function bootstrap(): Promise<{
   const server = app.listen(config.port, () => {
     logger.info("Server running", { port: config.port });
   });
+  const secretRotationTimer = setInterval(() => {
+    metricsRegistry.setSecretRotationStatuses(reportSecretRotation(false));
+  }, config.secretRotation.checkIntervalMs);
   server.on("close", () => {
     eventIndexer?.stop();
     clearInterval(reconciliationTimer);
     clearInterval(abiTimer);
     clearInterval(depthSweep);
+    clearInterval(secretRotationTimer);
   });
 
   // Settlement outcomes for notification dispatch; the state machine effects

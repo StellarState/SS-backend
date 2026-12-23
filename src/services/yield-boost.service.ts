@@ -100,7 +100,8 @@ export class YieldBoostService {
     });
 
     const tier = boostRow?.tier ?? null;
-    const eligible = tier !== null && tier !== LoyaltyTier.BRONZE && TIER_BOOST_BPS[tier] !== undefined;
+    const eligible =
+      tier !== null && tier !== LoyaltyTier.BRONZE && TIER_BOOST_BPS[tier] !== undefined;
     const boostBps = eligible ? (boostRow?.boostBps ?? TIER_BOOST_BPS[tier!] ?? 0) : 0;
     const baseYield = new Decimal(invoice.discountRate || "0");
     const boostedYield = eligible

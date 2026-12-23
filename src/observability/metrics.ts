@@ -54,6 +54,14 @@ export type SettlementOutcome = "completed" | "failed";
 const SETTLEMENT_STAGES: SettlementStage[] = ["pending", "in_progress"];
 const SETTLEMENT_OUTCOMES: SettlementOutcome[] = ["completed", "failed"];
 
+interface SecretRotationMetric {
+  secretName: string;
+  sourceClass: string;
+  secretClass: string;
+  ageDays: number | null;
+  state: "current" | "stale" | "unknown";
+}
+
 class SecondsHistogram {
   private readonly bucketCounts: number[];
   private count = 0;
@@ -298,7 +306,7 @@ export class MetricsRegistry {
         `stellarsettle_db_pool_max_connections ${this.poolSample.max}`,
         "# HELP stellarsettle_db_pool_acquire_failures_total Total connection-acquisition failures reported by the pool.",
         "# TYPE stellarsettle_db_pool_acquire_failures_total counter",
-        `stellarsettle_db_pool_acquire_failures_total ${this.poolSample.acquireFailures}`,
+        `stellarsettle_db_pool_acquire_failures_total ${this.poolSample.acquireFailures}`
       );
     }
 

@@ -7,6 +7,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { createInvoiceStateMachine } from "../../src/lib/invoice-state-machine";
 import { createErrorMiddleware } from "../../src/middleware/error.middleware";
 import { resetRateLimitStores } from "../../src/middleware/rate-limit-wallet.middleware";
+import { getRedisClient } from "../../src/config/redis";
 import { Investment } from "../../src/models/Investment.model";
 import { InvestorAcknowledgement } from "../../src/models/InvestorAcknowledgement.model";
 import { Invoice } from "../../src/models/Invoice.model";
@@ -544,7 +545,10 @@ describe("POST /invoices/:id/invest (#465)", () => {
     const investorWallet = investorKeypair.publicKey();
 
     // The per-wallet rate limit is shared process-wide; each test starts clean.
-    beforeEach(() => resetRateLimitStores());
+    beforeEach(async () => {
+      resetRateLimitStores();
+      await getRedisClient().flushdb();
+    });
 
     function buildApp(invoice: Invoice, kycStatus = KYCStatus.APPROVED) {
       const db = createFakeDatabase(invoice);

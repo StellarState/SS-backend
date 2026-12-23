@@ -152,6 +152,22 @@ function createFakeDataSource(entities: MockEntities): DataSource {
           createQueryBuilder: () => snapshotQueryBuilder(),
           findOne: async (options: { where: { snapshotDate: string } }) =>
             entities.snapshots.get(options.where.snapshotDate) ?? null,
+          find: async (options: any) => {
+            const where = options?.where ?? {};
+            let dateValues: string[] | null = null;
+            const sd = where.snapshotDate;
+            if (Array.isArray(sd)) dateValues = sd;
+            else if (sd && Array.isArray(sd._value)) dateValues = sd._value;
+            else if (typeof sd === "string") dateValues = [sd];
+            const rows = Array.from(entities.snapshots.values()).filter((snap) => {
+              if (dateValues) return dateValues.includes(snap.snapshotDate);
+              return Object.entries(where).every(([k, v]) => (snap as any)[k] === v);
+            });
+            if (options?.select?.snapshotDate) {
+              return rows.map((snap) => ({ snapshotDate: snap.snapshotDate })) as any;
+            }
+            return rows;
+          },
           create: (data: Partial<AnalyticsSnapshot>) => ({
             ...data,
             createdAt: new Date(),
@@ -400,13 +416,15 @@ describe("Analytics Snapshot Scheduler - Reporting Day Boundaries & Missed-run R
       // Mock captureSnapshot to fail on attempt 1 and succeed on attempt 2
       let attempt = 0;
       const realCapture = AnalyticsSnapshotService.prototype.captureSnapshot;
-      jest.spyOn(AnalyticsSnapshotService.prototype, "captureSnapshot").mockImplementation(async function (this: AnalyticsSnapshotService, opts) {
-        attempt++;
-        if (attempt === 1) {
-          throw new Error("Transient DB connection glitch");
-        }
-        return realCapture.call(this, opts);
-      });
+      jest
+        .spyOn(AnalyticsSnapshotService.prototype, "captureSnapshot")
+        .mockImplementation(async function (this: AnalyticsSnapshotService, opts) {
+          attempt++;
+          if (attempt === 1) {
+            throw new Error("Transient DB connection glitch");
+          }
+          return realCapture.call(this, opts);
+        });
 
       const snapshot = await runAnalyticsSnapshotJob(dataSource, {
         targetDate: "2026-03-01",
@@ -429,9 +447,9 @@ describe("Analytics Snapshot Scheduler - Reporting Day Boundaries & Missed-run R
       };
       const dataSource = createFakeDataSource(entities);
 
-      jest.spyOn(AnalyticsSnapshotService.prototype, "captureSnapshot").mockRejectedValue(
-        new Error("Persistent database failure")
-      );
+      jest
+        .spyOn(AnalyticsSnapshotService.prototype, "captureSnapshot")
+        .mockRejectedValue(new Error("Persistent database failure"));
 
       await expect(
         runAnalyticsSnapshotJob(dataSource, {

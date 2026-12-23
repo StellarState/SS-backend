@@ -17,10 +17,17 @@ import { Watchlist } from "../../src/models/Watchlist.model";
 // supported type list, so TypeORM's metadata validator rejects them outright.
 // Other integration tests in this repo work around it the same way: rewrite
 // the column metadata in place before the sqlite DataSource is built.
-function patchEntityMetadataForSQLite(): () => void {
+// The original types are restored immediately after the DataSource is
+// initialized so the global mutation does not leak into later Postgres tests.
+const originalColumnTypes = new WeakMap<object, unknown>();
+
+function patchEntityMetadataForSQLite(): void {
   const columns = getMetadataArgsStorage().columns;
   const originalTypes = columns.map((column) => [column, column.options.type] as const);
   for (const col of columns) {
+    if (!originalColumnTypes.has(col)) {
+      originalColumnTypes.set(col, col.options.type);
+    }
     if (col.options.type === "timestamptz" || col.options.type === "timestamp") {
       col.options.type = "datetime" as unknown as typeof col.options.type;
     }
@@ -36,6 +43,15 @@ function patchEntityMetadataForSQLite(): () => void {
       column.options.type = type;
     }
   };
+}
+
+export function restoreEntityMetadataForPostgres(): void {
+  const columns = getMetadataArgsStorage().columns;
+  for (const col of columns) {
+    if (originalColumnTypes.has(col)) {
+      col.options.type = originalColumnTypes.get(col) as typeof col.options.type;
+    }
+  }
 }
 
 /**
@@ -78,7 +94,7 @@ export async function createTestDataSource(
   try {
     await dataSource.initialize();
   } finally {
-    restoreEntityMetadata();
+    restoreEntityMetadataForPostgres();
   }
   return dataSource;
 }

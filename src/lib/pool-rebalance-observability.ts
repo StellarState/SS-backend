@@ -64,10 +64,7 @@ export interface RebalanceIntentTerminalInput {
   durationMs?: number;
 }
 
-export function logRebalanceIntentStart(
-  logger: AppLogger,
-  input: RebalanceIntentStartInput
-): void {
+export function logRebalanceIntentStart(logger: AppLogger, input: RebalanceIntentStartInput): void {
   logger.info("Pool rebalance intent started.", {
     event: "pool_rebalance_intent_started",
     intent_id: input.intentId,

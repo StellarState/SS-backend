@@ -48,7 +48,7 @@ function parseArgs(argv: string[]) {
 
 async function getStatsWindow(): Promise<StatsWindowRow> {
   const [row] = (await dataSource.query(
-    `SELECT stats_reset, pg_postmaster_start_time() AS server_start FROM pg_stat_database WHERE datname = current_database()`,
+    `SELECT stats_reset, pg_postmaster_start_time() AS server_start FROM pg_stat_database WHERE datname = current_database()`
   )) as StatsWindowRow[];
   return row;
 }
@@ -72,7 +72,7 @@ async function getIndexUsage(minTableRows: number): Promise<IndexUsageRow[]> {
     WHERE t.n_live_tup >= $1
     ORDER BY s.idx_scan ASC, pg_relation_size(s.indexrelid) DESC
     `,
-    [minTableRows],
+    [minTableRows]
   );
 }
 
@@ -81,7 +81,10 @@ async function main(): Promise<void> {
 
   await dataSource.initialize();
   try {
-    const [window, rows] = await Promise.all([getStatsWindow(), getIndexUsage(options.minTableRows)]);
+    const [window, rows] = await Promise.all([
+      getStatsWindow(),
+      getIndexUsage(options.minTableRows),
+    ]);
 
     const report = {
       observationWindow: {
@@ -109,20 +112,22 @@ async function main(): Promise<void> {
       return;
     }
 
-    console.log(`Observation window: since ${report.observationWindow.statsResetAt ?? report.observationWindow.serverStartedAt}`);
+    console.log(
+      `Observation window: since ${report.observationWindow.statsResetAt ?? report.observationWindow.serverStartedAt}`
+    );
     console.log(report.observationWindow.note);
     console.log("");
     console.log("scans\tsize\ttable\tindex\ttable_rows\ttable_writes");
     for (const index of report.indexes) {
       console.log(
-        `${index.scans}\t${index.sizePretty}\t${index.table}\t${index.index}\t${index.tableRowsEstimate}\t${index.tableWritesEstimate}`,
+        `${index.scans}\t${index.sizePretty}\t${index.table}\t${index.index}\t${index.tableRowsEstimate}\t${index.tableWritesEstimate}`
       );
     }
     console.log("");
     console.log(
       "A low scan count does NOT by itself mean an index is safe to drop: check the observation window above, " +
         "confirm the window covers a representative period (not just since a recent deploy/restart), and check for " +
-        "constraint-backing indexes (unique/PK) that protect data integrity regardless of read usage.",
+        "constraint-backing indexes (unique/PK) that protect data integrity regardless of read usage."
     );
   } finally {
     await dataSource.destroy();

@@ -46,7 +46,7 @@ export function calculateInvestmentShares(
     // If there is a tie, the first one encountered (stable) will be chosen.
     let maxAmount = -1n;
     let maxIndex = 0;
-    
+
     for (let i = 0; i < investments.length; i++) {
       if (investments[i].amount > maxAmount) {
         maxAmount = investments[i].amount;

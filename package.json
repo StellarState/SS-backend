@@ -33,6 +33,7 @@
     "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" \"scripts/**/*.ts\"",
     "type-check": "tsc --noEmit",
     "migrations:validate": "ts-node scripts/validate-migrations.ts",
+    "validate:dependency-waivers": "node scripts/validate-dependency-waivers.cjs",
     "db:migrate": "node -r ts-node/register ./node_modules/typeorm/cli.js migration:run -d src/config/data-source.ts",
     "db:migrate:revert": "node -r ts-node/register ./node_modules/typeorm/cli.js migration:revert -d src/config/data-source.ts",
     "db:migrate:show": "node -r ts-node/register ./node_modules/typeorm/cli.js migration:show -d src/config/data-source.ts",

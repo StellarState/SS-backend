@@ -38,9 +38,13 @@ export class InitialSchema1731513600000 implements MigrationInterface {
         direction: "up",
         error,
       });
-      const message =
-        error instanceof Error ? error.message : String(error);
-      throw new AppError(500, `Migration "${MIGRATION_NAME}" failed: ${message}`, "MIGRATION_FAILED", { name: MIGRATION_NAME });
+      const message = error instanceof Error ? error.message : String(error);
+      throw new AppError(
+        500,
+        `Migration "${MIGRATION_NAME}" failed: ${message}`,
+        "MIGRATION_FAILED",
+        { name: MIGRATION_NAME }
+      );
     }
   }
 
@@ -64,9 +68,13 @@ export class InitialSchema1731513600000 implements MigrationInterface {
         direction: "down",
         error,
       });
-      const message =
-        error instanceof Error ? error.message : String(error);
-      throw new AppError(500, `Migration "${MIGRATION_NAME}" rollback failed: ${message}`, "MIGRATION_ROLLBACK_FAILED", { name: MIGRATION_NAME });
+      const message = error instanceof Error ? error.message : String(error);
+      throw new AppError(
+        500,
+        `Migration "${MIGRATION_NAME}" rollback failed: ${message}`,
+        "MIGRATION_ROLLBACK_FAILED",
+        { name: MIGRATION_NAME }
+      );
     }
   }
 
@@ -78,7 +86,7 @@ export class InitialSchema1731513600000 implements MigrationInterface {
   private async ensureTable(
     queryRunner: QueryRunner,
     tableName: string,
-    create: (runner: QueryRunner) => Promise<void>,
+    create: (runner: QueryRunner) => Promise<void>
   ): Promise<void> {
     const exists = await this.tableExists(queryRunner, tableName);
     if (exists) {
@@ -90,7 +98,7 @@ export class InitialSchema1731513600000 implements MigrationInterface {
 
   private async tableExists(queryRunner: QueryRunner, tableName: string): Promise<boolean> {
     const rows: unknown[] = await queryRunner.query(
-      `SELECT to_regclass('public."${tableName}"') AS "table"`,
+      `SELECT to_regclass('public."${tableName}"') AS "table"`
     );
     const first = rows?.[0] as { table?: string | null } | undefined;
     return Boolean(first?.table);
@@ -98,7 +106,7 @@ export class InitialSchema1731513600000 implements MigrationInterface {
 
   private async dropTable(queryRunner: QueryRunner, tableName: string): Promise<void> {
     await queryRunner.query(
-      `DROP TABLE IF EXISTS "public"."${tableName}" CASCADE /* DROP TABLE "public"."${tableName}" */ /* DROP TABLE IF EXISTS "${tableName}" CASCADE */`,
+      `DROP TABLE IF EXISTS "public"."${tableName}" CASCADE /* DROP TABLE "public"."${tableName}" */ /* DROP TABLE IF EXISTS "${tableName}" CASCADE */`
     );
   }
 
@@ -116,14 +124,26 @@ export class InitialSchema1731513600000 implements MigrationInterface {
   }
 
   private async dropEnumerations(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`DROP TYPE IF EXISTS "public"."notifications_notificationtype_enum" CASCADE`);
-    await queryRunner.query(`DROP TYPE IF EXISTS "public"."kyc_verifications_verificationtype_enum" CASCADE`);
-    await queryRunner.query(`DROP TYPE IF EXISTS "public"."transactions_transactionstatus_enum" CASCADE`);
-    await queryRunner.query(`DROP TYPE IF EXISTS "public"."transactions_transactiontype_enum" CASCADE`);
-    await queryRunner.query(`DROP TYPE IF EXISTS "public"."investments_investmentstatus_enum" CASCADE`);
+    await queryRunner.query(
+      `DROP TYPE IF EXISTS "public"."notifications_notificationtype_enum" CASCADE`
+    );
+    await queryRunner.query(
+      `DROP TYPE IF EXISTS "public"."kyc_verifications_verificationtype_enum" CASCADE`
+    );
+    await queryRunner.query(
+      `DROP TYPE IF EXISTS "public"."transactions_transactionstatus_enum" CASCADE`
+    );
+    await queryRunner.query(
+      `DROP TYPE IF EXISTS "public"."transactions_transactiontype_enum" CASCADE`
+    );
+    await queryRunner.query(
+      `DROP TYPE IF EXISTS "public"."investments_investmentstatus_enum" CASCADE`
+    );
     await queryRunner.query(`DROP TYPE IF EXISTS "public"."invoices_invoicestatus_enum" CASCADE`);
     await queryRunner.query(`DROP TYPE IF EXISTS "public"."users_kycstatus_enum" CASCADE`);
-    await queryRunner.query(`DROP TYPE IF EXISTS "public"."users_usertype_enum" CASCADE /* DROP TYPE "public"."users_usertype_enum" */`);
+    await queryRunner.query(
+      `DROP TYPE IF EXISTS "public"."users_usertype_enum" CASCADE /* DROP TYPE "public"."users_usertype_enum" */`
+    );
   }
 
   private async createUsersTable(queryRunner: QueryRunner): Promise<void> {

@@ -108,7 +108,14 @@ const batchPublishSchema = z.object({
 const getInvoicesQuerySchema = z.object({
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  status: z.string().trim().toLowerCase().pipe(z.nativeEnum(InvoiceStatus)).optional(),
+  status: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(
+      z.nativeEnum(InvoiceStatus, { message: "status must be one of the allowed invoice statuses" })
+    )
+    .optional(),
   cursor: z.string().nullable().optional(),
 });
 

@@ -1,12 +1,6 @@
 import { DataSource, Repository } from "typeorm";
-import {
-  DividendCycleConfig,
-  DividendCycleFrequency,
-} from "../models/DividendCycleConfig.model";
-import {
-  DividendDistribution,
-  DistributionTrigger,
-} from "../models/DividendDistribution.model";
+import { DividendCycleConfig, DividendCycleFrequency } from "../models/DividendCycleConfig.model";
+import { DividendDistribution, DistributionTrigger } from "../models/DividendDistribution.model";
 import { logger } from "../observability/logger";
 import { AppError } from "../utils/http-error";
 
@@ -159,7 +153,10 @@ export class DividendCycleService {
       await this.configRepo.save(config);
     }
 
-    logger.info("DividendCycle: Manual distribution triggered", { issuerWallet, distributionId: distribution.id });
+    logger.info("DividendCycle: Manual distribution triggered", {
+      issuerWallet,
+      distributionId: distribution.id,
+    });
 
     return this.toDistributionDTO(distribution);
   }
@@ -196,9 +193,7 @@ export class DividendCycleService {
     const items = hasMore ? rows.slice(0, safLimit) : rows;
 
     const nextCursor =
-      hasMore && items.length > 0
-        ? items[items.length - 1].distributedAt.toISOString()
-        : null;
+      hasMore && items.length > 0 ? items[items.length - 1].distributedAt.toISOString() : null;
 
     return {
       data: items.map((d) => this.toDistributionDTO(d)),

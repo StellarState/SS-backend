@@ -5,7 +5,11 @@ import { HttpError } from "../utils/http-error";
 
 export function createSellerController(sellerService: SellerService) {
   return {
-    async getDashboard(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    async getDashboard(
+      req: AuthenticatedRequest,
+      res: Response,
+      next: NextFunction
+    ): Promise<void> {
       try {
         const user = req.user;
         if (!user) {

@@ -140,9 +140,7 @@ export function createKeysRouter({
 
           // Asking for the pending list outright is a creator-only request.
           if (status === "pending" && !isCreator) {
-            next(
-              new AppError(404, "Resource not found.", "NOT_FOUND")
-            );
+            next(new AppError(404, "Resource not found.", "NOT_FOUND"));
             return;
           }
 

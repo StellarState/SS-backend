@@ -81,7 +81,7 @@ export function validateInvoiceForPublish(
 ): ValidationError[] {
   const errors: ValidationError[] = [];
 
-  if (invoice.uploadComplete === false || (invoice.contentChecksum && !invoice.checksumVerified)) {
+  if (!invoice.uploadComplete || (invoice.contentChecksum && !invoice.checksumVerified)) {
     errors.push({
       field: "document",
       code: "DOCUMENT_NOT_VERIFIED",

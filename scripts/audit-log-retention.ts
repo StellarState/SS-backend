@@ -55,7 +55,9 @@ async function main(argv: string[]): Promise<number> {
       return released ? 0 : 1;
     }
 
-    console.error("usage: audit-log-retention.ts run | hold <userId> <reason...> | release <holdId>");
+    console.error(
+      "usage: audit-log-retention.ts run | hold <userId> <reason...> | release <holdId>"
+    );
     return 1;
   } finally {
     await closeDataSource();

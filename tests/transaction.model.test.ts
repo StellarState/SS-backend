@@ -6,14 +6,14 @@ import { TransactionType, TransactionStatus } from "../src/types/enums";
 function getEntityIndexNames(entity: new (...args: never[]) => unknown): Set<string> {
   const storage = getMetadataArgsStorage();
   return new Set(
-    storage.indices
-      .filter((index) => index.target === entity)
-      .map((index) => String(index.name)),
+    storage.indices.filter((index) => index.target === entity).map((index) => String(index.name))
   );
 }
 
 /** Maps column propertyName -> explicit DB column name (when configured). */
-function getEntityColumnNames(entity: new (...args: never[]) => unknown): Map<string, string | undefined> {
+function getEntityColumnNames(
+  entity: new (...args: never[]) => unknown
+): Map<string, string | undefined> {
   const storage = getMetadataArgsStorage();
   const map = new Map<string, string | undefined>();
   for (const column of storage.columns) {
@@ -29,7 +29,7 @@ function getEntityRelationNames(entity: new (...args: never[]) => unknown): Set<
   return new Set(
     storage.relations
       .filter((relation) => relation.target === entity)
-      .map((relation) => String(relation.propertyName)),
+      .map((relation) => String(relation.propertyName))
   );
 }
 

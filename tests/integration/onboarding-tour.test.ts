@@ -154,8 +154,14 @@ describe("Integration: Onboarding tour completion (issue #540)", () => {
   });
 
   it("keeps completion state per wallet and preserves the first timestamp", async () => {
-    const first = await seedUser("GWALLETC0000000000000000000000000000000000000000000000000000AA", UserType.BOTH);
-    const second = await seedUser("GWALLETD0000000000000000000000000000000000000000000000000000AA", UserType.BOTH);
+    const first = await seedUser(
+      "GWALLETC0000000000000000000000000000000000000000000000000000AA",
+      UserType.BOTH
+    );
+    const second = await seedUser(
+      "GWALLETD0000000000000000000000000000000000000000000000000000AA",
+      UserType.BOTH
+    );
 
     const firstComplete = await request(app)
       .post("/api/v1/onboarding/complete")
@@ -187,7 +193,10 @@ describe("Integration: Onboarding tour completion (issue #540)", () => {
   });
 
   it("answers a status check well inside 100ms", async () => {
-    const user = await seedUser("GWALLETE0000000000000000000000000000000000000000000000000000AA", UserType.SELLER);
+    const user = await seedUser(
+      "GWALLETE0000000000000000000000000000000000000000000000000000AA",
+      UserType.SELLER
+    );
 
     const started = Date.now();
     const res = await request(app)

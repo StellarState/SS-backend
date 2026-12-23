@@ -15,7 +15,7 @@ function requireOwnWallet(req: AuthenticatedRequest, wallet: string): void {
 
 export function createInvestorInsightsRouter(
   service: InvestorInsightsService,
-  authService: AuthService,
+  authService: AuthService
 ): Router {
   const router = Router();
   // Per-route rather than router.use(): this router shares the
@@ -35,7 +35,7 @@ export function createInvestorInsightsRouter(
       } catch (error) {
         next(error);
       }
-    },
+    }
   );
 
   router.get(
@@ -50,7 +50,7 @@ export function createInvestorInsightsRouter(
       } catch (error) {
         next(error);
       }
-    },
+    }
   );
 
   // Issue #811 — partial update; unsupported event/channel pairs return 422
@@ -67,7 +67,7 @@ export function createInvestorInsightsRouter(
       } catch (error) {
         next(error);
       }
-    },
+    }
   );
 
   // Issue #811 — render-only preview through the delivery renderer; never sends.
@@ -82,7 +82,7 @@ export function createInvestorInsightsRouter(
       } catch (error) {
         next(error);
       }
-    },
+    }
   );
   return router;
 }
@@ -99,7 +99,7 @@ export function createYieldAdjustmentRouter(service: InvestorInsightsService): R
       } catch (error) {
         next(error);
       }
-    },
+    }
   );
 
   router.get(
@@ -111,7 +111,7 @@ export function createYieldAdjustmentRouter(service: InvestorInsightsService): R
       } catch (error) {
         next(error);
       }
-    },
+    }
   );
   return router;
 }

@@ -128,10 +128,34 @@ describe("event payload readers", () => {
     expect(
       readEventString(makeEvent({ data: { contract_address: "CABC" } }), ["contract_address"])
     ).toBe("CABC");
-    expect(readEventString(makeEvent({ topics: ["acl_updated", "CTOPIC"] }), ["key_id"], 1)).toBe(
-      "CTOPIC"
+    expect(
+      readEventString(makeEvent({ topics: ["acl_updated", "CTOPIC"] }), ["key_id"], {
+        topicIndex: 1,
+      })
+    ).toBe("CTOPIC");
+    expect(readEventString(makeEvent(), ["key_id"], { topicIndex: 1 })).toBeNull();
+  });
+
+  it("uses only declared positions for array-form event fields", () => {
+    const event = makeEvent({ data: ["G_WALLET", "invoice-42"] });
+
+    expect(readEventString(event, ["wallet"], { arrayIndex: 0 })).toBe("G_WALLET");
+    expect(readEventString(event, ["invoice_id"], { arrayIndex: 1 })).toBe("invoice-42");
+    expect(() => readEventString(event, ["wallet"])).toThrow(/explicit positional index/);
+    expect(() => readEventString(event, ["invoice_id"], { arrayIndex: 2 })).toThrow(
+      /missing position 2/
     );
-    expect(readEventString(makeEvent(), ["key_id"], 1)).toBeNull();
+  });
+
+  it("does not use a topic value when an explicitly declared array position is short", () => {
+    const event = makeEvent({
+      data: ["G_WALLET"],
+      topics: ["acl_updated", "TOPIC_VALUE"],
+    });
+
+    expect(() =>
+      readEventString(event, ["invoice_id"], { arrayIndex: 1, topicIndex: 1 })
+    ).toThrow(/missing position 1/);
   });
 
   it("reads numbers across representations", () => {

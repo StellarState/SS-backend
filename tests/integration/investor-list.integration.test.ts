@@ -76,7 +76,7 @@ describe("Investor list endpoint for funded invoice", () => {
         email: "seller1@test.com",
         userType: UserType.SELLER,
         kycStatus: KYCStatus.APPROVED,
-      }),
+      })
     );
 
     otherSeller = await userRepository.save(
@@ -85,7 +85,7 @@ describe("Investor list endpoint for funded invoice", () => {
         email: "seller2@test.com",
         userType: UserType.SELLER,
         kycStatus: KYCStatus.APPROVED,
-      }),
+      })
     );
 
     const invoiceRepository = dataSource.getRepository(Invoice);
@@ -99,7 +99,7 @@ describe("Investor list endpoint for funded invoice", () => {
         netAmount: "9000.0000",
         dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
         status: InvoiceStatus.FUNDED,
-      }),
+      })
     );
 
     const investor1 = await userRepository.save(
@@ -108,7 +108,7 @@ describe("Investor list endpoint for funded invoice", () => {
         email: "inv1@test.com",
         userType: UserType.INVESTOR,
         kycStatus: KYCStatus.APPROVED,
-      }),
+      })
     );
 
     const investor2 = await userRepository.save(
@@ -117,7 +117,7 @@ describe("Investor list endpoint for funded invoice", () => {
         email: "inv2@test.com",
         userType: UserType.INVESTOR,
         kycStatus: KYCStatus.APPROVED,
-      }),
+      })
     );
 
     const investor3 = await userRepository.save(
@@ -126,7 +126,7 @@ describe("Investor list endpoint for funded invoice", () => {
         email: "inv3@test.com",
         userType: UserType.INVESTOR,
         kycStatus: KYCStatus.APPROVED,
-      }),
+      })
     );
 
     const investmentRepository = dataSource.getRepository(Investment);
@@ -159,12 +159,12 @@ describe("Investor list endpoint for funded invoice", () => {
     process.env.JWT_SECRET = "test-secret";
     validToken = jwt.sign(
       { sub: seller.id, stellarAddress: seller.stellarAddress },
-      process.env.JWT_SECRET,
+      process.env.JWT_SECRET
     );
-    
+
     otherToken = jwt.sign(
       { sub: otherSeller.id, stellarAddress: otherSeller.stellarAddress },
-      process.env.JWT_SECRET,
+      process.env.JWT_SECRET
     );
 
     app = express();
@@ -174,7 +174,7 @@ describe("Investor list endpoint for funded invoice", () => {
       createInvoiceRouter({
         invoiceService,
         config: mockConfig as any,
-      }),
+      })
     );
     app.use(createErrorMiddleware(logger));
   });
@@ -205,25 +205,34 @@ describe("Investor list endpoint for funded invoice", () => {
 
     expect(response.body.success).toBe(true);
     const commitments = response.body.data;
-    
+
     expect(commitments).toHaveLength(3);
 
-    const inv1 = commitments.find((c: any) => c.wallet === "GINV...3456" && c.amount === "2000.0000");
+    const inv1 = commitments.find(
+      (c: any) => c.wallet === "GINV...3456" && c.amount === "2000.0000"
+    );
     expect(inv1).toBeDefined();
     expect(inv1.share_percent).toBe("20.00");
     expect(inv1.committed_at).toBeDefined();
 
-    const inv2 = commitments.find((c: any) => c.wallet === "GINV...3456" && c.amount === "3000.0000");
+    const inv2 = commitments.find(
+      (c: any) => c.wallet === "GINV...3456" && c.amount === "3000.0000"
+    );
     expect(inv2).toBeDefined();
     expect(inv2.share_percent).toBe("30.00");
     expect(inv2.committed_at).toBeDefined();
 
-    const inv3 = commitments.find((c: any) => c.wallet === "GINV...3456" && c.amount === "5000.0000");
+    const inv3 = commitments.find(
+      (c: any) => c.wallet === "GINV...3456" && c.amount === "5000.0000"
+    );
     expect(inv3).toBeDefined();
     expect(inv3.share_percent).toBe("50.00");
     expect(inv3.committed_at).toBeDefined();
 
-    const totalShare = commitments.reduce((acc: number, c: any) => acc + parseFloat(c.share_percent), 0);
+    const totalShare = commitments.reduce(
+      (acc: number, c: any) => acc + parseFloat(c.share_percent),
+      0
+    );
     expect(totalShare).toBe(100);
   });
 });

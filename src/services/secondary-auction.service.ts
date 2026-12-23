@@ -108,7 +108,7 @@ export class SecondaryAuctionService {
 
   constructor(
     private readonly dataSource: DataSource,
-    private readonly now: () => Date = () => new Date(),
+    private readonly now: () => Date = () => new Date()
   ) {}
 
   private cacheFor(view: Pick<AuctionView, "status">): TtlCache {
@@ -116,15 +116,10 @@ export class SecondaryAuctionService {
   }
 
   private async invalidate(auctionId: string): Promise<void> {
-    await Promise.all([
-      this.activeCache.delete(auctionId),
-      this.settledCache.delete(auctionId),
-    ]);
+    await Promise.all([this.activeCache.delete(auctionId), this.settledCache.delete(auctionId)]);
   }
 
-  private async executeInTransaction<T>(
-    fn: (manager: EntityManager) => Promise<T>,
-  ): Promise<T> {
+  private async executeInTransaction<T>(fn: (manager: EntityManager) => Promise<T>): Promise<T> {
     if (typeof this.dataSource.transaction === "function") {
       return this.dataSource.transaction(fn);
     }
@@ -136,7 +131,7 @@ export class SecondaryAuctionService {
 
   private async findAuctionWithLock(
     manager: EntityManager,
-    auctionId: string,
+    auctionId: string
   ): Promise<SecondaryAuction | null> {
     try {
       const repo = manager.getRepository(SecondaryAuction);
@@ -165,7 +160,7 @@ export class SecondaryAuctionService {
   private async findWinningBidsWithLock(
     manager: EntityManager,
     auctionId: string,
-    endsAt: Date | null,
+    endsAt: Date | null
   ): Promise<{ winningBid: SecondaryBid | null; bids: SecondaryBid[] }> {
     const bidRepo = manager.getRepository(SecondaryBid);
     let bids: SecondaryBid[] = [];
@@ -192,9 +187,7 @@ export class SecondaryAuctionService {
 
     const validBids = endsAt
       ? bids.filter(
-          (b) =>
-            !b.placedAt ||
-            new Date(b.placedAt).getTime() <= new Date(endsAt).getTime(),
+          (b) => !b.placedAt || new Date(b.placedAt).getTime() <= new Date(endsAt).getTime()
         )
       : bids;
 
@@ -202,10 +195,7 @@ export class SecondaryAuctionService {
     return { winningBid, bids: validBids };
   }
 
-  private async findInvoice(
-    manager: EntityManager,
-    invoiceId: string,
-  ): Promise<Invoice | null> {
+  private async findInvoice(manager: EntityManager, invoiceId: string): Promise<Invoice | null> {
     try {
       const repo = manager.getRepository(Invoice);
       if (typeof repo.findOne === "function") {
@@ -237,7 +227,7 @@ export class SecondaryAuctionService {
       sellerWallet: string;
       winnerWallet: string;
       amount: string;
-    },
+    }
   ): Promise<Investment | null> {
     try {
       const invRepo = manager.getRepository(Investment);
@@ -383,7 +373,7 @@ export class SecondaryAuctionService {
         throw new ServiceError(
           "AUCTION_CLOSED",
           `Cannot place bid on closed or settled auction "${event.auctionId}"`,
-          400,
+          400
         );
       }
 
@@ -392,7 +382,7 @@ export class SecondaryAuctionService {
         throw new ServiceError(
           "AUCTION_CLOSED",
           `Cannot place bid after auction end time (${new Date(auction.endsAt).toISOString()})`,
-          400,
+          400
         );
       }
 
@@ -451,7 +441,7 @@ export class SecondaryAuctionService {
         throw new ServiceError(
           "AUCTION_NOT_ENDED",
           `Cannot close auction "${input.auctionId}" before close time (${new Date(auction.endsAt).toISOString()})`,
-          400,
+          400
         );
       }
 
@@ -471,7 +461,7 @@ export class SecondaryAuctionService {
             throw new ServiceError(
               "INVOICE_MATURED",
               `Cannot close auction "${input.auctionId}" on an invoice that is past maturity`,
-              422,
+              422
             );
           }
         }
@@ -481,7 +471,7 @@ export class SecondaryAuctionService {
       const { winningBid } = await this.findWinningBidsWithLock(
         manager,
         input.auctionId,
-        auction.endsAt,
+        auction.endsAt
       );
 
       // Determine exactly one winner and settlement amount
@@ -627,7 +617,8 @@ export class SecondaryAuctionService {
 }
 
 function toView(row: SecondaryAuction, now: Date): AuctionView {
-  const reserveMet = Number(row.highestBid) >= Number(row.reservePrice) && Number(row.reservePrice) > 0;
+  const reserveMet =
+    Number(row.highestBid) >= Number(row.reservePrice) && Number(row.reservePrice) > 0;
   let countdownSeconds: number | null = null;
   if (row.status === AuctionStatus.ACTIVE && row.endsAt) {
     const endsAt = row.endsAt instanceof Date ? row.endsAt : new Date(row.endsAt);
@@ -655,7 +646,7 @@ function toView(row: SecondaryAuction, now: Date): AuctionView {
 
 export function createSecondaryAuctionService(
   dataSource: DataSource,
-  now?: () => Date,
+  now?: () => Date
 ): SecondaryAuctionService {
   return new SecondaryAuctionService(dataSource, now);
 }

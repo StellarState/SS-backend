@@ -84,7 +84,6 @@ function noStoreAuthResponse(): RequestHandler {
   return (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("X-Frame-Options", "DENY");
     next();
   };
 }
@@ -241,10 +240,7 @@ export function createAuthRouter(authService: AuthService, logger: AppLogger): R
       async (req, res) => {
         const user = (req as AuthenticatedRequest).user;
         if (!user) throw new HttpError(401, "Unauthorized");
-        const sessions = await authService.listSessions(
-          user.stellarAddress,
-          currentSessionId(req)
-        );
+        const sessions = await authService.listSessions(user.stellarAddress, currentSessionId(req));
         res.status(200).json({ success: true, data: { sessions } });
       },
       logger

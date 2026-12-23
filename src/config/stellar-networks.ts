@@ -38,7 +38,7 @@ export function getStellarNetworksConfig(): StellarNetworksConfig {
 
 export function resolveStellarNetworkEndpoints(
   config: StellarNetworksConfig,
-  network: StellarNetworkName,
+  network: StellarNetworkName
 ): StellarNetworkEndpoints {
   return config[network];
 }

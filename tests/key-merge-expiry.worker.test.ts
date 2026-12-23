@@ -19,28 +19,36 @@ class CaptureLogger implements AppLogger {
   private log(l: string, m: string, meta: LogMetadata = {}) {
     this.entries.push({ level: l, message: m, meta });
   }
-  debug(m: string, meta?: LogMetadata) { this.log("debug", m, meta); }
-  info(m: string, meta?: LogMetadata) { this.log("info", m, meta); }
-  warn(m: string, meta?: LogMetadata) { this.log("warn", m, meta); }
-  error(m: string, meta?: LogMetadata) { this.log("error", m, meta); }
-  child(): AppLogger { return this; }
+  debug(m: string, meta?: LogMetadata) {
+    this.log("debug", m, meta);
+  }
+  info(m: string, meta?: LogMetadata) {
+    this.log("info", m, meta);
+  }
+  warn(m: string, meta?: LogMetadata) {
+    this.log("warn", m, meta);
+  }
+  error(m: string, meta?: LogMetadata) {
+    this.log("error", m, meta);
+  }
+  child(): AppLogger {
+    return this;
+  }
 
   messages(level?: string) {
-    return this.entries
-      .filter((e) => !level || e.level === level)
-      .map((e) => e.message);
+    return this.entries.filter((e) => !level || e.level === level).map((e) => e.message);
   }
   events(name: string) {
-    return this.entries.filter(
-      (e) => (e.meta as Record<string, unknown>).event === name
-    );
+    return this.entries.filter((e) => (e.meta as Record<string, unknown>).event === name);
   }
 }
 
 function buildWorker(options: {
   enabled?: boolean;
   expireResult?: { expired: number; skipped: number; errored: number };
-  expireImpl?: (opts: { batchSize: number }) => Promise<{ expired: number; skipped: number; errored: number }>;
+  expireImpl?: (opts: {
+    batchSize: number;
+  }) => Promise<{ expired: number; skipped: number; errored: number }>;
   isMaintenanceMode?: () => boolean;
   logger?: CaptureLogger;
 }) {
@@ -54,9 +62,7 @@ function buildWorker(options: {
   const service = {
     expireProposals: options.expireImpl
       ? jest.fn().mockImplementation(options.expireImpl)
-      : jest.fn().mockResolvedValue(
-          options.expireResult ?? { expired: 0, skipped: 0, errored: 0 }
-        ),
+      : jest.fn().mockResolvedValue(options.expireResult ?? { expired: 0, skipped: 0, errored: 0 }),
   } as unknown as KeyMergeProposalService;
 
   // Fake setInterval / clearInterval that never fire automatically.
@@ -76,7 +82,14 @@ function buildWorker(options: {
     clearIntervalFn: fakeClearInterval as unknown as typeof clearInterval,
   });
 
-  return { worker, service, logger, fakeSetInterval, fakeClearInterval, fireInterval: () => registered?.() };
+  return {
+    worker,
+    service,
+    logger,
+    fakeSetInterval,
+    fakeClearInterval,
+    fireInterval: () => registered?.(),
+  };
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -115,15 +128,15 @@ describe("KeyMergeExpiryWorker — lifecycle", () => {
     const { worker, logger, fakeSetInterval } = buildWorker({ enabled: false });
     worker.start();
     expect(fakeSetInterval).not.toHaveBeenCalled();
-    expect(logger.messages("info")).toContain(
-      "Key merge expiry worker is disabled; not starting."
-    );
+    expect(logger.messages("info")).toContain("Key merge expiry worker is disabled; not starting.");
   });
 });
 
 describe("KeyMergeExpiryWorker — tick()", () => {
   it("calls expireProposals with the configured batchSize", async () => {
-    const { worker, service } = buildWorker({ expireResult: { expired: 3, skipped: 1, errored: 0 } });
+    const { worker, service } = buildWorker({
+      expireResult: { expired: 3, skipped: 1, errored: 0 },
+    });
     await worker.tick();
     expect(service.expireProposals).toHaveBeenCalledWith({ batchSize: 50 });
   });
@@ -159,7 +172,9 @@ describe("KeyMergeExpiryWorker — tick()", () => {
 describe("KeyMergeExpiryWorker — in-flight guard", () => {
   it("does not start a second concurrent tick when one is already running", async () => {
     let resolveFirst!: () => void;
-    const firstTickPromise = new Promise<void>((res) => { resolveFirst = res; });
+    const firstTickPromise = new Promise<void>((res) => {
+      resolveFirst = res;
+    });
 
     const { worker, service } = buildWorker({
       expireImpl: async () => {
@@ -190,7 +205,9 @@ describe("KeyMergeExpiryWorker — in-flight guard", () => {
   it("logs and swallows unexpected errors from tick inside safeTick", async () => {
     const logger = new CaptureLogger();
     const { worker } = buildWorker({
-      expireImpl: async () => { throw new Error("unexpected DB error"); },
+      expireImpl: async () => {
+        throw new Error("unexpected DB error");
+      },
       logger,
     });
 

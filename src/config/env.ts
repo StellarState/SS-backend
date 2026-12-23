@@ -2,6 +2,7 @@ import { config } from "dotenv";
 import "dotenv/config";
 import { Networks } from "@stellar/stellar-sdk";
 import { loadJwtKeyRing, type JwtKeyRing } from "../lib/jwt-keyring";
+import { assertNoPlaceholderSecrets } from "./secret-rotation";
 
 config();
 
@@ -20,6 +21,10 @@ export interface AppConfig {
   };
   observability: {
     metricsEnabled: boolean;
+  };
+  secretRotation: {
+    maxAgeDays: number;
+    checkIntervalMs: number;
   };
   http: {
     trustProxy: boolean | number | string;
@@ -159,6 +164,8 @@ const DEFAULT_PORT = 3000;
 const DEFAULT_JWT_EXPIRES_IN = "15m";
 const DEFAULT_CHALLENGE_TTL_MS = 60 * 1000; // 60 seconds (Issue #463)
 const DEFAULT_METRICS_ENABLED = true;
+const DEFAULT_SECRET_ROTATION_MAX_AGE_DAYS = 90;
+const DEFAULT_SECRET_ROTATION_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_CACHE_ENABLED = true;
 const DEFAULT_CACHE_TTL_INVOICES_LIST = 30; // 30 seconds
@@ -223,7 +230,11 @@ function parsePositiveInteger(value: string | undefined, fallback: number, name:
   return parsed;
 }
 
-function parseNonNegativeInteger(value: string | undefined, fallback: number, name: string): number {
+function parseNonNegativeInteger(
+  value: string | undefined,
+  fallback: number,
+  name: string
+): number {
   if (!value) return fallback;
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 0) {
@@ -290,7 +301,8 @@ export function getConfig(): AppConfig {
   const kycWebhookKeyId = process.env.KYC_WEBHOOK_KEY_ID?.trim() || "kyc-current";
   const kycWebhookPreviousSecret = process.env.KYC_WEBHOOK_PREVIOUS_SECRET || undefined;
   const kycWebhookPreviousKeyId = process.env.KYC_WEBHOOK_PREVIOUS_KEY_ID?.trim() || undefined;
-  const kycWebhookPreviousExpiresAt = process.env.KYC_WEBHOOK_PREVIOUS_EXPIRES_AT?.trim() || undefined;
+  const kycWebhookPreviousExpiresAt =
+    process.env.KYC_WEBHOOK_PREVIOUS_EXPIRES_AT?.trim() || undefined;
   const previousKeyConfigurationPresent = Boolean(
     kycWebhookPreviousSecret || kycWebhookPreviousKeyId || kycWebhookPreviousExpiresAt
   );
@@ -306,10 +318,7 @@ export function getConfig(): AppConfig {
   if (kycWebhookPreviousKeyId === kycWebhookKeyId) {
     throw new Error("KYC webhook current and previous key IDs must be different.");
   }
-  if (
-    kycWebhookPreviousExpiresAt &&
-    Number.isNaN(Date.parse(kycWebhookPreviousExpiresAt))
-  ) {
+  if (kycWebhookPreviousExpiresAt && Number.isNaN(Date.parse(kycWebhookPreviousExpiresAt))) {
     throw new Error("KYC_WEBHOOK_PREVIOUS_EXPIRES_AT must be a valid ISO 8601 date.");
   }
 
@@ -336,6 +345,18 @@ export function getConfig(): AppConfig {
         process.env.METRICS_ENABLED,
         DEFAULT_METRICS_ENABLED,
         "METRICS_ENABLED"
+      ),
+    },
+    secretRotation: {
+      maxAgeDays: parsePositiveInteger(
+        process.env.SECRET_ROTATION_MAX_AGE_DAYS,
+        DEFAULT_SECRET_ROTATION_MAX_AGE_DAYS,
+        "SECRET_ROTATION_MAX_AGE_DAYS"
+      ),
+      checkIntervalMs: parsePositiveInteger(
+        process.env.SECRET_ROTATION_CHECK_INTERVAL_MS,
+        DEFAULT_SECRET_ROTATION_CHECK_INTERVAL_MS,
+        "SECRET_ROTATION_CHECK_INTERVAL_MS"
       ),
     },
 
@@ -595,7 +616,7 @@ export function getConfig(): AppConfig {
       wallets: parseCsv(process.env.ADMIN_WALLETS),
     },
 
-    termsVersion: (process.env.TERMS_VERSION?.trim() || "1"),
+    termsVersion: process.env.TERMS_VERSION?.trim() || "1",
 
     suitability: {
       required: parseBoolean(

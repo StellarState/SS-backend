@@ -23,16 +23,29 @@ import { isPastDueDate } from "../utils/date.utils";
  * Frozen state transition map optimized for performance.
  * Prevents accidental mutations and enables faster lookups.
  */
-export const VALID_INVOICE_TRANSITIONS: Record<InvoiceStatus, readonly InvoiceStatus[]> = Object.freeze({
-  [InvoiceStatus.DRAFT]: Object.freeze([InvoiceStatus.PUBLISHED, InvoiceStatus.CANCELLED, InvoiceStatus.REJECTED]),
-  [InvoiceStatus.PENDING]: Object.freeze([InvoiceStatus.PUBLISHED, InvoiceStatus.CANCELLED, InvoiceStatus.REJECTED]),
-  [InvoiceStatus.PUBLISHED]: Object.freeze([InvoiceStatus.FUNDED, InvoiceStatus.CANCELLED, InvoiceStatus.FAILED]),
-  [InvoiceStatus.FUNDED]: Object.freeze([InvoiceStatus.SETTLED, InvoiceStatus.CANCELLED]),
-  [InvoiceStatus.SETTLED]: Object.freeze([InvoiceStatus.CANCELLED]),
-  [InvoiceStatus.CANCELLED]: Object.freeze([]),
-  [InvoiceStatus.REJECTED]: Object.freeze([]),
-  [InvoiceStatus.FAILED]: Object.freeze([]),
-});
+export const VALID_INVOICE_TRANSITIONS: Record<InvoiceStatus, readonly InvoiceStatus[]> =
+  Object.freeze({
+    [InvoiceStatus.DRAFT]: Object.freeze([
+      InvoiceStatus.PUBLISHED,
+      InvoiceStatus.CANCELLED,
+      InvoiceStatus.REJECTED,
+    ]),
+    [InvoiceStatus.PENDING]: Object.freeze([
+      InvoiceStatus.PUBLISHED,
+      InvoiceStatus.CANCELLED,
+      InvoiceStatus.REJECTED,
+    ]),
+    [InvoiceStatus.PUBLISHED]: Object.freeze([
+      InvoiceStatus.FUNDED,
+      InvoiceStatus.CANCELLED,
+      InvoiceStatus.FAILED,
+    ]),
+    [InvoiceStatus.FUNDED]: Object.freeze([InvoiceStatus.SETTLED, InvoiceStatus.CANCELLED]),
+    [InvoiceStatus.SETTLED]: Object.freeze([InvoiceStatus.CANCELLED]),
+    [InvoiceStatus.CANCELLED]: Object.freeze([]),
+    [InvoiceStatus.REJECTED]: Object.freeze([]),
+    [InvoiceStatus.FAILED]: Object.freeze([]),
+  });
 
 /**
  * Validation constraints for invoice fields.
@@ -718,7 +731,11 @@ export class Invoice {
       if (this.discountRate !== undefined && this.discountRate !== null) {
         const disc = new Decimal(this.discountRate);
         if (!disc.isFinite() || disc.isNegative() || disc.gt(100)) {
-          throw new AppError(400, "Discount rate must be between 0 and 100", "INVALID_DISCOUNT_RATE");
+          throw new AppError(
+            400,
+            "Discount rate must be between 0 and 100",
+            "INVALID_DISCOUNT_RATE"
+          );
         }
         this.discountRate = disc.toFixed(2);
       }
@@ -754,7 +771,7 @@ export class Invoice {
   static async batchUpdateStatus(
     invoices: Invoice[],
     targetStatus: InvoiceStatus,
-    rejectionReason?: string | null,
+    rejectionReason?: string | null
   ): Promise<Invoice[]> {
     try {
       for (const invoice of invoices) {

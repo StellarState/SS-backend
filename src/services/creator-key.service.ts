@@ -128,7 +128,10 @@ export class CreatorKeyService implements ContractEventHandler {
    * cached projections so the next read reflects on-chain state immediately.
    */
   async handle(event: DecodedSorobanEvent): Promise<void> {
-    const keyId = readEventString(event, ["key_id", "keyId", "id", "0"], 1);
+    const keyId = readEventString(event, ["key_id", "keyId", "id"], {
+      arrayIndex: 0,
+      topicIndex: 1,
+    });
     if (!keyId) return;
 
     const maxBuyPerTx = readEventNumber(event, ["max_buy_per_tx", "maxBuyPerTx"]);

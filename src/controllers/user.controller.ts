@@ -177,7 +177,11 @@ export function createUserController(deps: UserControllerDeps) {
           throw new HttpError(400, "Invalid user type");
         }
 
-        if (email === null && stellarAddressRaw === null && (userTypeRaw === undefined || userTypeRaw === null)) {
+        if (
+          email === null &&
+          stellarAddressRaw === null &&
+          (userTypeRaw === undefined || userTypeRaw === null)
+        ) {
           throw new HttpError(400, "No valid fields to update");
         }
 

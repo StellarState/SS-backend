@@ -24,6 +24,16 @@ export const DIVIDEND_EVENTS = {
   claimed: "dividend_claimed",
 } as const;
 
+const DIVIDEND_DISTRIBUTED_ARRAY_LAYOUT = {
+  issuerWallet: 0,
+} as const;
+
+const DIVIDEND_CLAIMED_ARRAY_LAYOUT = {
+  recipientWallet: 0,
+  amount: 1,
+  claimId: 2,
+} as const;
+
 const AMOUNT_SCALE = 4;
 
 export interface DividendDistributionInput {
@@ -73,7 +83,10 @@ export interface DividendClaimInput {
  * TypeORM in `onchain-projection-repositories.ts`.
  */
 export interface DividendRepositoryContract {
-  recordSnapshot?(input: DividendDistributionInput, allocations: DividendAllocationInput[]): Promise<void>;
+  recordSnapshot?(
+    input: DividendDistributionInput,
+    allocations: DividendAllocationInput[]
+  ): Promise<void>;
   recordDistribution(input: DividendDistributionInput): Promise<void>;
   recordAllocations(inputs: DividendAllocationInput[]): Promise<void>;
   recordClaim(input: DividendClaimInput): Promise<void>;
@@ -180,8 +193,7 @@ export class DividendDistributionService implements ContractEventHandler {
     this.now = now;
     this.logger = logger;
     this.cache =
-      cache ??
-      new TtlCache({ ttlSeconds: cacheTtlSeconds, namespace: "dividends", enabled: true });
+      cache ?? new TtlCache({ ttlSeconds: cacheTtlSeconds, namespace: "dividends", enabled: true });
   }
 
   topics(): string[] {
@@ -297,8 +309,11 @@ export class DividendDistributionService implements ContractEventHandler {
   private async handleDistributed(event: DecodedSorobanEvent): Promise<void> {
     const issuerWallet = readEventString(
       event,
-      ["issuer_wallet", "issuerWallet", "issuer", "0"],
-      1
+      ["issuer_wallet", "issuerWallet", "issuer"],
+      {
+        arrayIndex: DIVIDEND_DISTRIBUTED_ARRAY_LAYOUT.issuerWallet,
+        topicIndex: 1,
+      }
     );
     if (!issuerWallet) {
       this.logger.warn("DividendDistributed event missing issuer; skipped", {
@@ -309,7 +324,9 @@ export class DividendDistributionService implements ContractEventHandler {
     }
 
     const cycleFrequency =
-      readEventString(event, ["cycle_frequency", "cycleFrequency", "frequency"]) ?? null;
+      readEventString(event, ["cycle_frequency", "cycleFrequency", "frequency"], {
+        arrayIndex: null,
+      }) ?? null;
     const txHash = event.txHash ?? null;
     const ledgerSequence = Number.isFinite(event.ledger) ? String(event.ledger) : null;
     const distributedAt = this.eventTimestamp(event);
@@ -317,14 +334,21 @@ export class DividendDistributionService implements ContractEventHandler {
 
     const input: DividendDistributionInput = {
       contractId: event.contractId,
-      cycleId: readEventString(event, ["distribution_id", "distributionId", "cycle_id", "cycleId"]) ?? event.id,
+      cycleId:
+        readEventString(event, ["distribution_id", "distributionId", "cycle_id", "cycleId"]) ??
+        event.id,
       revision: Number(readEventString(event, ["revision"]) ?? 1),
       issuerWallet,
-      totalAmount: this.readAmount(event, ["total_amount", "totalAmount", "total"]) ?? this.sumAmounts(allocations),
+      totalAmount:
+        this.readAmount(event, ["total_amount", "totalAmount", "total"]) ??
+        this.sumAmounts(allocations),
       contractClaimed: this.readAmount(event, ["claimed_total", "claimedTotal"]),
       contractTotal: this.readAmount(event, ["total_amount", "totalAmount", "total"]),
       recipientCount: allocations.length,
-      cycleFrequency, txHash, ledgerSequence, distributedAt,
+      cycleFrequency,
+      txHash,
+      ledgerSequence,
+      distributedAt,
     };
     if (this.dividendRepository.recordSnapshot) {
       await this.dividendRepository.recordSnapshot(input, allocations);
@@ -339,8 +363,11 @@ export class DividendDistributionService implements ContractEventHandler {
   private async handleClaimed(event: DecodedSorobanEvent): Promise<void> {
     const recipientWallet = readEventString(
       event,
-      ["recipient_wallet", "recipientWallet", "recipient", "claimer", "holder", "0"],
-      1
+      ["recipient_wallet", "recipientWallet", "recipient", "claimer", "holder"],
+      {
+        arrayIndex: DIVIDEND_CLAIMED_ARRAY_LAYOUT.recipientWallet,
+        topicIndex: 1,
+      }
     );
     if (!recipientWallet) {
       this.logger.warn("DividendClaimed event missing recipient; skipped", {
@@ -350,7 +377,11 @@ export class DividendDistributionService implements ContractEventHandler {
       return;
     }
 
-    const amount = this.readAmount(event, ["amount", "claimed", "claim_amount", "1"]);
+    const amount = this.readAmount(
+      event,
+      ["amount", "claimed", "claim_amount"],
+      DIVIDEND_CLAIMED_ARRAY_LAYOUT.amount
+    );
     if (amount === null) {
       this.logger.warn("DividendClaimed event missing amount; skipped", {
         txHash: event.txHash,
@@ -360,20 +391,28 @@ export class DividendDistributionService implements ContractEventHandler {
     }
 
     const claimId =
-      readEventString(event, ["claim_id", "claimId", "claim", "2"]) ??
+      readEventString(event, ["claim_id", "claimId", "claim"], {
+        arrayIndex: DIVIDEND_CLAIMED_ARRAY_LAYOUT.claimId,
+      }) ??
       (event.txHash ? `claim:${event.txHash}` : `claim:${event.id}`);
 
     await this.dividendRepository.recordClaim({
       contractId: event.contractId,
-      revision: readEventString(event, ["revision"]) === null ? undefined : Number(readEventString(event, ["revision"])),
+      revision:
+        readEventString(event, ["revision"]) === null
+          ? undefined
+          : Number(readEventString(event, ["revision"])),
       claimId,
       distributionId:
-        readEventString(event, ["distribution_id", "distributionId", "cycle_id", "cycleId"]) ?? null,
+        readEventString(event, ["distribution_id", "distributionId", "cycle_id", "cycleId"]) ??
+        null,
       issuerWallet: readEventString(event, ["issuer_wallet", "issuerWallet", "issuer"]),
       recipientWallet,
       amount,
       cycleFrequency:
-        readEventString(event, ["cycle_frequency", "cycleFrequency", "frequency"]) ?? null,
+        readEventString(event, ["cycle_frequency", "cycleFrequency", "frequency"], {
+          arrayIndex: null,
+        }) ?? null,
       txHash: event.txHash ?? null,
       ledgerSequence: Number.isFinite(event.ledger) ? String(event.ledger) : null,
       claimedAt: this.eventTimestamp(event),
@@ -428,9 +467,7 @@ export class DividendDistributionService implements ContractEventHandler {
     }));
   }
 
-  private extractRecipientRecords(
-    data: unknown
-  ): Array<{ wallet: string; amount: string }> {
+  private extractRecipientRecords(data: unknown): Array<{ wallet: string; amount: string }> {
     if (!data || typeof data !== "object") return [];
 
     const record = data as Record<string, unknown>;
@@ -471,7 +508,13 @@ export class DividendDistributionService implements ContractEventHandler {
       }
       if (!entry || typeof entry !== "object") return;
       const holder = entry as Record<string, unknown>;
-      const wallet = this.firstString(holder, ["wallet", "address", "recipient", "holder", "account"]);
+      const wallet = this.firstString(holder, [
+        "wallet",
+        "address",
+        "recipient",
+        "holder",
+        "account",
+      ]);
       const amount = this.tryDecimal(
         holder.amount ?? holder.value ?? holder.share ?? holder.allocated ?? holder.payout
       );
@@ -504,8 +547,12 @@ export class DividendDistributionService implements ContractEventHandler {
     return null;
   }
 
-  private readEventField(event: DecodedSorobanEvent, keys: string[]): string | null {
-    return readEventString(event, keys);
+  private readEventField(
+    event: DecodedSorobanEvent,
+    keys: string[],
+    arrayIndex?: number | null
+  ): string | null {
+    return readEventString(event, keys, { arrayIndex });
   }
 
   private sumAmounts(allocations: Array<{ amount: string }>): string {
@@ -525,7 +572,9 @@ export class DividendDistributionService implements ContractEventHandler {
       const existing = byCycle.get(cycleId);
       if (existing) return existing;
       const created: CycleTotals = {
-        snapshotId: null, revision: 1, locked: false,
+        snapshotId: null,
+        revision: 1,
+        locked: false,
         cycleId,
         cycleFrequency: null,
         distributedAt: null,
@@ -563,23 +612,24 @@ export class DividendDistributionService implements ContractEventHandler {
     );
   }
 
-  private buildClaimableView(
-    wallet: string,
-    cycles: CycleTotals[]
-  ): DividendClaimableView {
+  private buildClaimableView(wallet: string, cycles: CycleTotals[]): DividendClaimableView {
     const cycleViews: DividendCycleClaimableView[] = cycles.map((cycle) => {
       const earned = cycle.earned.toFixed(AMOUNT_SCALE);
       const claimed = cycle.claimed.toFixed(AMOUNT_SCALE);
       const claimable = cycle.earned.minus(cycle.claimed);
       return {
-        snapshotId: cycle.snapshotId, revision: cycle.revision, locked: cycle.locked,
+        snapshotId: cycle.snapshotId,
+        revision: cycle.revision,
+        locked: cycle.locked,
         cycleId: cycle.cycleId,
         cycleFrequency: cycle.cycleFrequency,
         distributedAt: cycle.distributedAt ? new Date(cycle.distributedAt).toISOString() : null,
         txHash: cycle.txHash,
         earned,
         claimed,
-        claimable: (cycle.locked || claimable.isNegative() ? new Decimal(0) : claimable).toFixed(AMOUNT_SCALE),
+        claimable: (cycle.locked || claimable.isNegative() ? new Decimal(0) : claimable).toFixed(
+          AMOUNT_SCALE
+        ),
       };
     });
 
@@ -619,8 +669,12 @@ export class DividendDistributionService implements ContractEventHandler {
     };
   }
 
-  private readAmount(event: DecodedSorobanEvent, keys: string[]): string | null {
-    const parsed = this.tryDecimal(this.readEventField(event, keys));
+  private readAmount(
+    event: DecodedSorobanEvent,
+    keys: string[],
+    arrayIndex?: number | null
+  ): string | null {
+    const parsed = this.tryDecimal(this.readEventField(event, keys, arrayIndex));
     return parsed ? parsed.toFixed(AMOUNT_SCALE) : null;
   }
 
@@ -667,13 +721,12 @@ export class DividendDistributionService implements ContractEventHandler {
     return { claimedAt, id };
   }
 
-  private cursorOffset(
-    sorted: DividendClaim[],
-    cursor: { claimedAt: Date; id: string }
-  ): number {
+  private cursorOffset(sorted: DividendClaim[], cursor: { claimedAt: Date; id: string }): number {
     const index = sorted.findIndex((row) => {
       const at = this.timeOf(row.claimedAt);
-      return at < cursor.claimedAt.getTime() || (at === cursor.claimedAt.getTime() && row.id > cursor.id);
+      return (
+        at < cursor.claimedAt.getTime() || (at === cursor.claimedAt.getTime() && row.id > cursor.id)
+      );
     });
     return index < 0 ? sorted.length : index;
   }

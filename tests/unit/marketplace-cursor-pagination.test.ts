@@ -87,9 +87,17 @@ describe("MarketplaceService.getPublishedInvoicesByCursor", () => {
         fundedAmount: invoice.fundedAmount || "0",
         discountRate: invoice.discountRate,
         yieldBps: Math.round(parseFloat(invoice.discountRate || "0") * 100),
-        fundingPercentage: parseFloat(invoice.netAmount || invoice.amount || "0") > 0
-          ? Math.min(100, Math.round((parseFloat(invoice.fundedAmount || "0") / parseFloat(invoice.netAmount || invoice.amount || "0")) * 10000) / 100)
-          : 0,
+        fundingPercentage:
+          parseFloat(invoice.netAmount || invoice.amount || "0") > 0
+            ? Math.min(
+                100,
+                Math.round(
+                  (parseFloat(invoice.fundedAmount || "0") /
+                    parseFloat(invoice.netAmount || invoice.amount || "0")) *
+                    10000
+                ) / 100
+              )
+            : 0,
         netAmount: invoice.netAmount,
         dueDate: invoice.dueDate,
         fundingDeadline: invoice.dueDate,
@@ -142,7 +150,10 @@ describe("MarketplaceService.getPublishedInvoicesByCursor", () => {
       hasMore: false,
     });
 
-    const result = await service.getPublishedInvoicesByCursor({}, { sortField: "amount", limit: 10 });
+    const result = await service.getPublishedInvoicesByCursor(
+      {},
+      { sortField: "amount", limit: 10 }
+    );
 
     expect(result.data[0].fundingDeadline).toEqual(fundingDeadline);
     expect(result.data[0].dueDate).toEqual(dueDate);
@@ -159,7 +170,10 @@ describe("MarketplaceService.getPublishedInvoicesByCursor", () => {
       hasMore: false,
     });
 
-    const result = await service.getPublishedInvoicesByCursor({}, { sortField: "amount", limit: 10 });
+    const result = await service.getPublishedInvoicesByCursor(
+      {},
+      { sortField: "amount", limit: 10 }
+    );
 
     expect(result.data[0].yieldBps).toBe(1111);
     expect(result.data[1].yieldBps).toBe(0);

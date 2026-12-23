@@ -5,9 +5,7 @@
  * resumes them, and skips terminal ones. Also covers provider-failure and
  * restart scenarios at the worker level.
  */
-import {
-  PoolRebalanceIntentWorker,
-} from "../src/workers/pool-rebalance-intent.worker";
+import { PoolRebalanceIntentWorker } from "../src/workers/pool-rebalance-intent.worker";
 import {
   PoolRebalanceIntent,
   type PoolRebalanceIntentStatus,
@@ -25,11 +23,21 @@ class CaptureLogger implements AppLogger {
   private log(level: string, message: string, metadata: LogMetadata = {}) {
     this.entries.push({ level, message, metadata });
   }
-  debug(m: string, meta: LogMetadata = {}): void { this.log("debug", m, meta); }
-  info(m: string, meta: LogMetadata = {}): void { this.log("info", m, meta); }
-  warn(m: string, meta: LogMetadata = {}): void { this.log("warn", m, meta); }
-  error(m: string, meta: LogMetadata = {}): void { this.log("error", m, meta); }
-  child(): AppLogger { return this; }
+  debug(m: string, meta: LogMetadata = {}): void {
+    this.log("debug", m, meta);
+  }
+  info(m: string, meta: LogMetadata = {}): void {
+    this.log("info", m, meta);
+  }
+  warn(m: string, meta: LogMetadata = {}): void {
+    this.log("warn", m, meta);
+  }
+  error(m: string, meta: LogMetadata = {}): void {
+    this.log("error", m, meta);
+  }
+  child(): AppLogger {
+    return this;
+  }
 }
 
 function makeIntent(
@@ -70,13 +78,18 @@ function buildFakeDataSource(intents: PoolRebalanceIntent[]) {
       this._cutoff = (params.cutoff as Date) ?? new Date(0);
       return this;
     },
-    orderBy() { return this; },
-    take(n: number) { this._take = n; return this; },
+    orderBy() {
+      return this;
+    },
+    take(n: number) {
+      this._take = n;
+      return this;
+    },
     async getMany(): Promise<PoolRebalanceIntent[]> {
       return store
-        .filter((r) => qb._statuses.includes(r.status))
-        .filter((r) => !r.lastAttemptedAt || r.lastAttemptedAt < qb._cutoff)
-        .slice(0, qb._take);
+        .filter((r) => this._statuses.includes(r.status))
+        .filter((r) => !r.lastAttemptedAt || r.lastAttemptedAt < this._cutoff)
+        .slice(0, this._take);
     },
   };
 

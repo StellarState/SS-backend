@@ -22,10 +22,13 @@ export interface EnsureDatabaseReadyOptions {
 
 export async function ensureDatabaseReady(
   dataSource: DataSource,
-  options?: EnsureDatabaseReadyOptions,
+  options?: EnsureDatabaseReadyOptions
 ): Promise<void> {
   if (!dataSource.isInitialized) {
-    await connectWithBoundedRetry(() => dataSource.initialize().then(() => undefined), options?.retry);
+    await connectWithBoundedRetry(
+      () => dataSource.initialize().then(() => undefined),
+      options?.retry
+    );
   }
 
   if (dataSource.options.synchronize) {
@@ -50,7 +53,7 @@ export async function ensureDatabaseReady(
     throw new Error(
       `Pending migrations detected: ${preflight.pending.join(", ")}. This process does not apply migrations ` +
         `itself — run \`npm run db:migrate\` (using a separately-privileged migration role) before starting ` +
-        `the API. See docs/DATABASE_PRIVILEGE_SEPARATION.md.`,
+        `the API. See docs/DATABASE_PRIVILEGE_SEPARATION.md.`
     );
   }
 
@@ -69,7 +72,7 @@ export async function ensureDatabaseReady(
       throw new Error(
         `Migration run failed: insufficient privilege (${INSUFFICIENT_PRIVILEGE_SQLSTATE}). The DataSource used ` +
           `to run migrations lacks schema-altering grants — use the migration role (MIGRATION_DATABASE_URL), not ` +
-          `the runtime API role. See docs/DATABASE_PRIVILEGE_SEPARATION.md.`,
+          `the runtime API role. See docs/DATABASE_PRIVILEGE_SEPARATION.md.`
       );
     }
 

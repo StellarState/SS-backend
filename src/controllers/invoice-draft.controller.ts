@@ -180,6 +180,8 @@ export class InvoiceDraftController {
   }
 }
 
-export function createInvoiceDraftController(draftService: InvoiceDraftService): InvoiceDraftController {
+export function createInvoiceDraftController(
+  draftService: InvoiceDraftService
+): InvoiceDraftController {
   return new InvoiceDraftController(draftService);
 }

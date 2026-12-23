@@ -48,9 +48,13 @@ function fakeAuthService(): AuthService {
 }
 
 function tokenFor(wallet: string, userType: UserType): string {
-  return jwt.sign({ sub: wallet, wallet, stellarAddress: wallet, userType, role: userType }, JWT_SECRET, {
-    expiresIn: "1h",
-  });
+  return jwt.sign(
+    { sub: wallet, wallet, stellarAddress: wallet, userType, role: userType },
+    JWT_SECRET,
+    {
+      expiresIn: "1h",
+    }
+  );
 }
 
 function fakeRoyaltyRepository(): RoyaltyEarningsRepositoryContract {
@@ -284,7 +288,10 @@ describe("Routes: royalties, dividends and subscriptions (issues #537, #538, #53
           },
         },
       });
-      app.use("/api/v1/subscriptions", createSubscriptionsRouter({ subscriptionStatusService: service }));
+      app.use(
+        "/api/v1/subscriptions",
+        createSubscriptionsRouter({ subscriptionStatusService: service })
+      );
       return withErrorHandling(app);
     }
 
@@ -310,9 +317,12 @@ describe("Routes: royalties, dividends and subscriptions (issues #537, #538, #53
     it("rejects a request with no wallet or key_id", async () => {
       const app = buildApp("100", "10", null);
       expect((await request(app).get("/api/v1/subscriptions/status")).status).toBe(400);
-      expect((await request(app).get(`/api/v1/subscriptions/status?wallet=${HOLDER}`)).status).toBe(400);
+      expect((await request(app).get(`/api/v1/subscriptions/status?wallet=${HOLDER}`)).status).toBe(
+        400
+      );
       expect(
-        (await request(app).get("/api/v1/subscriptions/status?wallet=not-a-wallet&key_id=CKEY")).status
+        (await request(app).get("/api/v1/subscriptions/status?wallet=not-a-wallet&key_id=CKEY"))
+          .status
       ).toBe(400);
     });
   });

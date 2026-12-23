@@ -36,11 +36,21 @@ class CaptureLogger implements AppLogger {
   private log(level: string, message: string, metadata: LogMetadata = {}): void {
     this.entries.push({ level, message, metadata });
   }
-  debug(m: string, meta: LogMetadata = {}): void { this.log("debug", m, meta); }
-  info(m: string, meta: LogMetadata = {}): void { this.log("info", m, meta); }
-  warn(m: string, meta: LogMetadata = {}): void { this.log("warn", m, meta); }
-  error(m: string, meta: LogMetadata = {}): void { this.log("error", m, meta); }
-  child(): AppLogger { return this; }
+  debug(m: string, meta: LogMetadata = {}): void {
+    this.log("debug", m, meta);
+  }
+  info(m: string, meta: LogMetadata = {}): void {
+    this.log("info", m, meta);
+  }
+  warn(m: string, meta: LogMetadata = {}): void {
+    this.log("warn", m, meta);
+  }
+  error(m: string, meta: LogMetadata = {}): void {
+    this.log("error", m, meta);
+  }
+  child(): AppLogger {
+    return this;
+  }
 
   eventsOfType(event: string): LogEntry[] {
     return this.entries.filter((e) => (e.metadata as Record<string, unknown>).event === event);
@@ -50,6 +60,14 @@ class CaptureLogger implements AppLogger {
 type IntentRow = PoolRebalanceIntent & { _version?: number };
 type StepRow = PoolRebalanceIntentStep;
 type RebalanceRow = PoolRebalance;
+
+interface FakeDataSource {
+  getRepository(entity: unknown): unknown;
+  transaction<T>(work: (manager: FakeDataSource) => Promise<T>): Promise<T>;
+  _intentStore: IntentRow[];
+  _stepStore: StepRow[];
+  _rebalanceStore: RebalanceRow[];
+}
 
 function buildFakeDataSource(
   rebalances: RebalanceRow[] = [],
@@ -69,7 +87,7 @@ function buildFakeDataSource(
         ...data,
         createdAt: new Date(),
         updatedAt: new Date(),
-      } as IntentRow),
+      }) as IntentRow,
 
     save: async (row: IntentRow): Promise<IntentRow> => {
       row.id ??= nextId();
@@ -96,7 +114,10 @@ function buildFakeDataSource(
       let result = [...intentStore];
       if (opts.where?.poolId) result = result.filter((r) => r.poolId === opts.where!.poolId);
       if (opts.where?.status) result = result.filter((r) => r.status === opts.where!.status);
-      return [result.slice(opts.skip ?? 0, (opts.skip ?? 0) + (opts.take ?? result.length)), result.length];
+      return [
+        result.slice(opts.skip ?? 0, (opts.skip ?? 0) + (opts.take ?? result.length)),
+        result.length,
+      ];
     },
 
     update: async (
@@ -116,7 +137,7 @@ function buildFakeDataSource(
         ...data,
         createdAt: new Date(),
         updatedAt: new Date(),
-      } as StepRow),
+      }) as StepRow,
 
     save: async (rows: StepRow | StepRow[]): Promise<StepRow[]> => {
       const arr = Array.isArray(rows) ? rows : [rows];
@@ -158,7 +179,9 @@ function buildFakeDataSource(
   };
 
   const rebalanceRepo = {
-    findOne: async (opts: { where: { id?: string; poolId?: string } }): Promise<RebalanceRow | null> =>
+    findOne: async (opts: {
+      where: { id?: string; poolId?: string };
+    }): Promise<RebalanceRow | null> =>
       rebalanceStore.find(
         (r) =>
           (!opts.where.id || r.id === opts.where.id) &&
@@ -173,15 +196,10 @@ function buildFakeDataSource(
     throw new Error(`Unknown entity in fake DataSource`);
   };
 
-  const fakeDs: {
-    getRepository: typeof getRepository;
-    transaction: <T>(work: (manager: unknown) => Promise<T>) => Promise<T>;
-    _intentStore: typeof intentStore;
-    _stepStore: typeof stepStore;
-    _rebalanceStore: typeof rebalanceStore;
-  } = {
+  const fakeDs: FakeDataSource = {
     getRepository,
-    transaction: async <T>(work: (manager: unknown) => Promise<T>): Promise<T> => work(fakeDs),
+    transaction: async <T>(work: (manager: FakeDataSource) => Promise<T>): Promise<T> =>
+      work(fakeDs),
     _intentStore: intentStore,
     _stepStore: stepStore,
     _rebalanceStore: rebalanceStore,
@@ -408,7 +426,9 @@ describe("PoolRebalanceIntentService", () => {
       expect(view.status).toBe("compensation_failed");
       const failedReversals = view.steps.filter((s) => s.status === "reversal_failed");
       expect(failedReversals).toHaveLength(1);
-      expect(logger.eventsOfType("pool_rebalance_compensation_step_reversal_failed")).toHaveLength(1);
+      expect(logger.eventsOfType("pool_rebalance_compensation_step_reversal_failed")).toHaveLength(
+        1
+      );
     });
   });
 
@@ -422,7 +442,9 @@ describe("PoolRebalanceIntentService", () => {
           callCount++;
           return { txReference: `tx-${input.stepIndex}-call${callCount}` };
         },
-        async reverseStep() { return { txReference: null }; },
+        async reverseStep() {
+          return { txReference: null };
+        },
       };
       const service = buildService(ds, countingExecutor, logger);
 
@@ -454,7 +476,9 @@ describe("PoolRebalanceIntentService", () => {
           callCount++;
           return { txReference: `tx-${input.stepIndex}` };
         },
-        async reverseStep() { return { txReference: null }; },
+        async reverseStep() {
+          return { txReference: null };
+        },
       };
       const service = buildService(ds, crashAfterSubmitExecutor, logger);
 
@@ -494,7 +518,9 @@ describe("PoolRebalanceIntentService", () => {
       const ds = buildFakeDataSource([makeRebalance()]);
       let reversalCalls = 0;
       const countingExecutor: PoolTransferExecutor = {
-        async executeStep(input) { return { txReference: `tx-${input.stepIndex}` }; },
+        async executeStep(input) {
+          return { txReference: `tx-${input.stepIndex}` };
+        },
         async reverseStep(input) {
           reversalCalls++;
           return { txReference: `rev-${input.stepIndex}` };
@@ -548,8 +574,12 @@ describe("PoolRebalanceIntentService", () => {
       const logger = new CaptureLogger();
       const ds = buildFakeDataSource([makeRebalance()]);
       const alwaysFailExecutor: PoolTransferExecutor = {
-        async executeStep() { throw new Error("always fails"); },
-        async reverseStep() { return { txReference: null }; },
+        async executeStep() {
+          throw new Error("always fails");
+        },
+        async reverseStep() {
+          return { txReference: null };
+        },
       };
       const service = buildService(ds, alwaysFailExecutor, logger);
 
@@ -677,8 +707,13 @@ describe("PoolRebalanceIntentService", () => {
       const ds = buildFakeDataSource([makeRebalance()]);
       let executeCalls = 0;
       const countingExecutor: PoolTransferExecutor = {
-        async executeStep() { executeCalls++; return { txReference: "tx" }; },
-        async reverseStep() { return { txReference: null }; },
+        async executeStep() {
+          executeCalls++;
+          return { txReference: "tx" };
+        },
+        async reverseStep() {
+          return { txReference: null };
+        },
       };
       const service = buildService(ds, countingExecutor, logger);
 

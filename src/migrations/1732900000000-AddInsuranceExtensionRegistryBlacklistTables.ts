@@ -4,9 +4,7 @@ import { MigrationInterface, QueryRunner } from "typeorm";
  * #680, #681, #682, #685 — Create tables for invoice insurance,
  * extension proposals, contract registry, and issuer blacklist.
  */
-export class AddInsuranceExtensionRegistryBlacklistTables1732900000000
-  implements MigrationInterface
-{
+export class AddInsuranceExtensionRegistryBlacklistTables1732900000000 implements MigrationInterface {
   name = "AddInsuranceExtensionRegistryBlacklistTables1732900000000";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
@@ -100,12 +98,24 @@ export class AddInsuranceExtensionRegistryBlacklistTables1732900000000
     `);
 
     // Indexes
-    await queryRunner.query(`CREATE INDEX IF NOT EXISTS idx_insurance_wallet ON invoice_insurance(wallet)`);
-    await queryRunner.query(`CREATE INDEX IF NOT EXISTS idx_insurance_invoice ON invoice_insurance(invoice_id)`);
-    await queryRunner.query(`CREATE INDEX IF NOT EXISTS idx_payouts_wallet ON insurance_payouts(wallet)`);
-    await queryRunner.query(`CREATE INDEX IF NOT EXISTS idx_extension_invoice ON extension_proposals(invoice_id)`);
-    await queryRunner.query(`CREATE INDEX IF NOT EXISTS idx_extension_votes_invoice ON extension_votes(invoice_id)`);
-    await queryRunner.query(`CREATE INDEX IF NOT EXISTS idx_contract_history_name ON contract_version_history(contract_name)`);
+    await queryRunner.query(
+      `CREATE INDEX IF NOT EXISTS idx_insurance_wallet ON invoice_insurance(wallet)`
+    );
+    await queryRunner.query(
+      `CREATE INDEX IF NOT EXISTS idx_insurance_invoice ON invoice_insurance(invoice_id)`
+    );
+    await queryRunner.query(
+      `CREATE INDEX IF NOT EXISTS idx_payouts_wallet ON insurance_payouts(wallet)`
+    );
+    await queryRunner.query(
+      `CREATE INDEX IF NOT EXISTS idx_extension_invoice ON extension_proposals(invoice_id)`
+    );
+    await queryRunner.query(
+      `CREATE INDEX IF NOT EXISTS idx_extension_votes_invoice ON extension_votes(invoice_id)`
+    );
+    await queryRunner.query(
+      `CREATE INDEX IF NOT EXISTS idx_contract_history_name ON contract_version_history(contract_name)`
+    );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {

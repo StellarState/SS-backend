@@ -36,6 +36,7 @@ function createInvoice(overrides: Partial<Invoice> = {}): Invoice {
     seller: overrides.seller as Invoice["seller"],
     investments: overrides.investments ?? [],
     transactions: overrides.transactions ?? [],
+    uploadComplete: overrides.uploadComplete ?? true,
     ...overrides,
   } as Invoice;
 }

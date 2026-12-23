@@ -6,6 +6,7 @@ describe("KYC webhook key rotation configuration", () => {
   beforeEach(() => {
     process.env = {
       ...originalEnvironment,
+      PORT: "3000",
       JWT_SECRET: "test-jwt-secret",
       IPFS_API_URL: "https://ipfs.example.test",
       IPFS_JWT: "test-ipfs-token",
@@ -58,7 +59,9 @@ describe("KYC webhook key rotation configuration", () => {
     process.env.KYC_WEBHOOK_PREVIOUS_SECRET = "previous-secret-material";
     process.env.KYC_WEBHOOK_PREVIOUS_KEY_ID = "kyc-current";
     process.env.KYC_WEBHOOK_PREVIOUS_EXPIRES_AT = "2026-12-19T12:00:00.000Z";
-    expect(() => getConfig()).toThrow("KYC webhook current and previous key IDs must be different.");
+    expect(() => getConfig()).toThrow(
+      "KYC webhook current and previous key IDs must be different."
+    );
 
     process.env.KYC_WEBHOOK_PREVIOUS_KEY_ID = "kyc-previous";
     process.env.KYC_WEBHOOK_PREVIOUS_EXPIRES_AT = "not-a-date";

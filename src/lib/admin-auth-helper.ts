@@ -22,7 +22,11 @@ export function isValidAdminAuth(req: { headers: IncomingHttpHeaders; user?: unk
   const suppliedKey = req.headers["x-admin-key"];
   const expectedKey = process.env.ADMIN_API_KEY;
 
-  if (typeof suppliedKey === "string" && typeof expectedKey === "string" && expectedKey.length > 0) {
+  if (
+    typeof suppliedKey === "string" &&
+    typeof expectedKey === "string" &&
+    expectedKey.length > 0
+  ) {
     if (expectedKey === "dev-admin-key" && process.env.NODE_ENV === "production") {
       return false; // Reject weak default keys in production
     }

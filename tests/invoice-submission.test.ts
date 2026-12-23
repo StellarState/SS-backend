@@ -258,10 +258,7 @@ describe("POST /invoices - Invoice Submission for Admin Review (Issue #448)", ()
   });
 
   it("should return 401 when request is unauthenticated", async () => {
-    await request(app)
-      .post("/invoices")
-      .send(validPayload)
-      .expect(401);
+    await request(app).post("/invoices").send(validPayload).expect(401);
   });
 
   it("should return 403 when user is an investor", async () => {

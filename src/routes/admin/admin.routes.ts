@@ -2,7 +2,10 @@ import { Router } from "express";
 import { DataSource } from "typeorm";
 import { Request, Response, NextFunction } from "express";
 
-import { ipWhitelistMiddleware } from "@/middleware/ip-whitelist.middleware";
+import {
+  dynamicIpWhitelistMiddleware,
+  ipWhitelistMiddleware,
+} from "@/middleware/ip-whitelist.middleware";
 import { createAuthMiddleware, requireAdmin } from "@/middleware/auth.middleware";
 import { User } from "@/models/User.model";
 import { requireAdminRole } from "@/middleware/require-admin-role.middleware";
@@ -185,7 +188,14 @@ export function createAdminRouter({
   // ---- Gate 1: IP whitelist (issue #478) ----
   // With no CIDRs configured the gate is open, so an unconfigured deployment
   // behaves like a normal router instead of rejecting every admin call.
-  if (allowedCidrs.length > 0) {
+  if (ipAllowlistService) {
+    router.use(
+      dynamicIpWhitelistMiddleware(
+        async () => (await ipAllowlistService.getCurrent()).cidrs,
+        "/ip-allowlist/rollback"
+      )
+    );
+  } else if (allowedCidrs.length > 0) {
     router.use(ipWhitelistMiddleware(allowedCidrs));
   }
 
@@ -247,6 +257,58 @@ export function createAdminRouter({
   router.post("/revoke-kyc", (req, res) => {
     revokeKYC(req, res, dataSource, auditService);
   });
+
+  if (ipAllowlistService) {
+    router.get("/ip-allowlist", async (_req, res, next) => {
+      try {
+        res.status(200).json({ success: true, data: await ipAllowlistService.getCurrent() });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    router.get("/ip-allowlist/revisions", async (_req, res, next) => {
+      try {
+        res.status(200).json({ success: true, data: await ipAllowlistService.listRevisions() });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    router.post("/ip-allowlist/preview", (req, res, next) => {
+      try {
+        const sourceIps = req.body?.sourceIps ?? [req.ip || req.socket.remoteAddress].filter(Boolean);
+        const result = ipAllowlistService.preview(req.body?.cidrs, sourceIps);
+        res.status(200).json({ success: true, data: result });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    router.put("/ip-allowlist", async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const actorId = req.user?.id ?? "admin-key";
+        const revision = await ipAllowlistService.update(actorId, req.body?.cidrs);
+        res.status(200).json({ success: true, data: revision });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    router.post("/ip-allowlist/rollback", async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const actorId = req.user?.id ?? "admin-key";
+        const revisionId = req.body?.revisionId;
+        if (revisionId !== undefined && typeof revisionId !== "string") {
+          throw new AppError(400, "'revisionId' must be a string.", "INVALID_IP_ALLOWLIST_REVISION");
+        }
+        const revision = await ipAllowlistService.rollback(actorId, revisionId);
+        res.status(200).json({ success: true, data: revision });
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
 
   if (investorInsightsService) {
     router.get("/onboarding-bonus/pool-balance", async (_req, res, next) => {

@@ -1,10 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import sanitizeHtml from "sanitize-html";
 
-type SanitizeFn = (
-  dirty: string,
-  options?: sanitizeHtml.IOptions
-) => string;
+type SanitizeFn = (dirty: string, options?: sanitizeHtml.IOptions) => string;
 
 const DEFAULT_MAX_DEPTH = 32;
 const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -69,9 +66,7 @@ function sanitizeValue(
   seen.add(value);
 
   if (Array.isArray(value)) {
-    return value.map((item) =>
-      sanitizeValue(item, seen, depth + 1, maxDepth)
-    );
+    return value.map((item) => sanitizeValue(item, seen, depth + 1, maxDepth));
   }
 
   if (!isPlainObject(value)) {
@@ -115,16 +110,10 @@ function assignRequestQuery(req: Request, sanitizedQuery: Record<string, unknown
   }
 }
 
-export function sanitizeInputMiddleware(
-  req: Request,
-  _res: Response,
-  next: NextFunction
-): void {
+export function sanitizeInputMiddleware(req: Request, _res: Response, next: NextFunction): void {
   if (req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)) {
     if (Array.isArray(req.body)) {
-      req.body = req.body.map((item) =>
-        sanitizeValue(item, new WeakSet(), 1, DEFAULT_MAX_DEPTH)
-      );
+      req.body = req.body.map((item) => sanitizeValue(item, new WeakSet(), 1, DEFAULT_MAX_DEPTH));
     } else if (isPlainObject(req.body)) {
       req.body = sanitizeObject(req.body as Record<string, unknown>);
     }

@@ -103,10 +103,9 @@ export class PoolRebalanceIntentWorker {
       const stuck = await repo
         .createQueryBuilder("intent")
         .where("intent.status IN (:...statuses)", { statuses: nonTerminalStatuses })
-        .andWhere(
-          "(intent.last_attempted_at IS NULL OR intent.last_attempted_at < :cutoff)",
-          { cutoff }
-        )
+        .andWhere("(intent.last_attempted_at IS NULL OR intent.last_attempted_at < :cutoff)", {
+          cutoff,
+        })
         .orderBy("intent.created_at", "ASC")
         .take(50)
         .getMany();

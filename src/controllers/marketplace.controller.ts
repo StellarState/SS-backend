@@ -79,7 +79,8 @@ export function createMarketplaceController(marketplaceService: MarketplaceServi
         }
 
         // Parse and normalize filters
-        const normalizedSort = (sort || "created_at") as "due_date" | "discount_rate" | "amount" | "created_at";
+        const normalizedSort = (sort || "created_at") as
+          "due_date" | "discount_rate" | "amount" | "created_at";
         const filters: MarketplaceFilters = {
           status: mappedStatus,
           dueBefore: value.dueBefore,
@@ -98,15 +99,12 @@ export function createMarketplaceController(marketplaceService: MarketplaceServi
         }
 
         if (value.cursor !== undefined) {
-          const cursorResult = await marketplaceService.getPublishedInvoicesByCursor(
-            filters,
-            {
-              sortField: normalizedSort,
-              order: sortOrder,
-              limit: value.limit,
-              cursor: value.cursor || null,
-            }
-          );
+          const cursorResult = await marketplaceService.getPublishedInvoicesByCursor(filters, {
+            sortField: normalizedSort,
+            order: sortOrder,
+            limit: value.limit,
+            cursor: value.cursor || null,
+          });
 
           res.status(200).json({
             success: true,

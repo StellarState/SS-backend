@@ -4,6 +4,7 @@ import { In, type DataSource, type Repository } from "typeorm";
 import type { AppLogger } from "../../observability/logger";
 import { logger as globalLogger } from "../../observability/logger";
 import { Investment } from "../../models/Investment.model";
+import { isInvestmentFundingMemo } from "../../utils/stellar-memo";
 import { Invoice } from "../../models/Invoice.model";
 import { SorobanEventLog } from "../../models/SorobanEventLog.model";
 import { SorobanIndexerCheckpoint } from "../../models/SorobanIndexerCheckpoint.model";
@@ -147,8 +148,7 @@ export class EventIndexerService {
       dependencies.network,
       dependencies.rpcUrl
     );
-    this.newStreamBackfillPolicy =
-      dependencies.newStreamBackfillPolicy ?? "backfill_from_genesis";
+    this.newStreamBackfillPolicy = dependencies.newStreamBackfillPolicy ?? "backfill_from_genesis";
     this.checkpointId = EventIndexerService.deriveCheckpointKey(
       this.network,
       this.normalizedContractIds
@@ -160,7 +160,8 @@ export class EventIndexerService {
     this.eventBus = dependencies.eventBus;
     this.settlementService = dependencies.settlementService;
     this.workerHealth = dependencies.workerHealth;
-    this.workerHealthName = dependencies.workerHealthName ?? `soroban-event-indexer:${this.checkpointId}`;
+    this.workerHealthName =
+      dependencies.workerHealthName ?? `soroban-event-indexer:${this.checkpointId}`;
     this.workerHealth?.register(this.workerHealthName, EVENT_INDEXER_STALE_AFTER_SECONDS);
 
     if (dependencies.server) {
@@ -252,7 +253,8 @@ export class EventIndexerService {
     const contractIdStr = rawEvent.contractId
       ? typeof rawRecord.contractId === "string"
         ? (rawRecord.contractId as string)
-        : typeof (rawEvent.contractId as unknown as { contractId?: () => string }).contractId === "function"
+        : typeof (rawEvent.contractId as unknown as { contractId?: () => string }).contractId ===
+            "function"
           ? (rawEvent.contractId as unknown as { contractId: () => string }).contractId()
           : String(rawEvent.contractId)
       : "";
@@ -314,7 +316,9 @@ export class EventIndexerService {
         }
 
         const response = await this.rpcServer.getEvents(params);
-        const responseWithCursor = response as SorobanRpc.Api.GetEventsResponse & { cursor?: string };
+        const responseWithCursor = response as SorobanRpc.Api.GetEventsResponse & {
+          cursor?: string;
+        };
 
         this.latestObservedLedger = Math.max(this.latestObservedLedger, response.latestLedger ?? 0);
         this.latestLedgerSeen = Math.max(this.latestLedgerSeen, response.latestLedger ?? 0);
@@ -404,11 +408,13 @@ export class EventIndexerService {
             })
           : null;
 
-        const receipts = !existing?.processed && this.dataSource?.options.type === "postgres"
-          ? await this.dataSource.query(
-              `SELECT 1 FROM event_replay_receipts WHERE source = $1 AND scope = $2 AND event_id = $3`,
-              ["soroban_event_logs", incoming.contractId, eventId],
-            ) : [];
+        const receipts =
+          !existing?.processed && this.dataSource?.options.type === "postgres"
+            ? await this.dataSource.query(
+                `SELECT 1 FROM event_replay_receipts WHERE source = $1 AND scope = $2 AND event_id = $3`,
+                ["soroban_event_logs", incoming.contractId, eventId]
+              )
+            : [];
         if (existing?.processed || receipts.length > 0) {
           processedCount++;
           continue;
@@ -501,7 +507,11 @@ export class EventIndexerService {
         if (fencingToken && !(await this.renewCheckpointLease(fencingToken))) {
           throw new Error("Soroban indexer batch lease was lost before projection.");
         }
-        await this.applyEventStateTransition(event);
+        const applied = await this.applyEventStateTransition(event);
+        if (!applied) {
+          highestProcessedLedger = Math.max(highestProcessedLedger, event.ledger);
+          continue;
+        }
         await this.investorInsightsService?.processEvent(event);
 
         if (this.eventBus) {
@@ -560,18 +570,21 @@ export class EventIndexerService {
   private resolveLedgerTime(
     event: DecodedSorobanEvent,
     eventId: string,
-    stored: Date | null | undefined,
+    stored: Date | null | undefined
   ): LedgerTimeResult {
     const incoming = parseLedgerTime(event.ledgerClosedAt);
     if (stored) {
       const storedTime = new Date(stored);
       if (incoming.ok && incoming.value.getTime() !== storedTime.getTime()) {
         recordReliabilityMetric("indexer_ledger_time_conflicts");
-        this.logger.warn("Replayed event carried a different ledger time; keeping the stored value", {
-          eventId,
-          storedLedgerClosedAt: storedTime.toISOString(),
-          replayedLedgerClosedAt: incoming.value.toISOString(),
-        });
+        this.logger.warn(
+          "Replayed event carried a different ledger time; keeping the stored value",
+          {
+            eventId,
+            storedLedgerClosedAt: storedTime.toISOString(),
+            replayedLedgerClosedAt: incoming.value.toISOString(),
+          }
+        );
       }
       return { ok: true, value: storedTime };
     }
@@ -587,7 +600,7 @@ export class EventIndexerService {
     event: DecodedSorobanEvent,
     eventId: string,
     existingLog: SorobanEventLog | null,
-    reason: InvalidLedgerTimeReason,
+    reason: InvalidLedgerTimeReason
   ): Promise<void> {
     const quarantineReason = `invalid_ledger_time:${reason}`;
     recordReliabilityMetric("indexer_events_quarantined");
@@ -604,7 +617,7 @@ export class EventIndexerService {
       if (existingLog.quarantinedAt) return;
       await this.eventLogRepository.update(
         { eventId },
-        { quarantineReason, quarantinedAt: new Date() },
+        { quarantineReason, quarantinedAt: new Date() }
       );
       return;
     }
@@ -624,7 +637,7 @@ export class EventIndexerService {
         processed: false,
         quarantineReason,
         quarantinedAt: new Date(),
-      }),
+      })
     );
   }
 
@@ -653,7 +666,7 @@ export class EventIndexerService {
              ${fencingToken ? `AND "soroban_indexer_checkpoints"."fencing_token" = ?` : ""}`,
             fencingToken
               ? [checkpointKey, ledgerSequence.toString(), fencingToken]
-              : [checkpointKey, ledgerSequence.toString()],
+              : [checkpointKey, ledgerSequence.toString()]
           );
         } else {
           await this.checkpointRepository.query(
@@ -667,7 +680,7 @@ export class EventIndexerService {
              ${fencingToken ? `AND "soroban_indexer_checkpoints"."fencing_token" = $3` : ""}`,
             fencingToken
               ? [checkpointKey, ledgerSequence.toString(), fencingToken]
-              : [checkpointKey, ledgerSequence.toString()],
+              : [checkpointKey, ledgerSequence.toString()]
           );
         }
         if (fencingToken) {
@@ -697,7 +710,7 @@ export class EventIndexerService {
             ...(checkpoint ?? {}),
             checkpointKey,
             ledgerSequence: ledgerSequence.toString(),
-          }),
+          })
         );
       }
     }
@@ -732,10 +745,10 @@ export class EventIndexerService {
         fencingToken: () => '"fencing_token" + 1',
       })
       .where("checkpoint_key = :checkpointKey", { checkpointKey: this.checkpointId })
-      .andWhere(
-        "(lease_expires_at IS NULL OR lease_expires_at <= :now OR lease_owner = :owner)",
-        { now, owner: this.leaseOwner }
-      )
+      .andWhere("(lease_expires_at IS NULL OR lease_expires_at <= :now OR lease_owner = :owner)", {
+        now,
+        owner: this.leaseOwner,
+      })
       .execute();
     if ((claimed.affected ?? 0) !== 1) return null;
     const row = await repository.findOne({ where: { checkpointKey: this.checkpointId } });
@@ -782,7 +795,7 @@ export class EventIndexerService {
       .execute();
   }
 
-  private async applyEventStateTransition(event: DecodedSorobanEvent): Promise<void> {
+  private async applyEventStateTransition(event: DecodedSorobanEvent): Promise<boolean> {
     const topic = event.topic.toLowerCase();
 
     if (topic === "create_escrow") {
@@ -832,12 +845,24 @@ export class EventIndexerService {
     if (topic === "investment_funded") {
       const investment = await this.findInvestmentForEvent(event);
       if (investment) {
+        const data =
+          event.data && typeof event.data === "object" && !Array.isArray(event.data)
+            ? (event.data as Record<string, unknown>)
+            : {};
+        const memoType = data.memo_type ?? data.memoType;
+        const memoValue = data.memo ?? data.memoValue ?? data.memo_value;
+        if (!isInvestmentFundingMemo(memoType, memoValue, investment.invoiceId, investment.id)) {
+          return false;
+        }
         investment.status = InvestmentStatus.CONFIRMED;
         investment.transactionHash = event.txHash;
         investment.fundingBlock = String(event.ledger);
+        investment.stellarMemoType = memoType as Investment["stellarMemoType"];
+        investment.stellarMemo = memoValue as string;
         await this.investmentRepository?.save(investment);
       }
     }
+    return true;
   }
 
   private extractSettlementProceeds(event: DecodedSorobanEvent): string {
@@ -1098,7 +1123,7 @@ export class EventIndexerService {
   private async setPauseState(
     actorId: string,
     reason: string | null,
-    action: "paused" | "resumed",
+    action: "paused" | "resumed"
   ): Promise<void> {
     const repository = this.checkpointRepository;
     if (!repository || !this.dataSource) {
@@ -1124,7 +1149,8 @@ export class EventIndexerService {
       const current = await manager.findOne(SorobanIndexerCheckpoint, {
         where: { checkpointKey },
       });
-      const alreadyInState = action === "paused" ? current?.pausedAt != null : current?.pausedAt == null;
+      const alreadyInState =
+        action === "paused" ? current?.pausedAt != null : current?.pausedAt == null;
       if (alreadyInState) return;
 
       await manager.update(
@@ -1132,7 +1158,7 @@ export class EventIndexerService {
         { checkpointKey },
         action === "paused"
           ? { pausedAt: new Date(), pausedBy: actorId, pauseReason: reason }
-          : { pausedAt: null, pausedBy: null, pauseReason: null },
+          : { pausedAt: null, pausedBy: null, pauseReason: null }
       );
       await manager.save(
         IndexerControlAuditLog,
@@ -1141,7 +1167,7 @@ export class EventIndexerService {
           actorId,
           action,
           reason,
-        }),
+        })
       );
     });
 

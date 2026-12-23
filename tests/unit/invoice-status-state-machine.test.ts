@@ -56,6 +56,7 @@ function makeInvoice(overrides: Partial<Invoice> = {}): Invoice {
     updatedAt: new Date(),
     deletedAt: null,
     version: 1,
+    uploadComplete: true,
     ...overrides,
   } as unknown as Invoice;
 }
