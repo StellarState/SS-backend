@@ -21,7 +21,7 @@ import { Watchlist } from "../../src/models/Watchlist.model";
 // initialized so the global mutation does not leak into later Postgres tests.
 const originalColumnTypes = new WeakMap<object, unknown>();
 
-function patchEntityMetadataForSQLite(): void {
+function patchEntityMetadataForSQLite(): () => void {
   const columns = getMetadataArgsStorage().columns;
   const originalTypes = columns.map((column) => [column, column.options.type] as const);
   for (const col of columns) {
@@ -94,7 +94,7 @@ export async function createTestDataSource(
   try {
     await dataSource.initialize();
   } finally {
-    restoreEntityMetadataForPostgres();
+    restoreEntityMetadata();
   }
   return dataSource;
 }

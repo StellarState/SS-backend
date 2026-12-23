@@ -6,6 +6,7 @@ import {
   dynamicIpWhitelistMiddleware,
   ipWhitelistMiddleware,
 } from "@/middleware/ip-whitelist.middleware";
+import type { AdminIpAllowlistService } from "@/services/admin-ip-allowlist.service";
 import { createAuthMiddleware, requireAdmin } from "@/middleware/auth.middleware";
 import { User } from "@/models/User.model";
 import { requireAdminRole } from "@/middleware/require-admin-role.middleware";
@@ -75,6 +76,7 @@ import type { CreatorRevenueAnomalyService } from "@/services/creator-revenue-an
 export interface AdminRouterDependencies {
   dataSource: DataSource;
   allowedCidrs: string[];
+  ipAllowlistService?: AdminIpAllowlistService;
   authService: AuthService;
   aclService?: AclService;
   invoiceService?: InvoiceService;
@@ -154,6 +156,7 @@ function lazyRouter(create: () => Router): Router {
 export function createAdminRouter({
   dataSource,
   allowedCidrs,
+  ipAllowlistService,
   invoiceService: _invoiceService,
   investorInsightsService,
   authService,

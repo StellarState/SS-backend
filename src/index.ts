@@ -577,7 +577,7 @@ export async function bootstrap(): Promise<{
     logger.info("Server running", { port: config.port });
   });
   const secretRotationTimer = setInterval(() => {
-    metricsRegistry.setSecretRotationStatuses(reportSecretRotation(false));
+    metricsRegistry.setSecretRotationStatuses(getSecretRotationStatuses());
   }, config.secretRotation.checkIntervalMs);
   server.on("close", () => {
     eventIndexer?.stop();

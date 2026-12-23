@@ -76,10 +76,6 @@ export const SUBSCRIPTION_EVENTS = {
   keyHoldingChanged: "key_holding_changed",
 } as const;
 
-const SUBSCRIPTION_HOLDING_CHANGED_ARRAY_LAYOUT = {
-  keyId: 0,
-} as const;
-
 /** One on-chain reading of a wallet's position in a gated key. */
 export interface KeyHoldingReading {
   /** Wallet's current balance of the key, in the key's smallest unit. */

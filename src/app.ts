@@ -42,6 +42,7 @@ import {
   type SuspensionLookup,
 } from "./middleware/suspended-wallet.middleware";
 import type { AdminUserService } from "./services/admin-user.service";
+import { AdminIpAllowlistService } from "./services/admin-ip-allowlist.service";
 import type { IssuerSuspensionAppealService } from "./services/issuer-suspension-appeal.service";
 import type { PayoutAddressService } from "./services/payout-address.service";
 import {

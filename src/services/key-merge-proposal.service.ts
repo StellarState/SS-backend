@@ -38,7 +38,6 @@ export interface KeyMergeProposalInput {
   timelockExpiry?: Date | null;
   expiresAt?: Date | null;
   proposedAt: Date;
-  expiresAt?: Date | null;
   proposalTxHash?: string | null;
   ledgerSequence?: string | null;
 }

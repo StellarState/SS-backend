@@ -297,6 +297,7 @@ function requireString(value: string | undefined, name: string): string {
 // ---------------- MAIN CONFIG ----------------
 
 export function getConfig(): AppConfig {
+  assertNoPlaceholderSecrets();
   const kycWebhookSecret = process.env.KYC_WEBHOOK_SECRET ?? "";
   const kycWebhookKeyId = process.env.KYC_WEBHOOK_KEY_ID?.trim() || "kyc-current";
   const kycWebhookPreviousSecret = process.env.KYC_WEBHOOK_PREVIOUS_SECRET || undefined;
