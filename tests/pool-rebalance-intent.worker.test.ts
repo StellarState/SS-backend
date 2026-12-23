@@ -226,7 +226,7 @@ describe("PoolRebalanceIntentWorker", () => {
       // We simulate by patching start and calling the cron callback — here we just verify that
       // the tick itself respects the flag through the worker's start method guard.
       // For direct coverage: start the worker with a flag and verify no resume calls occurred.
-      worker.start("*/1 * * * * *");
+      worker.start();
       worker.stop();
       // No tick occurred because we didn't wait; just verify no spurious calls.
       expect(fakeService.resume).not.toHaveBeenCalled();

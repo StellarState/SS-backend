@@ -148,7 +148,8 @@ function buildNotificationService(): NotificationService & {
   const _sent: Array<{ userId: string; type: NotificationType; dedupeKey?: string | null }> = [];
   return {
     _sent,
-    async createNotification(userId, type, _title, _message, _data, dedupeKey) {
+    async createNotification(...args: Parameters<NotificationService["createNotification"]>) {
+      const [userId, type, , , , dedupeKey] = args;
       _sent.push({ userId, type, dedupeKey });
       return { id: "notif-1" } as Notification;
     },

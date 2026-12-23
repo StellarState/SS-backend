@@ -173,10 +173,15 @@ function buildFakeDataSource(
     throw new Error(`Unknown entity in fake DataSource`);
   };
 
-  const fakeDs = {
+  const fakeDs: {
+    getRepository: typeof getRepository;
+    transaction: <T>(work: (manager: unknown) => Promise<T>) => Promise<T>;
+    _intentStore: typeof intentStore;
+    _stepStore: typeof stepStore;
+    _rebalanceStore: typeof rebalanceStore;
+  } = {
     getRepository,
-    transaction: async <T>(work: (manager: typeof fakeDs) => Promise<T>): Promise<T> =>
-      work(fakeDs),
+    transaction: async <T>(work: (manager: unknown) => Promise<T>): Promise<T> => work(fakeDs),
     _intentStore: intentStore,
     _stepStore: stepStore,
     _rebalanceStore: rebalanceStore,
@@ -466,7 +471,7 @@ describe("PoolRebalanceIntentService", () => {
       // Simulate a crash: manually downgrade step status to 'submitted'
       // (as if the process died after submitStep but before confirmStep).
       const intentId = ds._intentStore[0].id;
-      const step = ds._stepStore.find((s) => s.intentId === intentId)!;
+      const step = ds._stepStore.find((s: PoolRebalanceIntentStep) => s.intentId === intentId)!;
       step.status = "submitted";
       step.txReference = "tx-0"; // the reference was already written
       // Reset the intent to 'executing' to trigger the resume path.
@@ -478,7 +483,7 @@ describe("PoolRebalanceIntentService", () => {
       // No new execute call; the submitted step is confirmed directly.
       expect(callCount).toBe(callsBefore);
 
-      const finalStep = ds._stepStore.find((s) => s.intentId === intentId)!;
+      const finalStep = ds._stepStore.find((s: PoolRebalanceIntentStep) => s.intentId === intentId)!;
       expect(finalStep.status).toBe("confirmed");
       // The original txReference is preserved.
       expect(finalStep.txReference).toBe("tx-0");
@@ -523,7 +528,7 @@ describe("PoolRebalanceIntentService", () => {
       // The first step's reversal has already failed; the service was
       // mid-compensation when it crashed. Resume should retry reversal_failed steps.
       const step0 = ds._stepStore.find(
-        (s) => s.intentId === intentId && s.stepIndex === 0
+        (s: PoolRebalanceIntentStep) => s.intentId === intentId && s.stepIndex === 0
       )!;
       // Step 0 is in reversal_failed from the first run.
       expect(step0.status).toBe("reversal_failed");
@@ -532,7 +537,7 @@ describe("PoolRebalanceIntentService", () => {
       await service.resume(intentId);
       expect(reversalCalls).toBe(1); // only step 0 needed reversal
       const finalStep0 = ds._stepStore.find(
-        (s) => s.intentId === intentId && s.stepIndex === 0
+        (s: PoolRebalanceIntentStep) => s.intentId === intentId && s.stepIndex === 0
       )!;
       expect(finalStep0.status).toBe("reversal_confirmed");
     });

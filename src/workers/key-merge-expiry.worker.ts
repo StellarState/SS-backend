@@ -116,7 +116,7 @@ export class KeyMergeExpiryWorker {
       batchSize: this.config.batchSize,
       expired,
       skipped,
-      errored,
+      errors: errored,
       durationMs,
     });
 

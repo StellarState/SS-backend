@@ -1,4 +1,4 @@
-import type { DataSource } from "typeorm";
+import type { DataSource, FindOptionsWhere } from "typeorm";
 import { PoolRebalance } from "../models/PoolRebalance.model";
 import {
   PoolRebalanceIntent,
@@ -175,7 +175,7 @@ export class PoolRebalanceIntentService {
     const limit = Math.min(100, Math.max(1, options.limit ?? 20));
     const repo = this.dataSource.getRepository(PoolRebalanceIntent);
 
-    const where: Partial<PoolRebalanceIntent> = {};
+    const where: FindOptionsWhere<PoolRebalanceIntent> = {};
     if (options.poolId) where.poolId = options.poolId;
     if (options.status) where.status = options.status;
 
@@ -511,7 +511,7 @@ export class PoolRebalanceIntentService {
 
   private async confirmStep(
     intent: PoolRebalanceIntent,
-    step: Pick<PoolRebalanceIntentStep, "id" | "stepIndex" | "source" | "target" | "amount">,
+    step: Pick<PoolRebalanceIntentStep, "id" | "stepIndex" | "source" | "target" | "amount" | "status">,
     txReference: string | null
   ): Promise<PoolRebalanceIntent> {
     await this.updateStep(step.id, { status: "confirmed", txReference: txReference ?? undefined });
