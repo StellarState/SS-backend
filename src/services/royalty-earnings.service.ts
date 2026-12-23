@@ -493,7 +493,9 @@ export class RoyaltyEarningsService implements ContractEventHandler {
         if (Number.isInteger(index) && index >= 0 && index < data.length)
           candidates.push(data[index]);
       }
-      candidates.push(data[arrayIndex]);
+      if (arrayIndex !== undefined && arrayIndex !== null) {
+        candidates.push(data[arrayIndex]);
+      }
     }
 
     for (const candidate of candidates) {
