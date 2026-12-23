@@ -30,7 +30,10 @@ export function sanitizeAuditValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sanitizeAuditValue);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [key, SECRET_KEY.test(key) ? "[REDACTED]" : sanitizeAuditValue(item)])
+    Object.entries(value).map(([key, item]) => [
+      key,
+      SECRET_KEY.test(key) ? "[REDACTED]" : sanitizeAuditValue(item),
+    ])
   );
 }
 
@@ -40,7 +43,9 @@ function hashEntry(entry: Omit<AuditLog, "hash">): string {
     if (Array.isArray(value)) return value.map(stable);
     if (value && typeof value === "object") {
       return Object.fromEntries(
-        Object.entries(value).sort(([left], [right]) => left.localeCompare(right)).map(([key, item]) => [key, stable(item)])
+        Object.entries(value)
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([key, item]) => [key, stable(item)])
       );
     }
     return value;
@@ -90,16 +95,22 @@ export class AuditService {
   async list(filters: AuditLogFilters = {}) {
     const limit = filters.limit ?? 50;
     if (!Number.isInteger(limit) || limit < 1 || limit > PAGE_MAX) {
-      throw new AppError(400, `limit must be an integer between 1 and ${PAGE_MAX}.`, "INVALID_LIMIT");
+      throw new AppError(
+        400,
+        `limit must be an integer between 1 and ${PAGE_MAX}.`,
+        "INVALID_LIMIT"
+      );
     }
     const repository = this.dataSource.getRepository(AuditLog);
-    const query = repository.createQueryBuilder("audit")
+    const query = repository
+      .createQueryBuilder("audit")
       .orderBy("audit.createdAt", "DESC")
       .addOrderBy("audit.id", "DESC")
       .take(limit + 1);
     if (filters.actor) query.andWhere("audit.actor = :actor", { actor: filters.actor });
     if (filters.action) query.andWhere("audit.action = :action", { action: filters.action });
-    if (filters.resource) query.andWhere("audit.resource LIKE :resource", { resource: `%${filters.resource}%` });
+    if (filters.resource)
+      query.andWhere("audit.resource LIKE :resource", { resource: `%${filters.resource}%` });
     if (filters.from) query.andWhere("audit.createdAt >= :from", { from: filters.from });
     if (filters.to) query.andWhere("audit.createdAt <= :to", { to: filters.to });
     if (filters.cursor) {
@@ -114,7 +125,7 @@ export class AuditService {
     const items = rows.slice(0, limit);
     return {
       items,
-      nextCursor: rows.length > limit ? items[items.length - 1]?.id ?? null : null,
+      nextCursor: rows.length > limit ? (items[items.length - 1]?.id ?? null) : null,
       limit,
     };
   }

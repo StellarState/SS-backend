@@ -71,7 +71,11 @@ export class FeeScheduleController {
    * PUT /admin/fees - Updates fee rates, admin only, validates rate bounds.
    */
   @Audited("fee_schedule.updated")
-  async updateFeeSchedule(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  async updateFeeSchedule(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
     try {
       if (!req.user) {
         throw new AppError(401, "Authentication required", "UNAUTHORIZED");

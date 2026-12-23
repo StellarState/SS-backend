@@ -5,7 +5,8 @@ import type { AuditService } from "../../services/audit.service";
 function optionalDate(value: unknown, name: string): Date | undefined {
   if (value === undefined) return undefined;
   const date = new Date(String(value));
-  if (Number.isNaN(date.getTime())) throw new AppError(400, `Invalid ${name} date.`, "INVALID_DATE");
+  if (Number.isNaN(date.getTime()))
+    throw new AppError(400, `Invalid ${name} date.`, "INVALID_DATE");
   return date;
 }
 
@@ -27,7 +28,11 @@ export function createAuditLogsRouter(auditService: AuditService): Router {
         cursor: typeof req.query.cursor === "string" ? req.query.cursor : undefined,
         limit,
       });
-      res.json({ success: true, data: result.items, meta: { limit, nextCursor: result.nextCursor } });
+      res.json({
+        success: true,
+        data: result.items,
+        meta: { limit, nextCursor: result.nextCursor },
+      });
     } catch (error) {
       if (error instanceof AppError) return next(error);
       next(error);

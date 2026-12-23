@@ -92,7 +92,7 @@ export class WebhookDispatcherService {
     let reconciled = 0;
     let failed = 0;
 
-    for (let i = 0; i < this.pendingReconciliations.length;) {
+    for (let i = 0; i < this.pendingReconciliations.length; ) {
       const entry = this.pendingReconciliations[i];
       try {
         await this.logDelivery(

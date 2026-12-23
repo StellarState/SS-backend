@@ -23,10 +23,14 @@ export const LEDGER_TIME_MIN_MS = Date.UTC(2015, 0, 1);
 export const LEDGER_TIME_MAX_FUTURE_SKEW_MS = 5 * 60_000;
 
 export type InvalidLedgerTimeReason =
-  "missing" | "unparseable" | "before_network_genesis" | "in_future";
+  | "missing"
+  | "unparseable"
+  | "before_network_genesis"
+  | "in_future";
 
 export type LedgerTimeResult =
-  { ok: true; value: Date } | { ok: false; reason: InvalidLedgerTimeReason };
+  | { ok: true; value: Date }
+  | { ok: false; reason: InvalidLedgerTimeReason };
 
 /** ISO-8601 date-time with an explicit zone, as Soroban RPC returns it. */
 const ISO_DATE_TIME =

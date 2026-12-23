@@ -44,7 +44,12 @@ export interface GetPortfolioOptions {
   minAmount?: string | number;
   maxAmount?: string | number;
   sortBy?:
-    "createdAt" | "investmentAmount" | "amountInvested" | "expectedReturn" | "status" | string;
+    | "createdAt"
+    | "investmentAmount"
+    | "amountInvested"
+    | "expectedReturn"
+    | "status"
+    | string;
   sortOrder?: "ASC" | "DESC" | "asc" | "desc";
   order?: "ASC" | "DESC" | "asc" | "desc";
 }

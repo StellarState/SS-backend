@@ -3,7 +3,10 @@ import { createFeeScheduleController } from "@/controllers/fee-schedule.controll
 import type { FeeScheduleService } from "@/services/fee-schedule.service";
 import type { AuditService } from "@/services/audit.service";
 
-export function createAdminFeesRouter(feeScheduleService: FeeScheduleService, auditService?: AuditService): Router {
+export function createAdminFeesRouter(
+  feeScheduleService: FeeScheduleService,
+  auditService?: AuditService
+): Router {
   const router = Router();
   const controller = createFeeScheduleController(feeScheduleService, auditService);
 

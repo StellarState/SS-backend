@@ -17,9 +17,7 @@ import {
   PoolRebalanceIntent,
   type PoolRebalanceIntentStatus,
 } from "../src/models/PoolRebalanceIntent.model";
-import {
-  PoolRebalanceIntentStep,
-} from "../src/models/PoolRebalanceIntentStep.model";
+import { PoolRebalanceIntentStep } from "../src/models/PoolRebalanceIntentStep.model";
 import { PoolRebalance } from "../src/models/PoolRebalance.model";
 import type { AppLogger, LogMetadata } from "../src/observability/logger";
 
@@ -507,7 +505,9 @@ describe("PoolRebalanceIntentService", () => {
       // No new execute call; the submitted step is confirmed directly.
       expect(callCount).toBe(callsBefore);
 
-      const finalStep = ds._stepStore.find((s: PoolRebalanceIntentStep) => s.intentId === intentId)!;
+      const finalStep = ds._stepStore.find(
+        (s: PoolRebalanceIntentStep) => s.intentId === intentId
+      )!;
       expect(finalStep.status).toBe("confirmed");
       // The original txReference is preserved.
       expect(finalStep.txReference).toBe("tx-0");

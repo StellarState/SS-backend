@@ -1083,7 +1083,11 @@ export class KycService {
         action: isApproved ? "kyc.approved" : "kyc.rejected",
         resource: `kyc-verification:${saved.id}`,
         before: { status: previousStatus },
-        after: { status: decision, reviewerId: input.reviewerId, reason: isApproved ? null : reason },
+        after: {
+          status: decision,
+          reviewerId: input.reviewerId,
+          reason: isApproved ? null : reason,
+        },
       });
 
       // Audit log

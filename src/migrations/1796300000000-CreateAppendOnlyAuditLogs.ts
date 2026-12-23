@@ -17,7 +17,9 @@ export class CreateAppendOnlyAuditLogs1796300000000 implements MigrationInterfac
         "created_at" timestamptz NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "idx_audit_logs_created_id" ON "audit_logs" ("created_at", "id")`);
+    await queryRunner.query(
+      `CREATE INDEX "idx_audit_logs_created_id" ON "audit_logs" ("created_at", "id")`
+    );
     await queryRunner.query(`REVOKE UPDATE, DELETE ON TABLE "audit_logs" FROM PUBLIC`);
   }
 

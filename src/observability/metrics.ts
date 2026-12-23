@@ -249,9 +249,7 @@ export class MetricsRegistry {
       );
       for (const status of this.secretRotationStatuses) {
         const labels = `secret_name="${status.secretName}",source_class="${status.sourceClass}",secret_class="${status.secretClass}",state="${status.state}"`;
-        lines.push(
-          `stellarsettle_secret_rotation_age_days{${labels}} ${status.ageDays ?? -1}`
-        );
+        lines.push(`stellarsettle_secret_rotation_age_days{${labels}} ${status.ageDays ?? -1}`);
       }
     }
 

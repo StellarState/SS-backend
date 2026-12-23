@@ -187,10 +187,7 @@ export class IssuerAnalyticsService {
       }
 
       const invoices = await issuerAnalyticsQueryLimiter.run(() =>
-        invoiceQuery
-          .orderBy("invoice.id", "ASC")
-          .take(INVOICE_PAGE_SIZE)
-          .getMany(),
+        invoiceQuery.orderBy("invoice.id", "ASC").take(INVOICE_PAGE_SIZE).getMany()
       );
       if (invoices.length === 0) {
         hasMoreInvoices = false;
@@ -209,9 +206,9 @@ export class IssuerAnalyticsService {
             investmentRepo
               .createQueryBuilder("investment")
               .where("investment.invoice_id IN (:...invoiceIds)", { invoiceIds: batch })
-              .getMany(),
-          ),
-        ),
+              .getMany()
+          )
+        )
       );
 
       for (const investmentGroup of investmentGroups) {

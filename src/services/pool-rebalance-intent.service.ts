@@ -504,7 +504,10 @@ export class PoolRebalanceIntentService {
 
   private async confirmStep(
     intent: PoolRebalanceIntent,
-    step: Pick<PoolRebalanceIntentStep, "id" | "stepIndex" | "source" | "target" | "amount" | "status">,
+    step: Pick<
+      PoolRebalanceIntentStep,
+      "id" | "stepIndex" | "source" | "target" | "amount" | "status"
+    >,
     txReference: string | null
   ): Promise<PoolRebalanceIntent> {
     await this.updateStep(step.id, { status: "confirmed", txReference: txReference ?? undefined });

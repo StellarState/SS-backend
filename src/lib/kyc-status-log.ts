@@ -7,7 +7,10 @@ export type KYCStatusChangeAction = "approve" | "reject" | "revoke";
 
 /** The stable category of a KYC review failure. */
 export type KYCReviewFailureCategory =
-  "unauthorized" | "user_not_found" | "invalid_state" | "database_error";
+  | "unauthorized"
+  | "user_not_found"
+  | "invalid_state"
+  | "database_error";
 
 export interface KYCStatusChangeInput {
   /** Wallet address of the user whose KYC status changed. */

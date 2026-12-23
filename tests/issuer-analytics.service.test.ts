@@ -62,10 +62,7 @@ function createFakeDataSource(invoices: Invoice[], investments: Investment[], us
         sellerId = params.issuerId;
         return builder;
       },
-      andWhere: (
-        _clause: string,
-        params: { start?: Date; end?: Date; cursorId?: string },
-      ) => {
+      andWhere: (_clause: string, params: { start?: Date; end?: Date; cursorId?: string }) => {
         since = params.start ?? since;
         through = params.end ?? through;
         cursorId = params.cursorId ?? cursorId;
@@ -78,13 +75,14 @@ function createFakeDataSource(invoices: Invoice[], investments: Investment[], us
         return builder;
       },
       getMany: async () =>
-        invoices.filter(
-          (invoice) =>
-            invoice.sellerId === sellerId &&
-            (!since || invoice.createdAt >= since) &&
-            (!through || invoice.createdAt <= through) &&
-            (!cursorId || invoice.id > cursorId),
-        )
+        invoices
+          .filter(
+            (invoice) =>
+              invoice.sellerId === sellerId &&
+              (!since || invoice.createdAt >= since) &&
+              (!through || invoice.createdAt <= through) &&
+              (!cursorId || invoice.id > cursorId)
+          )
           .sort((a, b) => a.id.localeCompare(b.id))
           .slice(0, limit),
     };

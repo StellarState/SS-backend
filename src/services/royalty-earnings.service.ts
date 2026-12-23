@@ -417,8 +417,7 @@ export class RoyaltyEarningsService implements ContractEventHandler {
     const claimId =
       readEventString(event, ["claim_id", "claimId", "claim"], {
         arrayIndex: ROYALTY_CLAIMED_ARRAY_LAYOUT.claimId,
-      }) ??
-      (event.txHash ? `claim:${event.txHash}` : `claim:${event.id}`);
+      }) ?? (event.txHash ? `claim:${event.txHash}` : `claim:${event.id}`);
 
     await this.royaltyRepository.recordRoyaltyClaim({
       cycleId: readEventString(event, ["cycle_id", "cycleId"]),

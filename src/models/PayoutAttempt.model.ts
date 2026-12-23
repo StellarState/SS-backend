@@ -18,14 +18,17 @@ export class PayoutAttempt {
   @Column({ type: "varchar", length: 20, default: "pending" }) status!: PayoutStatus;
   @Column({ name: "tx_hash", type: "varchar", length: 64, nullable: true }) txHash!: string | null;
   @Column({ name: "failure_code", type: "varchar", length: 64, nullable: true }) failureCode!:
-    string | null;
+    | string
+    | null;
   @Column({ name: "last_checked_at", type: "timestamptz", nullable: true })
   lastCheckedAt!: Date | null;
   /** Issue #894 — approved payout address version this payout is bound to. */
   @Column({ name: "payout_address_id", type: "uuid", nullable: true }) payoutAddressId!:
-    string | null;
+    | string
+    | null;
   @Column({ name: "payout_address", type: "varchar", length: 56, nullable: true }) payoutAddress!:
-    string | null;
+    | string
+    | null;
   @Column({ name: "payout_address_version", type: "integer", nullable: true })
   payoutAddressVersion!: number | null;
 

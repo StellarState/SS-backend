@@ -26,7 +26,11 @@ export function Audited(action: string): MethodDecorator {
         const actor =
           user?.id ??
           user?.stellarAddress ??
-          (reviewerHeader ? (Array.isArray(reviewerHeader) ? reviewerHeader[0] : reviewerHeader) : undefined) ??
+          (reviewerHeader
+            ? Array.isArray(reviewerHeader)
+              ? reviewerHeader[0]
+              : reviewerHeader
+            : undefined) ??
           (req.headers["x-admin-key"] ? "admin-key" : "admin");
         try {
           await this.auditService.record({

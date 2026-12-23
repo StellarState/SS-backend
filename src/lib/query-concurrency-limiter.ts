@@ -17,7 +17,7 @@ export class QueryConcurrencyLimiter {
   constructor(
     readonly concurrency: number,
     readonly maxPending: number,
-    readonly queueTimeoutMs: number,
+    readonly queueTimeoutMs: number
   ) {
     if (
       !Number.isSafeInteger(concurrency) ||
@@ -62,7 +62,7 @@ export class QueryConcurrencyLimiter {
       .then(
         (value) => queuedTask.resolve(value),
         (error: unknown) =>
-          queuedTask.reject(error instanceof Error ? error : new Error(String(error))),
+          queuedTask.reject(error instanceof Error ? error : new Error(String(error)))
       )
       .then(() => {
         this.active--;
@@ -84,5 +84,5 @@ export const ISSUER_ANALYTICS_QUERY_QUEUE_TIMEOUT_MS = 10_000;
 export const issuerAnalyticsQueryLimiter = new QueryConcurrencyLimiter(
   ISSUER_ANALYTICS_QUERY_CONCURRENCY,
   ISSUER_ANALYTICS_QUERY_MAX_PENDING,
-  ISSUER_ANALYTICS_QUERY_QUEUE_TIMEOUT_MS,
+  ISSUER_ANALYTICS_QUERY_QUEUE_TIMEOUT_MS
 );

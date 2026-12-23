@@ -53,7 +53,11 @@ describe("AuditService hash chain", () => {
     expect(first.prevHash).toBeNull();
     expect(first.after).toEqual({ status: "approved", accessToken: "[REDACTED]" });
     expect(second.prevHash).toBe(first.hash);
-    await expect(service.verify()).resolves.toEqual({ valid: true, checked: 2, firstBrokenId: null });
+    await expect(service.verify()).resolves.toEqual({
+      valid: true,
+      checked: 2,
+      firstBrokenId: null,
+    });
     expect(rows).toHaveLength(2);
   });
 
@@ -105,7 +109,10 @@ describe("admin audit endpoints", () => {
 
   it("records controller action details before returning a successful response", async () => {
     const record = jest.fn().mockResolvedValue(undefined);
-    type TestResponse = { status: (code: number) => TestResponse; json: (body: unknown) => unknown };
+    type TestResponse = {
+      status: (code: number) => TestResponse;
+      json: (body: unknown) => unknown;
+    };
     class ExampleController {
       readonly auditService = { record } as unknown as AuditService;
 

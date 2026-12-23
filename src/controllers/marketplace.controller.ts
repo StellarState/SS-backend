@@ -80,7 +80,10 @@ export function createMarketplaceController(marketplaceService: MarketplaceServi
 
         // Parse and normalize filters
         const normalizedSort = (sort || "created_at") as
-          "due_date" | "discount_rate" | "amount" | "created_at";
+          | "due_date"
+          | "discount_rate"
+          | "amount"
+          | "created_at";
         const filters: MarketplaceFilters = {
           status: mappedStatus,
           dueBefore: value.dueBefore,

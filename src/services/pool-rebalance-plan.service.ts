@@ -152,7 +152,8 @@ export function parseTotalValue(raw: unknown): bigint {
 }
 
 type WeightParse =
-  { ok: true; weights: Map<string, bigint> } | { ok: false; issue: ValidationIssue };
+  | { ok: true; weights: Map<string, bigint> }
+  | { ok: false; issue: ValidationIssue };
 
 function parseWeights(raw: unknown, field: "old_weights" | "new_weights"): WeightParse {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {

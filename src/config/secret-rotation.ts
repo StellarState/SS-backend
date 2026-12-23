@@ -48,8 +48,7 @@ function isPlaceholder(value: string): boolean {
 
   const credentialMatch = normalized.match(/^[a-z][a-z\d+.-]*:\/\/[^/@:]+:([^@]*)@/i);
   return Boolean(
-    credentialMatch &&
-      PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(credentialMatch[1]))
+    credentialMatch && PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(credentialMatch[1]))
   );
 }
 

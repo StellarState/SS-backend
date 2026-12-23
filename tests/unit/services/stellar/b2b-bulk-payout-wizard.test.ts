@@ -46,11 +46,14 @@ describe("BulkPayoutWizard (Enterprise Bulk Affiliate Payout Distribution)", () 
   }
 
   function createAffiliatePayouts(count: number, baseAmount = 1000n): AffiliatePayout[] {
-    return Array.from({ length: count }, (_, i): AffiliatePayout => ({
-      affiliateId: `affiliate-${i}`,
-      address: Keypair.random().publicKey(),
-      amountStroops: baseAmount * BigInt(i + 1),
-    }));
+    return Array.from(
+      { length: count },
+      (_, i): AffiliatePayout => ({
+        affiliateId: `affiliate-${i}`,
+        address: Keypair.random().publicKey(),
+        amountStroops: baseAmount * BigInt(i + 1),
+      })
+    );
   }
 
   describe("aggregatePayouts", () => {

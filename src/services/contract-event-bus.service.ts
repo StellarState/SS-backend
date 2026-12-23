@@ -180,7 +180,9 @@ export function readEventNumber(
     }
     if (index === null) return null;
     if (!Number.isSafeInteger(index) || index < 0 || index >= data.length) {
-      throw new RangeError(`Array-form event data for ${event.topic} is missing position ${index}.`);
+      throw new RangeError(
+        `Array-form event data for ${event.topic} is missing position ${index}.`
+      );
     }
     return toFiniteNumber(data[index]);
   }

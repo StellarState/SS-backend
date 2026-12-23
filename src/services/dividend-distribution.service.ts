@@ -307,14 +307,10 @@ export class DividendDistributionService implements ContractEventHandler {
   }
 
   private async handleDistributed(event: DecodedSorobanEvent): Promise<void> {
-    const issuerWallet = readEventString(
-      event,
-      ["issuer_wallet", "issuerWallet", "issuer"],
-      {
-        arrayIndex: DIVIDEND_DISTRIBUTED_ARRAY_LAYOUT.issuerWallet,
-        topicIndex: 1,
-      }
-    );
+    const issuerWallet = readEventString(event, ["issuer_wallet", "issuerWallet", "issuer"], {
+      arrayIndex: DIVIDEND_DISTRIBUTED_ARRAY_LAYOUT.issuerWallet,
+      topicIndex: 1,
+    });
     if (!issuerWallet) {
       this.logger.warn("DividendDistributed event missing issuer; skipped", {
         txHash: event.txHash,
@@ -393,8 +389,7 @@ export class DividendDistributionService implements ContractEventHandler {
     const claimId =
       readEventString(event, ["claim_id", "claimId", "claim"], {
         arrayIndex: DIVIDEND_CLAIMED_ARRAY_LAYOUT.claimId,
-      }) ??
-      (event.txHash ? `claim:${event.txHash}` : `claim:${event.id}`);
+      }) ?? (event.txHash ? `claim:${event.txHash}` : `claim:${event.id}`);
 
     await this.dividendRepository.recordClaim({
       contractId: event.contractId,
