@@ -36,8 +36,8 @@ export interface KeyMergeProposalInput {
   voteThreshold: string;
   votingDeadline?: Date | null;
   timelockExpiry?: Date | null;
-  proposedAt: Date;
   expiresAt?: Date | null;
+  proposedAt: Date;
   proposalTxHash?: string | null;
   ledgerSequence?: string | null;
 }
@@ -641,9 +641,8 @@ export class KeyMergeProposalService implements ContractEventHandler {
     const expiresAt = this.computeExpiresAt(this.now());
     const created = await this.repository.recordProposal({
       ...input.newProposalInput,
-      // expiresAt is set by the service layer, not the caller
       expiresAt,
-    });
+    } as KeyMergeProposalInput);
 
     if (!created) {
       throw new HttpError(500, "Failed to create renewal proposal.");

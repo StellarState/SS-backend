@@ -42,6 +42,7 @@ import {
   type SuspensionLookup,
 } from "./middleware/suspended-wallet.middleware";
 import type { AdminUserService } from "./services/admin-user.service";
+import { AdminIpAllowlistService } from "./services/admin-ip-allowlist.service";
 import type { IssuerSuspensionAppealService } from "./services/issuer-suspension-appeal.service";
 import type { PayoutAddressService } from "./services/payout-address.service";
 import {
@@ -101,6 +102,7 @@ import type { AuthService } from "./services/auth.service";
 import type { WaitlistService } from "./services/waitlist.service";
 import type { NotificationService } from "./services/notification.service";
 import type { NotificationDispatcher } from "./lib/notification-dispatcher";
+import type { AuditService } from "./services/audit.service";
 import type { InvoiceService } from "./services/invoice.service";
 import type { InvestmentService } from "./services/investment.service";
 import type { SettlementService } from "./services/settlement.service";
@@ -262,6 +264,7 @@ export interface AppDependencies {
   kycService?: KycService;
   invoiceSearchService?: InvoiceSearchService;
   adminUserService?: AdminUserService;
+  auditService?: AuditService;
   /** Optional: enables /api/v1/admin/indexer pause/resume controls (issue #1013). */
   eventIndexer?: EventIndexerService;
   /** Optional: enables /api/v1/admin/workers/health diagnostics (issue #1010). */
@@ -361,6 +364,7 @@ export function createApp({
   kycService,
   invoiceSearchService,
   adminUserService,
+  auditService,
   eventIndexer,
   workerHealthRegistry,
   horizonCursorHealth,
@@ -905,8 +909,10 @@ export function createApp({
     app.use("/swaps", swapRouter);
   }
 
-  if (config?.admin?.ipWhitelist?.length) {
-    const ipAllowlistService = new AdminIpAllowlistService(dataSource, config.admin.ipWhitelist);
+  if (config?.admin) {
+    const ipAllowlistService = config.admin.ipWhitelist.length
+      ? new AdminIpAllowlistService(dataSource, config.admin.ipWhitelist)
+      : undefined;
     app.use(
       "/api/v1/admin",
       createAdminRouter({
@@ -918,6 +924,8 @@ export function createApp({
         investmentService,
         kycService,
         adminUserService,
+        auditService,
+        ipAllowlistService,
         extensionService,
         metricsService: adminMetricsService,
         adminSettlementService,

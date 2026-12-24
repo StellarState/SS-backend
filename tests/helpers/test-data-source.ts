@@ -21,8 +21,9 @@ import { Watchlist } from "../../src/models/Watchlist.model";
 // initialized so the global mutation does not leak into later Postgres tests.
 const originalColumnTypes = new WeakMap<object, unknown>();
 
-function patchEntityMetadataForSQLite(): void {
+function patchEntityMetadataForSQLite(): () => void {
   const columns = getMetadataArgsStorage().columns;
+  const originalTypes = columns.map((column) => [column, column.options.type] as const);
   for (const col of columns) {
     if (!originalColumnTypes.has(col)) {
       originalColumnTypes.set(col, col.options.type);
@@ -37,6 +38,11 @@ function patchEntityMetadataForSQLite(): void {
       col.options.type = "varchar" as unknown as typeof col.options.type;
     }
   }
+  return () => {
+    for (const [column, type] of originalTypes) {
+      column.options.type = type;
+    }
+  };
 }
 
 export function restoreEntityMetadataForPostgres(): void {
@@ -55,7 +61,7 @@ export function restoreEntityMetadataForPostgres(): void {
 export async function createTestDataSource(
   extraEntities: Array<new (...args: never[]) => unknown> = []
 ): Promise<DataSource> {
-  patchEntityMetadataForSQLite();
+  const restoreEntityMetadata = patchEntityMetadataForSQLite();
   const dataSource = new DataSource({
     type: "sqlite",
     database: ":memory:",
@@ -85,7 +91,10 @@ export async function createTestDataSource(
     logging: false,
   });
 
-  await dataSource.initialize();
-  restoreEntityMetadataForPostgres();
+  try {
+    await dataSource.initialize();
+  } finally {
+    restoreEntityMetadata();
+  }
   return dataSource;
 }

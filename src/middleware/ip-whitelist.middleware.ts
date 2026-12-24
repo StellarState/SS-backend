@@ -55,3 +55,35 @@ export function ipWhitelistMiddleware(allowedCidrs: string[]) {
     next();
   };
 }
+
+export function dynamicIpWhitelistMiddleware(
+  getAllowedCidrs: () => Promise<string[]>,
+  bypassPath: string
+) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (req.path === bypassPath) {
+      next();
+      return;
+    }
+
+    const clientIp = normalizeIp(req.ip ?? req.socket?.remoteAddress);
+    if (!clientIp) {
+      res.status(403).json({ error: "Access denied: IP address not authorized." });
+      return;
+    }
+
+    try {
+      const allowedCidrs = (await getAllowedCidrs())
+        .map((cidr) => cidr.trim())
+        .filter((cidr) => cidr.length > 0);
+      if (allowedCidrs.length > 0 && ipRangeCheck(clientIp, allowedCidrs)) {
+        next();
+        return;
+      }
+    } catch {
+      // A failed allowlist lookup must deny access.
+    }
+
+    res.status(403).json({ error: "Access denied: IP address not authorized." });
+  };
+}

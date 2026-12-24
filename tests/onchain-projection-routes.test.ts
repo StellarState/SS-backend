@@ -583,17 +583,7 @@ describe("swap projection from AtomicSwapExecuted events", () => {
       txHash: "e".repeat(64),
       topic: "atomic_swap_executed",
       topics: ["atomic_swap_executed"],
-      data: [
-        BUYER,
-        SELLER,
-        "buyer-invoice",
-        "seller-invoice",
-        100,
-        98,
-        2,
-        "GFEE",
-        "swap-array-1",
-      ],
+      data: [BUYER, SELLER, "buyer-invoice", "seller-invoice", 100, 98, 2, "GFEE", "swap-array-1"],
       inSuccessfulContractCall: true,
     });
 

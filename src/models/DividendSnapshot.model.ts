@@ -30,7 +30,8 @@ export class DividendSnapshot {
   cycleFrequency!: string | null;
   @Column({ name: "tx_hash", type: "varchar", length: 64, nullable: true }) txHash!: string | null;
   @Column({ name: "ledger_sequence", type: "bigint", nullable: true }) ledgerSequence!:
-    string | null;
+    | string
+    | null;
   @Column({ name: "distributed_at", type: "timestamptz" }) distributedAt!: Date;
   @Column({ name: "reconciliation_status", type: "varchar", length: 20, default: "pending" })
   reconciliationStatus!: string;

@@ -45,6 +45,7 @@ import { createAdminSettlementService } from "./services/admin-settlement.servic
 import { createMarketplaceService } from "./services/marketplace.service";
 import { createInvoiceSearchService } from "./services/invoice-search.service";
 import { createAdminUserService } from "./services/admin-user.service";
+import { AuditService } from "./services/audit.service";
 import { KycService, type KycWebhookKeyRing } from "./services/kyc.service";
 import { PaymentDistributorContractService } from "./services/stellar/payment-distributor-contract.service";
 import { createOnchainProjections } from "./services/onchain-projections.service";
@@ -312,7 +313,14 @@ export async function bootstrap(): Promise<{
         }
       : {}),
   };
-  const kycService = new KycService(dataSource, kycWebhookKeys, logger, notificationService);
+  const auditService = new AuditService(dataSource);
+  const kycService = new KycService(
+    dataSource,
+    kycWebhookKeys,
+    logger,
+    notificationService,
+    auditService
+  );
 
   // Keep process.env.TERMS_VERSION aligned with resolved config for services
   // that read the env directly (acknowledgement gate in InvestmentService).
@@ -508,7 +516,8 @@ export async function bootstrap(): Promise<{
     marketplaceService,
     kycService,
     invoiceSearchService: createInvoiceSearchService(dataSource),
-    adminUserService: createAdminUserService(dataSource, logger),
+    adminUserService: createAdminUserService(dataSource, logger, auditService),
+    auditService,
     suspensionAppealService: new IssuerSuspensionAppealService(
       dataSource,
       notificationService,
@@ -568,7 +577,7 @@ export async function bootstrap(): Promise<{
     logger.info("Server running", { port: config.port });
   });
   const secretRotationTimer = setInterval(() => {
-    metricsRegistry.setSecretRotationStatuses(reportSecretRotation(false));
+    metricsRegistry.setSecretRotationStatuses(getSecretRotationStatuses());
   }, config.secretRotation.checkIntervalMs);
   server.on("close", () => {
     eventIndexer?.stop();

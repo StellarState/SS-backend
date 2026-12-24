@@ -4,6 +4,7 @@ import { User } from "@/models/User.model";
 import { KYCStatus } from "@/types/enums";
 import { logKYCStatusChange, logKYCReviewFailure } from "@/lib/kyc-status-log";
 import { logger } from "@/observability/logger";
+import type { AuditService } from "@/services/audit.service";
 
 interface RejectKYCBody {
   userId: string;
@@ -14,7 +15,8 @@ interface RejectKYCBody {
 export async function rejectKYC(
   req: Request<unknown, unknown, RejectKYCBody>,
   res: Response,
-  dataSource: DataSource
+  dataSource: DataSource,
+  auditService?: AuditService
 ) {
   try {
     const adminKey = req.headers["x-admin-key"];
@@ -51,7 +53,18 @@ export async function rejectKYC(
     const previousStatus = user.kycStatus;
     const reviewer = await userRepo.findOneBy({ id: reviewerId });
 
-    await userRepo.update(userId, { kycStatus: KYCStatus.REJECTED });
+    if (auditService) {
+      await dataSource.transaction(async (manager) => {
+        await manager.update(User, userId, { kycStatus: KYCStatus.REJECTED });
+        await auditService.recordWithManager(manager, {
+          actor: (req as Request & { user?: { id?: string } }).user?.id ?? "admin-key",
+          action: "kyc.rejected",
+          resource: `user:${userId}`,
+          before: { status: previousStatus },
+          after: { status: KYCStatus.REJECTED, reviewerId, rejectionReason },
+        });
+      });
+    } else await userRepo.update(userId, { kycStatus: KYCStatus.REJECTED });
 
     // Logged only after the DB update succeeds, so the audit trail never
     // records a decision that didn't actually persist.

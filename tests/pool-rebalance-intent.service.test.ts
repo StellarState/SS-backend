@@ -12,18 +12,12 @@ import {
   PoolRebalanceIntentService,
   type PlannedTransfer,
   type PoolTransferExecutor,
-  type StepExecutionResult,
-  type StepReversalResult,
 } from "../src/services/pool-rebalance-intent.service";
 import {
   PoolRebalanceIntent,
-  TERMINAL_INTENT_STATUSES,
   type PoolRebalanceIntentStatus,
 } from "../src/models/PoolRebalanceIntent.model";
-import {
-  PoolRebalanceIntentStep,
-  type PoolRebalanceIntentStepStatus,
-} from "../src/models/PoolRebalanceIntentStep.model";
+import { PoolRebalanceIntentStep } from "../src/models/PoolRebalanceIntentStep.model";
 import { PoolRebalance } from "../src/models/PoolRebalance.model";
 import type { AppLogger, LogMetadata } from "../src/observability/logger";
 
@@ -499,7 +493,7 @@ describe("PoolRebalanceIntentService", () => {
       // Simulate a crash: manually downgrade step status to 'submitted'
       // (as if the process died after submitStep but before confirmStep).
       const intentId = ds._intentStore[0].id;
-      const step = ds._stepStore.find((s) => s.intentId === intentId)!;
+      const step = ds._stepStore.find((s: PoolRebalanceIntentStep) => s.intentId === intentId)!;
       step.status = "submitted";
       step.txReference = "tx-0"; // the reference was already written
       // Reset the intent to 'executing' to trigger the resume path.
@@ -511,7 +505,9 @@ describe("PoolRebalanceIntentService", () => {
       // No new execute call; the submitted step is confirmed directly.
       expect(callCount).toBe(callsBefore);
 
-      const finalStep = ds._stepStore.find((s) => s.intentId === intentId)!;
+      const finalStep = ds._stepStore.find(
+        (s: PoolRebalanceIntentStep) => s.intentId === intentId
+      )!;
       expect(finalStep.status).toBe("confirmed");
       // The original txReference is preserved.
       expect(finalStep.txReference).toBe("tx-0");
@@ -533,10 +529,8 @@ describe("PoolRebalanceIntentService", () => {
       const service = buildService(ds, countingExecutor, logger);
 
       // First run: second step fails → compensating
-      let calls = 0;
       const failSecondExecutor: PoolTransferExecutor = {
         async executeStep(input) {
-          calls++;
           if (input.stepIndex === 1) throw new Error("step 1 fails");
           return { txReference: `tx-${input.stepIndex}` };
         },
@@ -559,14 +553,18 @@ describe("PoolRebalanceIntentService", () => {
       ds._intentStore[0].status = "compensating";
       // The first step's reversal has already failed; the service was
       // mid-compensation when it crashed. Resume should retry reversal_failed steps.
-      const step0 = ds._stepStore.find((s) => s.intentId === intentId && s.stepIndex === 0)!;
+      const step0 = ds._stepStore.find(
+        (s: PoolRebalanceIntentStep) => s.intentId === intentId && s.stepIndex === 0
+      )!;
       // Step 0 is in reversal_failed from the first run.
       expect(step0.status).toBe("reversal_failed");
 
       // Now resume with a healthy executor.
       await service.resume(intentId);
       expect(reversalCalls).toBe(1); // only step 0 needed reversal
-      const finalStep0 = ds._stepStore.find((s) => s.intentId === intentId && s.stepIndex === 0)!;
+      const finalStep0 = ds._stepStore.find(
+        (s: PoolRebalanceIntentStep) => s.intentId === intentId && s.stepIndex === 0
+      )!;
       expect(finalStep0.status).toBe("reversal_confirmed");
     });
   });

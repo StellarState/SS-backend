@@ -48,8 +48,7 @@ function isPlaceholder(value: string): boolean {
 
   const credentialMatch = normalized.match(/^[a-z][a-z\d+.-]*:\/\/[^/@:]+:([^@]*)@/i);
   return Boolean(
-    credentialMatch &&
-      PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(credentialMatch[1]))
+    credentialMatch && PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(credentialMatch[1]))
   );
 }
 
@@ -80,7 +79,7 @@ export function getSecretRotationStatuses(
   maxAgeDays = 90,
   now: Date = new Date()
 ): SecretRotationStatus[] {
-  return ROTATABLE_SECRETS.flatMap(({ name, secretClass }) => {
+  return ROTATABLE_SECRETS.flatMap<SecretRotationStatus>(({ name, secretClass }) => {
     if (!env[name]?.trim()) return [];
 
     const rotatedAt = env[`${name}_ROTATED_AT`]?.trim();

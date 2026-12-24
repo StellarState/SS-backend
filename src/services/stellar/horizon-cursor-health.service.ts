@@ -4,7 +4,10 @@ import type { AppLogger } from "../../observability/logger";
 import { logger as globalLogger } from "../../observability/logger";
 
 export type CursorQuarantineReason =
-  "REVERSED_CURSOR" | "REVERSED_LEDGER" | "REPEATED_PAGE" | "MALFORMED_CURSOR";
+  | "REVERSED_CURSOR"
+  | "REVERSED_LEDGER"
+  | "REPEATED_PAGE"
+  | "MALFORMED_CURSOR";
 
 export type CursorHealthStatus = "uninitialized" | "healthy" | "lagging" | "quarantined";
 

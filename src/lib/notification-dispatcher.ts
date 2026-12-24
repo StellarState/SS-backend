@@ -32,7 +32,12 @@ import { resolveJobFamilyBudget } from "./job-concurrency";
  */
 
 export type InvoiceLifecycleEventKind =
-  "funded" | "settled" | "rejected" | "approved" | "deadline_extended" | "matured";
+  | "funded"
+  | "settled"
+  | "rejected"
+  | "approved"
+  | "deadline_extended"
+  | "matured";
 
 export type InvoiceEventSubject = Pick<Invoice, "id" | "sellerId" | "invoiceNumber">;
 

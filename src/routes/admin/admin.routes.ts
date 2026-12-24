@@ -6,6 +6,7 @@ import {
   dynamicIpWhitelistMiddleware,
   ipWhitelistMiddleware,
 } from "@/middleware/ip-whitelist.middleware";
+import type { AdminIpAllowlistService } from "@/services/admin-ip-allowlist.service";
 import { createAuthMiddleware, requireAdmin } from "@/middleware/auth.middleware";
 import { User } from "@/models/User.model";
 import { requireAdminRole } from "@/middleware/require-admin-role.middleware";
@@ -60,6 +61,8 @@ import { createMaintenanceRouter } from "./maintenance.routes";
 import type { MaintenanceModeService } from "@/services/maintenance-mode.service";
 import type { WaitlistService } from "@/services/waitlist.service";
 import type { NotificationDispatcher } from "@/lib/notification-dispatcher";
+import { AuditService } from "@/services/audit.service";
+import { createAuditLogsRouter } from "./audit-logs.routes";
 import { createIndexerControlRouter } from "./indexer-control.routes";
 import type { EventIndexerService } from "@/services/stellar/event-indexer.service";
 import { createWorkerHealthRouter } from "./worker-health.routes";
@@ -73,6 +76,7 @@ import type { CreatorRevenueAnomalyService } from "@/services/creator-revenue-an
 export interface AdminRouterDependencies {
   dataSource: DataSource;
   allowedCidrs: string[];
+  ipAllowlistService?: AdminIpAllowlistService;
   authService: AuthService;
   aclService?: AclService;
   invoiceService?: InvoiceService;
@@ -93,6 +97,7 @@ export interface AdminRouterDependencies {
   waitlistService?: WaitlistService;
   notificationService?: import("@/services/notification.service").NotificationService;
   notificationDispatcher?: NotificationDispatcher;
+  auditService?: AuditService;
   maintenanceMode?: MaintenanceModeService;
   logger?: typeof logger;
   /** Optional: submits approved pool rebalances (issue #900). Without it, execute returns 503. */
@@ -151,6 +156,7 @@ function lazyRouter(create: () => Router): Router {
 export function createAdminRouter({
   dataSource,
   allowedCidrs,
+  ipAllowlistService,
   invoiceService: _invoiceService,
   investorInsightsService,
   authService,
@@ -168,6 +174,7 @@ export function createAdminRouter({
   waitlistService: _waitlistService,
   notificationService: _notificationService,
   notificationDispatcher,
+  auditService: providedAuditService,
   maintenanceMode,
   logger: appLogger = logger,
   poolRebalanceExecutor,
@@ -179,6 +186,7 @@ export function createAdminRouter({
   revenueAnomalyService,
 }: AdminRouterDependencies): Router {
   const router = Router();
+  const auditService = providedAuditService ?? new AuditService(dataSource);
 
   // ---- Gate 1: IP whitelist (issue #478) ----
   // With no CIDRs configured the gate is open, so an unconfigured deployment
@@ -242,15 +250,15 @@ export function createAdminRouter({
   }
 
   router.post("/approve-kyc", (req, res) => {
-    approveKYC(req, res, dataSource);
+    approveKYC(req, res, dataSource, auditService);
   });
 
   router.post("/reject-kyc", (req, res) => {
-    rejectKYC(req, res, dataSource);
+    rejectKYC(req, res, dataSource, auditService);
   });
 
   router.post("/revoke-kyc", (req, res) => {
-    revokeKYC(req, res, dataSource);
+    revokeKYC(req, res, dataSource, auditService);
   });
 
   if (ipAllowlistService) {
@@ -272,7 +280,8 @@ export function createAdminRouter({
 
     router.post("/ip-allowlist/preview", (req, res, next) => {
       try {
-        const sourceIps = req.body?.sourceIps ?? [req.ip || req.socket.remoteAddress].filter(Boolean);
+        const sourceIps =
+          req.body?.sourceIps ?? [req.ip || req.socket.remoteAddress].filter(Boolean);
         const result = ipAllowlistService.preview(req.body?.cidrs, sourceIps);
         res.status(200).json({ success: true, data: result });
       } catch (error) {
@@ -295,7 +304,11 @@ export function createAdminRouter({
         const actorId = req.user?.id ?? "admin-key";
         const revisionId = req.body?.revisionId;
         if (revisionId !== undefined && typeof revisionId !== "string") {
-          throw new AppError(400, "'revisionId' must be a string.", "INVALID_IP_ALLOWLIST_REVISION");
+          throw new AppError(
+            400,
+            "'revisionId' must be a string.",
+            "INVALID_IP_ALLOWLIST_REVISION"
+          );
         }
         const revision = await ipAllowlistService.rollback(actorId, revisionId);
         res.status(200).json({ success: true, data: revision });
@@ -317,7 +330,15 @@ export function createAdminRouter({
   }
 
   router.patch("/kyc/:id/review", (req, res, next) => {
-    const service = kycService ?? new KycService(dataSource, process.env.KYC_WEBHOOK_SECRET || "");
+    const service =
+      kycService ??
+      new KycService(
+        dataSource,
+        process.env.KYC_WEBHOOK_SECRET || "",
+        undefined,
+        undefined,
+        auditService
+      );
     const controller = createKycController(service);
     return controller.review(req, res, next);
   });
@@ -400,6 +421,7 @@ export function createAdminRouter({
     router.use("/users", createAdminUsersRouter(adminUserService, authService));
   }
 
+  router.use("/audit-logs", createAuditLogsRouter(auditService));
   // ---- Governance: appeals (#891), payout addresses (#894), cycle freeze (#898) ----
   router.use(
     "/governance",
@@ -525,12 +547,12 @@ export function createAdminRouter({
   );
 
   if (adminSettlementService) {
-    router.use("/", createAdminSettlementRouter({ adminSettlementService }));
+    router.use("/", createAdminSettlementRouter({ adminSettlementService, auditService }));
   }
 
   // ---- Fee schedule management (issue #592) ----
   if (feeScheduleService) {
-    router.use("/", createAdminFeesRouter(feeScheduleService));
+    router.use("/", createAdminFeesRouter(feeScheduleService, auditService));
   }
 
   // ---- Investment eligibility audit evidence (issue #1018) ----

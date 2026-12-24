@@ -58,7 +58,8 @@ export interface AuthMiddlewareOptions {
 }
 
 type BearerTokenResult =
-  { ok: true; token: string } | { ok: false; reason: AuthFailureReason; token?: string };
+  | { ok: true; token: string }
+  | { ok: false; reason: AuthFailureReason; token?: string };
 
 class AuthLookupTimeoutError extends Error {
   constructor(timeoutMs: number) {

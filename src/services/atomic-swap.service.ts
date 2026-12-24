@@ -172,11 +172,9 @@ export class AtomicSwapService implements ContractEventHandler {
     const buyerAmount = readEventNumber(event, ["buyer_amount", "amount_from", "from_amount"], {
       arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.buyerAmount,
     });
-    const sellerAmount = readEventNumber(
-      event,
-      ["seller_amount", "amount_to", "to_amount"],
-      { arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.sellerAmount }
-    );
+    const sellerAmount = readEventNumber(event, ["seller_amount", "amount_to", "to_amount"], {
+      arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.sellerAmount,
+    });
     const fee = readEventNumber(event, ["fee", "fee_amount", "platform_fee"], {
       arrayIndex: ATOMIC_SWAP_ARRAY_LAYOUT.fee,
     });

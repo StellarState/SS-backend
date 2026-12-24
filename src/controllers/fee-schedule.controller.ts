@@ -3,6 +3,8 @@ import { FeeScheduleService, UpdateFeeScheduleInput } from "../services/fee-sche
 import { AppError } from "../utils/http-error";
 import { logger } from "../observability/logger";
 import type { AuthenticatedRequest } from "../types/auth";
+import type { AuditService } from "../services/audit.service";
+import { Audited } from "../utils/audited.decorator";
 
 const STRICT_INT_PATTERN = /^\d+$/;
 
@@ -45,7 +47,10 @@ function normalizeChangeReason(raw: unknown): string | undefined {
 }
 
 export class FeeScheduleController {
-  constructor(private readonly feeScheduleService: FeeScheduleService) {}
+  constructor(
+    private readonly feeScheduleService: FeeScheduleService,
+    readonly auditService?: AuditService
+  ) {}
 
   /**
    * GET /admin/fees - Returns current fee schedule with all rates.
@@ -65,6 +70,7 @@ export class FeeScheduleController {
   /**
    * PUT /admin/fees - Updates fee rates, admin only, validates rate bounds.
    */
+  @Audited("fee_schedule.updated")
   async updateFeeSchedule(
     req: AuthenticatedRequest,
     res: Response,
@@ -95,6 +101,9 @@ export class FeeScheduleController {
           body.secondaryMarketFeeBps as UpdateFeeScheduleInput["secondaryMarketFeeBps"],
         changeReason: normalizeChangeReason(body.changeReason),
       };
+
+      (req as AuthenticatedRequest & { auditBefore?: unknown }).auditBefore =
+        await this.feeScheduleService.getCurrentFeeSchedule();
 
       const updatedSchedule = await this.feeScheduleService.updateFeeSchedule(
         input,
@@ -165,7 +174,8 @@ export class FeeScheduleController {
 }
 
 export function createFeeScheduleController(
-  feeScheduleService: FeeScheduleService
+  feeScheduleService: FeeScheduleService,
+  auditService?: AuditService
 ): FeeScheduleController {
-  return new FeeScheduleController(feeScheduleService);
+  return new FeeScheduleController(feeScheduleService, auditService);
 }

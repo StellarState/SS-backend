@@ -135,6 +135,11 @@ export class MetricsRegistry {
   private readonly settlementQueueLatency = new SecondsHistogram();
   private readonly dbTransactionDurationByOperation = new Map<string, SecondsHistogram>();
   private readonly dbTransactionQueueWaitByOperation = new Map<string, SecondsHistogram>();
+  private secretRotationStatuses: SecretRotationMetric[] = [];
+
+  setSecretRotationStatuses(statuses: SecretRotationMetric[]): void {
+    this.secretRotationStatuses = statuses;
+  }
 
   /**
    * `operation` must come from a small fixed set of names chosen by the
@@ -236,6 +241,17 @@ export class MetricsRegistry {
       "# HELP stellarsettle_http_requests_total Total completed HTTP requests.",
       "# TYPE stellarsettle_http_requests_total counter",
     ];
+
+    if (this.secretRotationStatuses.length > 0) {
+      lines.push(
+        "# HELP stellarsettle_secret_rotation_age_days Age of configured secrets in days; -1 means unknown.",
+        "# TYPE stellarsettle_secret_rotation_age_days gauge"
+      );
+      for (const status of this.secretRotationStatuses) {
+        const labels = `secret_name="${status.secretName}",source_class="${status.sourceClass}",secret_class="${status.secretClass}",state="${status.state}"`;
+        lines.push(`stellarsettle_secret_rotation_age_days{${labels}} ${status.ageDays ?? -1}`);
+      }
+    }
 
     for (const metric of this.requestCounters.values()) {
       lines.push(

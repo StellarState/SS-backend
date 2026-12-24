@@ -30,7 +30,8 @@ export class IssuerSuspensionAppeal {
   /** Supporting evidence: free text and/or links to uploaded documents. */
   @Column({ type: "text" }) evidence!: string;
   @Column({ name: "reviewer_user_id", type: "uuid", nullable: true }) reviewerUserId!:
-    string | null;
+    | string
+    | null;
   @Column({ name: "decision_reason", type: "text", nullable: true }) decisionReason!: string | null;
   @Column({ name: "decided_at", type: "timestamptz", nullable: true }) decidedAt!: Date | null;
   @CreateDateColumn({ name: "created_at", type: "timestamptz" }) createdAt!: Date;

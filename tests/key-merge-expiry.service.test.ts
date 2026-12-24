@@ -13,10 +13,8 @@ import {
   type KeyMergeProposalInput,
   type KeyMergeVoteInput,
   type KeyMergeExecutionInput,
-  type KeyMergeCursor,
 } from "../src/services/key-merge-proposal.service";
 import type { KeyMergeProposal } from "../src/models/KeyMergeProposal.model";
-import type { KeyMergeVote } from "../src/models/KeyMergeVote.model";
 import type { NotificationService } from "../src/services/notification.service";
 import type { Notification } from "../src/models/Notification.model";
 import { NotificationType } from "../src/types/enums";
@@ -122,7 +120,7 @@ function buildRepo(initial: KeyMergeProposal[] = []): KeyMergeProposalRepository
       return created;
     },
 
-    async recordVote(input: KeyMergeVoteInput) {
+    async recordVote(_input: KeyMergeVoteInput) {
       return { proposal: null, vote: null };
     },
 
@@ -165,14 +163,8 @@ function buildNotificationService(): NotificationService & {
   const _sent: Array<{ userId: string; type: NotificationType; dedupeKey?: string | null }> = [];
   return {
     _sent,
-    async createNotification(
-      userId: string,
-      type: NotificationType,
-      _title: string,
-      _message: string,
-      _data?: Record<string, unknown>,
-      dedupeKey?: string | null
-    ) {
+    async createNotification(...args: Parameters<NotificationService["createNotification"]>) {
+      const [userId, type, , , , dedupeKey] = args;
       _sent.push({ userId, type, dedupeKey });
       return { id: "notif-1" } as Notification;
     },
@@ -273,11 +265,6 @@ describe("KeyMergeProposalService.expireProposals", () => {
     it("recordExecution does not revert an expired proposal to completed", async () => {
       const proposal = makeProposal({ status: "expired" });
       const repo = buildRepo([proposal]);
-      const service = createKeyMergeProposalService({
-        keyMergeProposalRepository: repo,
-        now: () => new Date(),
-      });
-
       // Repository's recordExecution only transitions "pending" or any status to
       // "completed" — but the expiry worker has already set status to "expired".
       // The real repository's expireProposal CAS only matches "pending", so

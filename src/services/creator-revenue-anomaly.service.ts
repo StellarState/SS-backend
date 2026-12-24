@@ -5,7 +5,9 @@ export type CreatorRevenueType = "royalty" | "dividend";
 export type AnomalyDirection = "spike" | "drop";
 export type AnomalySeverity = "warning" | "critical";
 export type AnomalySuppressionReason =
-  "INSUFFICIENT_SAMPLE_SIZE" | "ZERO_BASELINE_VARIANCE" | "WITHIN_THRESHOLD";
+  | "INSUFFICIENT_SAMPLE_SIZE"
+  | "ZERO_BASELINE_VARIANCE"
+  | "WITHIN_THRESHOLD";
 
 export interface RevenueAnomalyThresholds {
   windowSize: number;

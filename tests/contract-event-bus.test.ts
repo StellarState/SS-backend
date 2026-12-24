@@ -153,9 +153,9 @@ describe("event payload readers", () => {
       topics: ["acl_updated", "TOPIC_VALUE"],
     });
 
-    expect(() =>
-      readEventString(event, ["invoice_id"], { arrayIndex: 1, topicIndex: 1 })
-    ).toThrow(/missing position 1/);
+    expect(() => readEventString(event, ["invoice_id"], { arrayIndex: 1, topicIndex: 1 })).toThrow(
+      /missing position 1/
+    );
   });
 
   it("reads numbers across representations", () => {
