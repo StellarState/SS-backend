@@ -417,8 +417,7 @@ export class RoyaltyEarningsService implements ContractEventHandler {
     const claimId =
       readEventString(event, ["claim_id", "claimId", "claim"], {
         arrayIndex: ROYALTY_CLAIMED_ARRAY_LAYOUT.claimId,
-      }) ??
-      (event.txHash ? `claim:${event.txHash}` : `claim:${event.id}`);
+      }) ?? (event.txHash ? `claim:${event.txHash}` : `claim:${event.id}`);
 
     await this.royaltyRepository.recordRoyaltyClaim({
       cycleId: readEventString(event, ["cycle_id", "cycleId"]),
@@ -492,6 +491,9 @@ export class RoyaltyEarningsService implements ContractEventHandler {
         const index = Number(key.replace(/\D/g, ""));
         if (Number.isInteger(index) && index >= 0 && index < data.length)
           candidates.push(data[index]);
+      }
+      if (arrayIndex !== null && arrayIndex !== undefined && arrayIndex < data.length) {
+        candidates.push(data[arrayIndex]);
       }
       if (arrayIndex != null) candidates.push(data[arrayIndex]);
     }

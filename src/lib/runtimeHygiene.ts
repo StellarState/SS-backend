@@ -41,7 +41,9 @@ export function openHandlesAfterSuite(handles: readonly string[]): string[] {
 /** #1058: service responsibilities stay in separate modules. */
 export const SERVICE_RESPONSIBILITIES = ["validation", "persistence", "notifications"] as const;
 
-export function responsibilityForModule(name: string): (typeof SERVICE_RESPONSIBILITIES)[number] | null {
+export function responsibilityForModule(
+  name: string
+): (typeof SERVICE_RESPONSIBILITIES)[number] | null {
   if (name.endsWith(".validator.ts")) return "validation";
   if (name.endsWith(".repository.ts")) return "persistence";
   if (name.endsWith(".notifier.ts")) return "notifications";

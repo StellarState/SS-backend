@@ -9,7 +9,6 @@
  *   - Pool-mismatch returns 404
  *   - Invalid status filter returns 400
  */
-import { Router } from "express";
 import express from "express";
 import request from "supertest";
 import { createAdminPoolRebalancesRouter } from "../src/routes/admin/pool-rebalances.routes";

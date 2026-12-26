@@ -187,10 +187,7 @@ export class IssuerAnalyticsService {
       }
 
       const invoices = await issuerAnalyticsQueryLimiter.run(() =>
-        invoiceQuery
-          .orderBy("invoice.id", "ASC")
-          .take(INVOICE_PAGE_SIZE)
-          .getMany(),
+        invoiceQuery.orderBy("invoice.id", "ASC").take(INVOICE_PAGE_SIZE).getMany()
       );
       if (invoices.length === 0) break;
       allInvoices.push(...invoices);
@@ -207,9 +204,9 @@ export class IssuerAnalyticsService {
             investmentRepo
               .createQueryBuilder("investment")
               .where("investment.invoice_id IN (:...invoiceIds)", { invoiceIds: batch })
-              .getMany(),
-          ),
-        ),
+              .getMany()
+          )
+        )
       );
 
       for (const investmentGroup of investmentGroups) {
@@ -252,7 +249,9 @@ export class IssuerAnalyticsService {
         : null;
 
     // ---- on-time repayment rate ----
-    const settledInvoices = allInvoices.filter((invoice) => invoice.status === InvoiceStatus.SETTLED);
+    const settledInvoices = allInvoices.filter(
+      (invoice) => invoice.status === InvoiceStatus.SETTLED
+    );
     let onTimeRepaymentRate: number | null = null;
     if (settledInvoices.length > 0) {
       const onTime = settledInvoices.filter((invoice) => {

@@ -150,6 +150,20 @@
     "matchedMiddleware": []
   },
   {
+    "file": "src/routes/admin/audit-logs.routes.ts",
+    "method": "GET",
+    "path": "/",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
+    "file": "src/routes/admin/audit-logs.routes.ts",
+    "method": "GET",
+    "path": "/export",
+    "classification": "admin",
+    "matchedMiddleware": []
+  },
+  {
     "file": "src/routes/admin/fees.routes.ts",
     "method": "GET",
     "path": "/fees",

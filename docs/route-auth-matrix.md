@@ -52,6 +52,13 @@ applied in a way this static reader can't see would not be caught.
 | --- | --- | --- |
 | GET | `/trends` | admin |
 
+## `src/routes/admin/audit-logs.routes.ts`
+
+| Method | Path | Classification |
+| --- | --- | --- |
+| GET | `/` | admin |
+| GET | `/export` | admin |
+
 ## `src/routes/admin/fees.routes.ts`
 
 | Method | Path | Classification |

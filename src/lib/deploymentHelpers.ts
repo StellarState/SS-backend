@@ -5,21 +5,21 @@
 
 /** #1052: rejects direct process.env reads outside the config module. */
 export function isDirectEnvRead(line: string): boolean {
-  return /\bprocess\.env\b/.test(line) && !line.trim().startsWith('//');
+  return /\bprocess\.env\b/.test(line) && !line.trim().startsWith("//");
 }
 
 /** #1059: startup order of app composition modules must stay stable. */
 export const APP_COMPOSITION_ORDER = [
-  'config',
-  'middleware',
-  'routes',
-  'workers',
-  'shutdown',
+  "config",
+  "middleware",
+  "routes",
+  "workers",
+  "shutdown",
 ] as const;
 
 /** #1061: classifies a test file by its name and location. */
-export function classifyTest(path: string): 'unit' | 'integration' {
-  return /integration|e2e|database|\.pg\./.test(path) ? 'integration' : 'unit';
+export function classifyTest(path: string): "unit" | "integration" {
+  return /integration|e2e|database|\.pg\./.test(path) ? "integration" : "unit";
 }
 
 export interface ProbeResult {

@@ -1,4 +1,4 @@
-import { dataSource } from "../src/config/data-source.js";
+import { dataSource } from "../config/data-source.js";
 
 /**
  * PostgreSQL advisory lock guard for scheduled workers (#1056).
@@ -8,7 +8,7 @@ import { dataSource } from "../src/config/data-source.js";
 export async function withJobLock<T>(
   job: string,
   instanceId: string,
-  run: () => Promise<T>,
+  run: () => Promise<T>
 ): Promise<T | null> {
   const key = [...job].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) | 0, 0);
   const manager = dataSource.manager;
@@ -21,7 +21,7 @@ export async function withJobLock<T>(
       `INSERT INTO job_runs (job, owner, last_run_at)
        VALUES ($1, $2, NOW())
        ON CONFLICT (job) DO UPDATE SET owner = $2, last_run_at = NOW()`,
-      [job, instanceId],
+      [job, instanceId]
     );
     return await run();
   } finally {

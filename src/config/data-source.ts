@@ -52,6 +52,7 @@ const cliDataSource = migrationDatabaseUrl
 // MIGRATION_DATABASE_URL happens to be set in that process's environment —
 // exactly the privilege separation this module exists to enforce.
 const dataSource = runtimeDataSource;
+export { dataSource };
 
 function assertValidDataSource(source: unknown): asserts source is DataSource {
   if (!source || typeof source !== "object") {

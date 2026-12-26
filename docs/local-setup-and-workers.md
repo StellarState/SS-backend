@@ -16,9 +16,9 @@ unit tests must remain database-free.
 
 ## Linting
 
-`npm run lint` now uses `eslint.config.mjs` (ESLint 9 + typescript-eslint 8).
-Floating promises and unsafe `any` in services are reported. The legacy
-`.eslintrc.cjs` has been removed.
+`npm run lint` uses `.eslintrc.cjs` (ESLint 8 + @typescript-eslint 6, matching
+the committed lockfile). Unused imports and variables are reported with the
+usual `^_` escape hatch for intentionally ignored arguments.
 
 ## Multi-instance workers
 

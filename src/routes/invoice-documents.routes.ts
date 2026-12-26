@@ -73,7 +73,11 @@ export function createInvoiceDocumentsRouter({
         const document = await invoiceDocumentService.replaceDocument({
           invoiceId: invoiceIdParam(req),
           documentId: req.params.documentId
-            ? String(Array.isArray(req.params.documentId) ? req.params.documentId[0] : req.params.documentId).trim()
+            ? String(
+                Array.isArray(req.params.documentId)
+                  ? req.params.documentId[0]
+                  : req.params.documentId
+              ).trim()
             : "",
           requester: { id: user.id, userType: user.userType, role: user.role },
           cid: body.cid,

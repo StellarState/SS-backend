@@ -277,6 +277,98 @@
         },
         "required": ["status", "contractId"]
       },
+      "AuditLogRecord": {
+        "type": "object",
+        "description": "Normalized audit event as returned by search: UUID fields are redacted to their first 8 hex characters and reason is truncated to 120 characters.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "targetUserId": {
+            "type": "string"
+          },
+          "actorUserId": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "role_updated",
+              "suspended",
+              "unsuspended",
+              "appeal_submitted",
+              "appeal_under_review",
+              "appeal_approved",
+              "appeal_rejected",
+              "payout_address_requested",
+              "payout_address_approval",
+              "payout_address_approved",
+              "payout_address_revoked",
+              "payout_address_expired"
+            ]
+          },
+          "previousValue": {
+            "type": "string"
+          },
+          "newValue": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AuditLogExportRecord": {
+        "type": "object",
+        "description": "Audit event as returned by the separately authorized export: full UUIDs and untruncated reason.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "targetUserId": {
+            "type": "string"
+          },
+          "actorUserId": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "role_updated",
+              "suspended",
+              "unsuspended",
+              "appeal_submitted",
+              "appeal_under_review",
+              "appeal_approved",
+              "appeal_rejected",
+              "payout_address_requested",
+              "payout_address_approval",
+              "payout_address_approved",
+              "payout_address_revoked",
+              "payout_address_expired"
+            ]
+          },
+          "previousValue": {
+            "type": "string"
+          },
+          "newValue": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ErrorResponse": {
         "type": "object",
         "properties": {
@@ -1339,6 +1431,94 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/downloads/redeem": {
+      "get": {
+        "summary": "Redeem a download link",
+        "description": "Exchanges a single-use download token for the exported file bytes it was issued for (see docs/IPFS.md). The link must belong to the authenticated user; redemption marks it consumed, so a token cannot be replayed. Responds with the file as an attachment, with Cache-Control no-store, a sniffing-safe Content-Disposition filename and the source job id in the X-Download-Job-Id header.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "description": "Single-use download capability token returned when the export job completed.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The exported file bytes, as an attachment."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Token issued to a different user"
+          },
+          "404": {
+            "description": "Unknown, already consumed or expired token"
+          }
+        }
+      }
+    },
+    "/api/v1/downloads/{jobId}": {
+      "delete": {
+        "summary": "Revoke a download link",
+        "description": "Revokes an outstanding download capability owned by the authenticated user, so its token can no longer be redeemed. The job id must be a canonical UUID v1-v8; anything else returns 400.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "description": "Export job id whose download link is being revoked.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revocation result for the job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid download job id"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Job or link not found"
           }
         }
       }
@@ -2512,6 +2692,287 @@
           "200": { "description": "On-chain pool balance" },
           "403": { "description": "Client IP is not allow-listed" },
           "503": { "description": "Pool contract is not configured" }
+        }
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "summary": "Search audit log events",
+        "description": "Privacy-preserving search over user audit events (issue #909). Only the action, from and to filters reach the database; every other query parameter is ignored. Records are normalized to the search field allowlist (id, targetUserId, actorUserId, action, previousValue, newValue, reason, createdAt) with UUIDs redacted to their first 8 hex characters and free-text reasons truncated to 120 characters, so neither wallet nor document identifiers nor raw IPs are ever returned. Keyset pagination over createdAt DESC, id DESC keeps page semantics stable. Admin only.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "adminApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "description": "Equality filter on the recorded audit action; unknown values return INVALID_FILTER.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "role_updated",
+                "suspended",
+                "unsuspended",
+                "appeal_submitted",
+                "appeal_under_review",
+                "appeal_approved",
+                "appeal_rejected",
+                "payout_address_requested",
+                "payout_address_approval",
+                "payout_address_approved",
+                "payout_address_revoked",
+                "payout_address_expired"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Inclusive ISO 8601 bound on createdAt.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Inclusive ISO 8601 bound on createdAt.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque pagination cursor from a previous response meta.nextCursor.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size between 1 and 100; default 20.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AuditLogRecord"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "hasNextPage": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "fieldAllowlist": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "enum": [
+                            "id",
+                            "targetUserId",
+                            "actorUserId",
+                            "action",
+                            "previousValue",
+                            "newValue",
+                            "reason",
+                            "createdAt"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_DATE, INVALID_LIMIT, INVALID_FILTER or INVALID_CURSOR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/audit-logs/export": {
+      "get": {
+        "summary": "Export audit log events",
+        "description": "Exports up to 1000 audit events oldest-first with full identifiers (issue #909). Authorization is deliberately separate from ordinary audit search: besides the admin credential, the request must carry an x-export-token header equal to AUDIT_EXPORT_SECRET, compared in constant time; a missing or wrong token returns 403 EXPORT_FORBIDDEN and the secret is never echoed. Accepts the same action, from and to filters as search and documents the export field allowlist in meta.fieldAllowlist.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "adminApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-export-token",
+            "in": "header",
+            "required": true,
+            "description": "Shared secret configured as AUDIT_EXPORT_SECRET.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "description": "Equality filter on the recorded audit action; unknown values return INVALID_FILTER.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "role_updated",
+                "suspended",
+                "unsuspended",
+                "appeal_submitted",
+                "appeal_under_review",
+                "appeal_approved",
+                "appeal_rejected",
+                "payout_address_requested",
+                "payout_address_approval",
+                "payout_address_approved",
+                "payout_address_revoked",
+                "payout_address_expired"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Inclusive ISO 8601 bound on createdAt.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Inclusive ISO 8601 bound on createdAt.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AuditLogExportRecord"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer"
+                        },
+                        "fieldAllowlist": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "enum": [
+                            "id",
+                            "targetUserId",
+                            "actorUserId",
+                            "action",
+                            "previousValue",
+                            "newValue",
+                            "reason",
+                            "createdAt"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_DATE or INVALID_FILTER",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Admin access required, or EXPORT_FORBIDDEN when the export token is missing or wrong"
+          }
         }
       }
     },

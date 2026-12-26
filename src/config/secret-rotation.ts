@@ -1,10 +1,5 @@
 export type SecretClass =
-  | "authentication"
-  | "administration"
-  | "webhook"
-  | "integration"
-  | "blockchain"
-  | "infrastructure";
+  "authentication" | "administration" | "webhook" | "integration" | "blockchain" | "infrastructure";
 
 export type SecretRotationState = "current" | "stale" | "unknown";
 
@@ -48,8 +43,7 @@ function isPlaceholder(value: string): boolean {
 
   const credentialMatch = normalized.match(/^[a-z][a-z\d+.-]*:\/\/[^/@:]+:([^@]*)@/i);
   return Boolean(
-    credentialMatch &&
-      PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(credentialMatch[1]))
+    credentialMatch && PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(credentialMatch[1]))
   );
 }
 
@@ -80,32 +74,34 @@ export function getSecretRotationStatuses(
   maxAgeDays = 90,
   now: Date = new Date()
 ): SecretRotationStatus[] {
-  return ROTATABLE_SECRETS.flatMap(({ name, secretClass }: { name: string; secretClass: SecretClass }): SecretRotationStatus[] => {
-    if (!env[name]?.trim()) return [];
+  return ROTATABLE_SECRETS.flatMap(
+    ({ name, secretClass }: { name: string; secretClass: SecretClass }): SecretRotationStatus[] => {
+      if (!env[name]?.trim()) return [];
 
-    const rotatedAt = env[`${name}_ROTATED_AT`]?.trim();
-    if (!rotatedAt) {
+      const rotatedAt = env[`${name}_ROTATED_AT`]?.trim();
+      if (!rotatedAt) {
+        return [
+          {
+            secretName: name,
+            sourceClass: "environment" as const,
+            secretClass,
+            ageDays: null,
+            state: "unknown" as const,
+          },
+        ];
+      }
+
+      const rotationDate = parseRotationDate(rotatedAt, `${name}_ROTATED_AT`, now);
+      const ageDays = Math.floor((now.getTime() - rotationDate.getTime()) / 86_400_000);
       return [
         {
           secretName: name,
           sourceClass: "environment" as const,
           secretClass,
-          ageDays: null,
-          state: "unknown" as const,
+          ageDays,
+          state: ageDays >= maxAgeDays ? ("stale" as const) : ("current" as const),
         },
       ];
     }
-
-    const rotationDate = parseRotationDate(rotatedAt, `${name}_ROTATED_AT`, now);
-    const ageDays = Math.floor((now.getTime() - rotationDate.getTime()) / 86_400_000);
-    return [
-      {
-        secretName: name,
-        sourceClass: "environment" as const,
-        secretClass,
-        ageDays,
-        state: ageDays >= maxAgeDays ? ("stale" as const) : ("current" as const),
-      },
-    ];
-  });
+  );
 }

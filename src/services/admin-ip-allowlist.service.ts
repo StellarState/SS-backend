@@ -29,7 +29,11 @@ export class AdminIpAllowlistService {
       .getRepository(AdminIpAllowlistRevision)
       .findOneBy({ id: state.currentRevisionId });
     if (!revision) {
-      throw new AppError(500, "Current IP allowlist revision is missing.", "IP_ALLOWLIST_STATE_INVALID");
+      throw new AppError(
+        500,
+        "Current IP allowlist revision is missing.",
+        "IP_ALLOWLIST_STATE_INVALID"
+      );
     }
     return revision;
   }
@@ -58,7 +62,7 @@ export class AdminIpAllowlistService {
     const allowedSources: IpAllowlistPreviewResult["allowedSources"] = [];
     const deniedSources: IpAllowlistPreviewResult["deniedSources"] = [];
     for (const ip of new Set(sourceIpsInput as string[])) {
-      const source = { ip, sourceClass: isIP(ip) === 4 ? "ipv4" as const : "ipv6" as const };
+      const source = { ip, sourceClass: isIP(ip) === 4 ? ("ipv4" as const) : ("ipv6" as const) };
       (ipRangeCheck(ip, cidrs) ? allowedSources : deniedSources).push(source);
     }
     return { cidrs, allowedSources, deniedSources };
@@ -72,9 +76,15 @@ export class AdminIpAllowlistService {
   async rollback(actorId: string, revisionId?: string): Promise<AdminIpAllowlistRevision> {
     return this.dataSource.transaction(async (manager) => {
       const state = await this.getOrInitializeState(manager);
-      const current = await manager.findOneBy(AdminIpAllowlistRevision, { id: state.currentRevisionId });
+      const current = await manager.findOneBy(AdminIpAllowlistRevision, {
+        id: state.currentRevisionId,
+      });
       if (!current) {
-        throw new AppError(500, "Current IP allowlist revision is missing.", "IP_ALLOWLIST_STATE_INVALID");
+        throw new AppError(
+          500,
+          "Current IP allowlist revision is missing.",
+          "IP_ALLOWLIST_STATE_INVALID"
+        );
       }
 
       const revisions = manager.getRepository(AdminIpAllowlistRevision);
@@ -87,7 +97,11 @@ export class AdminIpAllowlistService {
             .addOrderBy("revision.id", "DESC")
             .getOne();
       if (!target || target.id === current.id) {
-        throw new AppError(404, "A prior validated IP allowlist revision was not found.", "IP_ALLOWLIST_REVISION_NOT_FOUND");
+        throw new AppError(
+          404,
+          "A prior validated IP allowlist revision was not found.",
+          "IP_ALLOWLIST_REVISION_NOT_FOUND"
+        );
       }
 
       const next = await manager.save(
@@ -139,11 +153,17 @@ export class AdminIpAllowlistService {
       { currentRevisionId: nextRevisionId }
     );
     if (result.affected !== 1) {
-      throw new AppError(409, "The IP allowlist changed concurrently. Retry the request.", "IP_ALLOWLIST_CONFLICT");
+      throw new AppError(
+        409,
+        "The IP allowlist changed concurrently. Retry the request.",
+        "IP_ALLOWLIST_CONFLICT"
+      );
     }
   }
 
-  private async getOrInitializeState(manager = this.dataSource.manager): Promise<AdminIpAllowlistState> {
+  private async getOrInitializeState(
+    manager = this.dataSource.manager
+  ): Promise<AdminIpAllowlistState> {
     const stateRepository = manager.getRepository(AdminIpAllowlistState);
     const state = await stateRepository.findOneBy({ id: STATE_ID });
     if (state) return state;
@@ -167,7 +187,11 @@ export class AdminIpAllowlistService {
       .execute();
     const initialized = await stateRepository.findOneBy({ id: STATE_ID });
     if (!initialized) {
-      throw new AppError(500, "Failed to initialize the IP allowlist state.", "IP_ALLOWLIST_STATE_INVALID");
+      throw new AppError(
+        500,
+        "Failed to initialize the IP allowlist state.",
+        "IP_ALLOWLIST_STATE_INVALID"
+      );
     }
     return initialized;
   }
@@ -184,7 +208,11 @@ export class AdminIpAllowlistService {
     const cidrs: string[] = [];
     for (const value of input) {
       if (typeof value !== "string" || value.trim() !== value || value.length === 0) {
-        throw new AppError(400, "Every allowlist entry must be a valid CIDR.", "INVALID_IP_ALLOWLIST");
+        throw new AppError(
+          400,
+          "Every allowlist entry must be a valid CIDR.",
+          "INVALID_IP_ALLOWLIST"
+        );
       }
       const parts = value.split("/");
       const family = isIP(parts[0]);

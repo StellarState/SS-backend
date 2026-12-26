@@ -1,23 +1,22 @@
-import { describe, expect, it, vi } from "vitest";
 import {
   ManagedScheduler,
   openHandlesAfterSuite,
   resolvePoolSettings,
   responsibilityForModule,
-} from "./runtimeHygiene";
+} from "../../src/lib/runtimeHygiene";
 
 describe("runtime hygiene", () => {
   it("tracks and clears every timer (#1060)", () => {
-    vi.useFakeTimers();
+    jest.useFakeTimers();
     const scheduler = new ManagedScheduler();
-    const fn = vi.fn();
+    const fn = jest.fn();
     scheduler.every(fn, 100);
-    vi.advanceTimersByTime(100);
+    jest.advanceTimersByTime(100);
     expect(fn).toHaveBeenCalledTimes(1);
     scheduler.stopAll();
-    vi.advanceTimersByTime(100);
+    jest.advanceTimersByTime(100);
     expect(fn).toHaveBeenCalledTimes(1);
-    vi.useRealTimers();
+    jest.useRealTimers();
   });
 
   it("reads configurable pool settings (#1057)", () => {

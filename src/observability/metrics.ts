@@ -90,6 +90,9 @@ class SecondsHistogram {
     });
     const infLabels = extraLabels ? `${extraLabels},le="+Inf"` : 'le="+Inf"';
     lines.push(
+      `${name}_bucket{le="+Inf"} ${this.count}`,
+      `${name}_sum ${this.sum}`,
+      `${name}_count ${this.count}`,
       `${name}_bucket{${infLabels}} ${this.count}`,
       `${name}_sum${labelSuffix} ${this.sum}`,
       `${name}_count${labelSuffix} ${this.count}`
@@ -125,6 +128,7 @@ export class MetricsRegistry {
   setDepthSnapshotLagSeconds(seconds: number): void {
     this.depthSnapshotLagSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
   }
+
   private readonly requestCounters = new Map<string, CounterMetric>();
   private readonly requestDurationHistograms = new Map<string, HistogramMetric>();
   private readonly customCounters = new Map<string, number>();

@@ -6,7 +6,7 @@ describe("IPFSService", () => {
   const mockConfig = {
     apiUrl: "https://api.pinata.cloud",
     jwt: "test-jwt-token",
-    gatewayUrl: "https://gateway.pinata.cloud",
+    gatewayUrl: "https://gateway.pinata.cloud/ipfs",
     gatewayTokenTtlSeconds: 3600,
     maxFileSizeMB: 10,
     allowedMimeTypes: ["application/pdf", "image/jpeg", "image/png"],

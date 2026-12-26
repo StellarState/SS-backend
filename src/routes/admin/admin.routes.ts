@@ -2,9 +2,7 @@ import { Router } from "express";
 import { DataSource } from "typeorm";
 import { Request, Response, NextFunction } from "express";
 
-import {
-  ipWhitelistMiddleware,
-} from "@/middleware/ip-whitelist.middleware";
+import { ipWhitelistMiddleware } from "@/middleware/ip-whitelist.middleware";
 import { createAuthMiddleware, requireAdmin } from "@/middleware/auth.middleware";
 import { User } from "@/models/User.model";
 import { requireAdminRole } from "@/middleware/require-admin-role.middleware";
@@ -41,6 +39,8 @@ import { createAdminAnalyticsTrendsRouter } from "./analytics-trends.routes";
 import { createAdminSettlementRouter } from "./settlement.routes";
 import { createAdminFeesRouter } from "./fees.routes";
 import { createWaitlistRouter } from "./waitlist.routes";
+import { createAuditLogsRouter } from "./audit-logs.routes";
+import { createAuditLogSearchService } from "@/services/audit-log-search.service";
 import { createAdminPoolRebalancesRouter } from "./pool-rebalances.routes";
 import {
   createPoolRebalancePlanService,
@@ -179,7 +179,7 @@ export function createAdminRouter({
   horizonCursorHealth,
   fraudReportService,
   revenueAnomalyService,
-  ipAllowlistService: _ipAllowlistService,
+  ipAllowlistService,
 }: AdminRouterDependencies): Router {
   const router = Router();
 
@@ -268,7 +268,8 @@ export function createAdminRouter({
 
     router.post("/ip-allowlist/preview", (req, res, next) => {
       try {
-        const sourceIps = req.body?.sourceIps ?? [req.ip || req.socket.remoteAddress].filter(Boolean);
+        const sourceIps =
+          req.body?.sourceIps ?? [req.ip || req.socket.remoteAddress].filter(Boolean);
         const result = ipAllowlistService.preview(req.body?.cidrs, sourceIps);
         res.status(200).json({ success: true, data: result });
       } catch (error) {
@@ -291,7 +292,11 @@ export function createAdminRouter({
         const actorId = req.user?.id ?? "admin-key";
         const revisionId = req.body?.revisionId;
         if (revisionId !== undefined && typeof revisionId !== "string") {
-          throw new AppError(400, "'revisionId' must be a string.", "INVALID_IP_ALLOWLIST_REVISION");
+          throw new AppError(
+            400,
+            "'revisionId' must be a string.",
+            "INVALID_IP_ALLOWLIST_REVISION"
+          );
         }
         const revision = await ipAllowlistService.rollback(actorId, revisionId);
         res.status(200).json({ success: true, data: revision });
@@ -541,6 +546,12 @@ export function createAdminRouter({
       createWaitlistRouter(_waitlistService, authService, _notificationService)
     );
   }
+
+  // ---- Audit log search and export (issue #909) ----
+  router.use(
+    "/audit-logs",
+    lazyRouter(() => createAuditLogsRouter(createAuditLogSearchService(dataSource)))
+  );
 
   return router;
 }

@@ -25,6 +25,10 @@ module.exports = {
       "ts-jest",
       {
         tsconfig: "tsconfig.json",
+        // `npm run type-check` is the type gate; skipping ts-jest's
+        // per-file diagnostic pass keeps cold CI runs off the timeout while
+        // Program-based emit preserves emitDecoratorMetadata for TypeORM.
+        diagnostics: false,
       },
     ],
     "^.+\\.jsx?$": [

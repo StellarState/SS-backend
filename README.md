@@ -17,6 +17,7 @@ Stellar and uses Soroban contracts for escrow and payment distribution.
 - Fractional investments with idempotent payment verification and reconciliation
 - Settlement orchestration, notifications, webhooks, health checks, and Prometheus metrics
 - Hardened structured logging with correlation IDs, sensitive data redaction, and cycle-safe serialization
+- Privacy-preserving admin audit log search over allowlisted filters with redacted UUIDs, truncated free text, and a separately authorized bulk export
 
 ## Requirements
 
@@ -74,14 +75,25 @@ bounded fills, generation fences, metrics and load checks. Event lifecycle and
 maintenance are documented in [event retention](./docs/EVENT_RETENTION.md);
 legacy enum handling is covered by [enum validation](./docs/ENUM_VALIDATION.md).
 
+### Audit Log Settings
+
+| Variable              | Purpose                                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `AUDIT_EXPORT_SECRET` | Shared secret required in the `x-export-token` header for `GET /admin/audit-logs/export`; unset disables export |
+
+Audit search and export semantics — field allowlists, UUID redaction, free-text
+truncation, filter rules and the separate export authorization — are documented
+in [audit log search](./docs/AUDIT_LOG_SEARCH.md); retention of the same records
+is covered by [audit log retention](./docs/AUDIT_LOG_RETENTION.md).
+
 ### Webhook & Security Settings
 
-| Variable             | Purpose                                                              |
-| -------------------- | -------------------------------------------------------------------- |
-| `KYC_WEBHOOK_SECRET` | Current KYC webhook HMAC-SHA256 key |
-| `KYC_WEBHOOK_KEY_ID` | Non-secret identifier recorded for the current key (`kyc-current` by default) |
-| `KYC_WEBHOOK_PREVIOUS_SECRET`, `KYC_WEBHOOK_PREVIOUS_KEY_ID`, `KYC_WEBHOOK_PREVIOUS_EXPIRES_AT` | Optional expiring overlap key configuration; all three are required together |
-| `WEBHOOK_SECRET`     | Default shared secret for generic provider webhook signature checks  |
+| Variable                                                                                        | Purpose                                                                       |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `KYC_WEBHOOK_SECRET`                                                                            | Current KYC webhook HMAC-SHA256 key                                           |
+| `KYC_WEBHOOK_KEY_ID`                                                                            | Non-secret identifier recorded for the current key (`kyc-current` by default) |
+| `KYC_WEBHOOK_PREVIOUS_SECRET`, `KYC_WEBHOOK_PREVIOUS_KEY_ID`, `KYC_WEBHOOK_PREVIOUS_EXPIRES_AT` | Optional expiring overlap key configuration; all three are required together  |
+| `WEBHOOK_SECRET`                                                                                | Default shared secret for generic provider webhook signature checks           |
 
 KYC provider webhooks must send `x-webhook-timestamp` and `x-provider-signature`.
 The signature covers `<timestamp>.<raw JSON body>`. During rotation, configure
@@ -138,30 +150,30 @@ All application routes use the `/api/v1` prefix.
 The checked-in OpenAPI contract is [`docs/openapi.json`](./docs/openapi.json).
 Feature-specific references are available under [`docs/`](./docs/):
 
-| Doc | Covers |
-| --- | ------ |
-| [`docs/MARKETPLACE_API.md`](./docs/MARKETPLACE_API.md) | Public invoice discovery API |
-| [`docs/INVOICE_LIFECYCLE.md`](./docs/INVOICE_LIFECYCLE.md) | Invoice state machine |
-| [`docs/INVOICE_DOCUMENT_UPLOAD.md`](./docs/INVOICE_DOCUMENT_UPLOAD.md) | Document upload flow |
-| [`docs/INVOICE_INVEST_API.md`](./docs/INVOICE_INVEST_API.md) | Fractional investment flow |
-| [`docs/INVOICE_EXTENSIONS.md`](./docs/INVOICE_EXTENSIONS.md) | Funding deadline extensions |
-| [`docs/INVESTOR_SETTLEMENTS.md`](./docs/INVESTOR_SETTLEMENTS.md) | Investor settlement history and CSV export |
-| [`docs/SOROBAN_INTEGRATION_GUIDE.md`](./docs/SOROBAN_INTEGRATION_GUIDE.md) | Escrow/funding integration |
-| [`docs/DB_WORKFLOW.md`](./docs/DB_WORKFLOW.md) | Migration workflow |
-| [`docs/IPFS.md`](./docs/IPFS.md) | IPFS pinning details |
+| Doc                                                                        | Covers                                     |
+| -------------------------------------------------------------------------- | ------------------------------------------ |
+| [`docs/MARKETPLACE_API.md`](./docs/MARKETPLACE_API.md)                     | Public invoice discovery API               |
+| [`docs/INVOICE_LIFECYCLE.md`](./docs/INVOICE_LIFECYCLE.md)                 | Invoice state machine                      |
+| [`docs/INVOICE_DOCUMENT_UPLOAD.md`](./docs/INVOICE_DOCUMENT_UPLOAD.md)     | Document upload flow                       |
+| [`docs/INVOICE_INVEST_API.md`](./docs/INVOICE_INVEST_API.md)               | Fractional investment flow                 |
+| [`docs/INVOICE_EXTENSIONS.md`](./docs/INVOICE_EXTENSIONS.md)               | Funding deadline extensions                |
+| [`docs/INVESTOR_SETTLEMENTS.md`](./docs/INVESTOR_SETTLEMENTS.md)           | Investor settlement history and CSV export |
+| [`docs/SOROBAN_INTEGRATION_GUIDE.md`](./docs/SOROBAN_INTEGRATION_GUIDE.md) | Escrow/funding integration                 |
+| [`docs/DB_WORKFLOW.md`](./docs/DB_WORKFLOW.md)                             | Migration workflow                         |
+| [`docs/IPFS.md`](./docs/IPFS.md)                                           | IPFS pinning details                       |
 
 ## Invoice draft management
 
 Issuer-facing draft lifecycle endpoints (all under `/api/v1`):
 
-| Endpoint | Transition | Authorization | Notes |
-| --- | --- | --- | --- |
-| `POST /invoices/:id/submit` | draft → pending review | issuer (invoice owner) only | Validates required fields before transitioning |
-| `PATCH /invoices/:id/submit` | draft → pending review | issuer (invoice owner) only | Alias for submit |
-| `POST /admin/invoices/:id/approve` | pending review → live | admin only | Triggers live listing on the marketplace immediately |
-| `PATCH /admin/invoices/:id/approve` | pending review → live | admin only | Alias for approve |
-| `POST /admin/invoices/:id/reject` | pending → draft with reason | admin only | Requires a non-empty rejection reason |
-| `DELETE /invoices/:id` | delete | issuer (invoice owner) only | Restricted to draft-state invoices only |
+| Endpoint                            | Transition                  | Authorization               | Notes                                                |
+| ----------------------------------- | --------------------------- | --------------------------- | ---------------------------------------------------- |
+| `POST /invoices/:id/submit`         | draft → pending review      | issuer (invoice owner) only | Validates required fields before transitioning       |
+| `PATCH /invoices/:id/submit`        | draft → pending review      | issuer (invoice owner) only | Alias for submit                                     |
+| `POST /admin/invoices/:id/approve`  | pending review → live       | admin only                  | Triggers live listing on the marketplace immediately |
+| `PATCH /admin/invoices/:id/approve` | pending review → live       | admin only                  | Alias for approve                                    |
+| `POST /admin/invoices/:id/reject`   | pending → draft with reason | admin only                  | Requires a non-empty rejection reason                |
+| `DELETE /invoices/:id`              | delete                      | issuer (invoice owner) only | Restricted to draft-state invoices only              |
 
 Invalid transition attempts return a structured error carrying the current
 status, the requested target status, and the allowed next statuses, so callers
@@ -203,35 +215,35 @@ See [`SECURITY.md`](./SECURITY.md) for private vulnerability reporting.
 
 [`.env.example`](./.env.example) is the canonical list, grouped by domain:
 
-| Group | Variables |
-| ----- | --------- |
-| Server | `PORT`, `NODE_ENV` |
-| HTTP security | `TRUST_PROXY`, `CORS_ORIGIN`, `CORS_ALLOWED_ORIGINS`, `CORS_ALLOW_CREDENTIALS`, `HTTP_BODY_SIZE_LIMIT`, `HTTP_SHUTDOWN_TIMEOUT_MS` |
-| Rate limiting | `RATE_LIMIT_ENABLED`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX` |
-| Database | `DATABASE_URL` |
-| Stellar | `STELLAR_NETWORK`, `STELLAR_HORIZON_URL`, `STELLAR_USDC_ASSET_CODE`, `STELLAR_USDC_ASSET_ISSUER`, `STELLAR_ESCROW_PUBLIC_KEY`, `STELLAR_VERIFY_ALLOWED_AMOUNT_DELTA`, `STELLAR_VERIFY_RETRY_ATTEMPTS`, `STELLAR_VERIFY_RETRY_BASE_DELAY_MS`, `PLATFORM_SECRET_KEY` |
-| Smart contracts | `ESCROW_CONTRACT_ID`, `TOKEN_CONTRACT_ID`, and the Soroban escrow variables from the [integration guide](./docs/SOROBAN_INTEGRATION_GUIDE.md) |
-| IPFS | `IPFS_API_URL`, `IPFS_JWT`, `IPFS_MAX_FILE_SIZE_MB`, `IPFS_ALLOWED_MIME_TYPES`, `IPFS_UPLOAD_RATE_LIMIT_*` |
-| Auth | `JWT_SECRET`, `JWT_EXPIRES_IN`, `AUTH_CHALLENGE_TTL_MS` |
-| Observability | `LOG_LEVEL`, `METRICS_ENABLED` |
-| Background reconciliation | `STELLAR_RECONCILIATION_*` |
-| Maintenance mode | `MAINTENANCE_MODE_ENABLED`, `MAINTENANCE_MODE_MESSAGE` |
-| Webhooks | `KYC_WEBHOOK_*`, `WEBHOOK_SECRET` |
-| Email | `SENDGRID_API_KEY`, `FROM_EMAIL` |
-| Admin | `ADMIN_API_KEY`, `ADMIN_IP_WHITELIST` |
+| Group                     | Variables                                                                                                                                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Server                    | `PORT`, `NODE_ENV`                                                                                                                                                                                                                                                 |
+| HTTP security             | `TRUST_PROXY`, `CORS_ORIGIN`, `CORS_ALLOWED_ORIGINS`, `CORS_ALLOW_CREDENTIALS`, `HTTP_BODY_SIZE_LIMIT`, `HTTP_SHUTDOWN_TIMEOUT_MS`                                                                                                                                 |
+| Rate limiting             | `RATE_LIMIT_ENABLED`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`                                                                                                                                                                                                     |
+| Database                  | `DATABASE_URL`                                                                                                                                                                                                                                                     |
+| Stellar                   | `STELLAR_NETWORK`, `STELLAR_HORIZON_URL`, `STELLAR_USDC_ASSET_CODE`, `STELLAR_USDC_ASSET_ISSUER`, `STELLAR_ESCROW_PUBLIC_KEY`, `STELLAR_VERIFY_ALLOWED_AMOUNT_DELTA`, `STELLAR_VERIFY_RETRY_ATTEMPTS`, `STELLAR_VERIFY_RETRY_BASE_DELAY_MS`, `PLATFORM_SECRET_KEY` |
+| Smart contracts           | `ESCROW_CONTRACT_ID`, `TOKEN_CONTRACT_ID`, and the Soroban escrow variables from the [integration guide](./docs/SOROBAN_INTEGRATION_GUIDE.md)                                                                                                                      |
+| IPFS                      | `IPFS_API_URL`, `IPFS_JWT`, `IPFS_MAX_FILE_SIZE_MB`, `IPFS_ALLOWED_MIME_TYPES`, `IPFS_UPLOAD_RATE_LIMIT_*`                                                                                                                                                         |
+| Auth                      | `JWT_SECRET`, `JWT_EXPIRES_IN`, `AUTH_CHALLENGE_TTL_MS`                                                                                                                                                                                                            |
+| Observability             | `LOG_LEVEL`, `METRICS_ENABLED`                                                                                                                                                                                                                                     |
+| Background reconciliation | `STELLAR_RECONCILIATION_*`                                                                                                                                                                                                                                         |
+| Maintenance mode          | `MAINTENANCE_MODE_ENABLED`, `MAINTENANCE_MODE_MESSAGE`                                                                                                                                                                                                             |
+| Webhooks                  | `KYC_WEBHOOK_*`, `WEBHOOK_SECRET`                                                                                                                                                                                                                                  |
+| Email                     | `SENDGRID_API_KEY`, `FROM_EMAIL`                                                                                                                                                                                                                                   |
+| Admin                     | `ADMIN_API_KEY`, `ADMIN_IP_WHITELIST`                                                                                                                                                                                                                              |
 
 ## Troubleshooting quick reference
 
 Detailed guidance lives in [`DEVELOPMENT.md`](./DEVELOPMENT.md); the common
 failures:
 
-| Symptom | Likely cause / fix |
-| ------- | ------------------ |
-| `npm ci` rejects the lockfile | Use Node 22 + npm 10 and reinstall with the committed lockfile (`npm ci`), not `npm install`. |
-| Server exits at startup with a configuration error | Startup validation fails on missing/placeholder values — complete `.env` (see the table above). |
-| Database connection or migration failure | Check `DATABASE_URL`, ensure PostgreSQL 14+ is reachable, then `npm run db:migrate`. |
-| Unexpected `429` responses | Global rate limiting (100 req/min default) — raise `RATE_LIMIT_MAX` locally or wait out the window. |
-| Jest hangs after tests finish | Known open-handle issue — run `npm run test:ci` which passes `--forceExit`. |
+| Symptom                                            | Likely cause / fix                                                                                  |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `npm ci` rejects the lockfile                      | Use Node 22 + npm 10 and reinstall with the committed lockfile (`npm ci`), not `npm install`.       |
+| Server exits at startup with a configuration error | Startup validation fails on missing/placeholder values — complete `.env` (see the table above).     |
+| Database connection or migration failure           | Check `DATABASE_URL`, ensure PostgreSQL 14+ is reachable, then `npm run db:migrate`.                |
+| Unexpected `429` responses                         | Global rate limiting (100 req/min default) — raise `RATE_LIMIT_MAX` locally or wait out the window. |
+| Jest hangs after tests finish                      | Known open-handle issue — run `npm run test:ci` which passes `--forceExit`.                         |
 
 Full guidance: [`DEVELOPMENT.md`](./DEVELOPMENT.md) (§ Troubleshooting).
 
