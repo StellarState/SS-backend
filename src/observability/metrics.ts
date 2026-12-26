@@ -106,6 +106,7 @@ const JOB_QUEUE_STATES: JobQueueState[] = ["pending", "processing", "dead"];
 
 export class MetricsRegistry {
   private depthSnapshotLagSeconds = 0;
+  private secretRotationStatuses: SecretRotationMetric[] = [];
   private readonly jobQueueDepth = new Map<string, number>();
   private readonly jobQueueOldestPendingAgeSeconds = new Map<JobQueueFamily, number>();
 
@@ -124,6 +125,10 @@ export class MetricsRegistry {
 
   setDepthSnapshotLagSeconds(seconds: number): void {
     this.depthSnapshotLagSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  }
+
+  setSecretRotationStatuses(statuses: SecretRotationMetric[]): void {
+    this.secretRotationStatuses = statuses.map((status) => ({ ...status }));
   }
   private readonly requestCounters = new Map<string, CounterMetric>();
   private readonly requestDurationHistograms = new Map<string, HistogramMetric>();
@@ -280,6 +285,7 @@ export class MetricsRegistry {
     lines.push(...this.renderSettlementMetrics());
     lines.push(...this.renderDbTransactionMetrics());
     lines.push(...this.renderJobQueueMetrics());
+    lines.push(...this.renderSecretRotationMetrics());
 
     lines.push(
       "# HELP stellarsettle_process_uptime_seconds Process uptime in seconds.",
@@ -424,6 +430,25 @@ export class MetricsRegistry {
       );
     }
 
+    return lines;
+  }
+
+  private renderSecretRotationMetrics(): string[] {
+    const lines = [
+      "# HELP stellarsettle_secret_rotation_age_days Age in days of configured secrets; 0 when unknown.",
+      "# TYPE stellarsettle_secret_rotation_age_days gauge",
+      "# HELP stellarsettle_secret_rotation_status Configured secret rotation state (one active state label per secret).",
+      "# TYPE stellarsettle_secret_rotation_status gauge",
+    ];
+    for (const status of this.secretRotationStatuses) {
+      const labels = `secret_name="${escapeLabelValue(status.secretName)}",source_class="${escapeLabelValue(
+        status.sourceClass
+      )}",secret_class="${escapeLabelValue(status.secretClass)}"`;
+      lines.push(
+        `stellarsettle_secret_rotation_age_days{${labels}} ${status.ageDays ?? 0}`,
+        `stellarsettle_secret_rotation_status{${labels},state="${status.state}"} 1`
+      );
+    }
     return lines;
   }
 }

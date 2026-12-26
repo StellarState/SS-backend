@@ -41,23 +41,9 @@ export interface WebhookReconciliationSummary {
 
 export interface WebhookDispatchResult {
   subscriptionId: string;
-  /**
-   * `true` only when the remote endpoint acknowledged the webhook (2xx) and
-   * the delivery audit record was durably persisted.
-   */
   delivered: boolean;
-  /**
-   * `true` when the remote endpoint returned a 2xx response, independent of
-   * whether local audit persistence succeeded.
-   */
   acknowledged: boolean;
-  /**
-   * `true` when local audit persistence succeeded for the delivery outcome.
-   */
   auditPersisted: boolean;
-  /**
-   * `true` when local audit persistence failed and reconciliation is required.
-   */
   reconciliationRequired: boolean;
   auditError?: string | null;
   attempts: number;
@@ -76,8 +62,11 @@ export interface WebhookDispatchResult {
   duplicate?: boolean;
 }
 
+const CLAIM_TTL_SECONDS = 300;
+
 export class WebhookDispatcherService {
   private readonly pendingReconciliations: WebhookPendingAuditReconciliation[] = [];
+  private readonly replicaOwner = crypto.randomUUID();
 
   constructor(
     private readonly dataSource: DataSource,
@@ -149,22 +138,32 @@ export class WebhookDispatcherService {
     body: string,
     eventId?: string
   ): Promise<WebhookDispatchResult> {
-    if (eventId && (await this.alreadyDelivered(subscription.id, eventId))) {
-      this.appLogger.info("webhook.event.already_handled", {
-        subscription_id: subscription.id,
-        event_type: eventType,
-        event_id: eventId,
-      });
-      return {
-        subscriptionId: subscription.id,
-        delivered: false,
-        acknowledged: false,
-        auditPersisted: true,
-        reconciliationRequired: false,
-        attempts: 0,
-        responseStatus: null,
-        duplicate: true,
-      };
+    if (eventId) {
+      const claimResult = await this.claimDelivery(subscription.id, eventId);
+      if (claimResult === "completed") {
+        this.appLogger.info("webhook.event.already_handled", {
+          subscription_id: subscription.id,
+          event_type: eventType,
+          event_id: eventId,
+        });
+        return {
+          subscriptionId: subscription.id,
+          delivered: false,
+          acknowledged: false,
+          auditPersisted: true,
+          reconciliationRequired: false,
+          attempts: 0,
+          responseStatus: null,
+          duplicate: true,
+        };
+      }
+      if (claimResult === "abandoned") {
+        this.appLogger.info("webhook.claim.recovered", {
+          subscription_id: subscription.id,
+          event_type: eventType,
+          event_id: eventId,
+        });
+      }
     }
 
     try {
@@ -252,6 +251,9 @@ export class WebhookDispatcherService {
       }
 
       if (acknowledged) {
+        if (eventId) {
+          await this.completeClaim(subscription.id, eventId);
+        }
         return {
           subscriptionId: subscription.id,
           delivered: auditResult.persisted,
@@ -334,6 +336,66 @@ export class WebhookDispatcherService {
       ["webhook_delivery_logs", subscriptionId, eventId]
     );
     return receipts.length > 0;
+  }
+
+  /**
+   * Atomically claims a delivery for the given subscription/event identity.
+   * Returns "claimed" when this replica won the claim, "completed" when another
+   * replica already finished it, "abandoned" when a stale claim was recovered,
+   * or "contested" when another replica holds a live claim.
+   */
+  private async claimDelivery(
+    subscriptionId: string,
+    eventId: string
+  ): Promise<"claimed" | "completed" | "abandoned" | "contested"> {
+    if (this.dataSource.options.type !== "postgres") return "claimed";
+
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + CLAIM_TTL_SECONDS * 1000);
+
+    const inserted = await this.dataSource.query(
+      `INSERT INTO "webhook_delivery_claims" ("subscription_id", "event_id", "claimed_at", "expires_at", "owner", "completed")
+       VALUES ($1, $2, $3, $4, $5, false)
+       ON CONFLICT ("subscription_id", "event_id") DO NOTHING`,
+      [subscriptionId, eventId, now, expiresAt, this.replicaOwner]
+    );
+
+    if ((inserted.affected ?? 0) === 1) return "claimed";
+
+    const row = await this.dataSource.query(
+      `SELECT "completed", "expires_at", "owner" FROM "webhook_delivery_claims"
+       WHERE "subscription_id" = $1 AND "event_id" = $2`,
+      [subscriptionId, eventId]
+    );
+
+    if (row.length === 0) return "contested";
+
+    const record = row[0];
+    if (record.completed) return "completed";
+
+    const expiresAtDate = record.expires_at ? new Date(record.expires_at) : null;
+    if (expiresAtDate && expiresAtDate <= now) {
+      const recovered = await this.dataSource.query(
+        `UPDATE "webhook_delivery_claims"
+         SET "claimed_at" = $3, "expires_at" = $4, "owner" = $5, "completed" = false, "completed_at" = NULL
+         WHERE "subscription_id" = $1 AND "event_id" = $2 AND "expires_at" <= $6`,
+        [subscriptionId, eventId, now, new Date(now.getTime() + CLAIM_TTL_SECONDS * 1000), this.replicaOwner, now]
+      );
+      if ((recovered.affected ?? 0) === 1) return "abandoned";
+      return "contested";
+    }
+
+    return "contested";
+  }
+
+  private async completeClaim(subscriptionId: string, eventId: string): Promise<void> {
+    if (this.dataSource.options.type !== "postgres") return;
+    await this.dataSource.query(
+      `UPDATE "webhook_delivery_claims"
+       SET "completed" = true, "completed_at" = $3
+       WHERE "subscription_id" = $1 AND "event_id" = $2`,
+      [subscriptionId, eventId, new Date()]
+    );
   }
 
   private async tryLogDelivery(

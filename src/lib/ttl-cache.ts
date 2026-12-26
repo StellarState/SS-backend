@@ -1,4 +1,4 @@
-import { cacheContextPrefix, defaultCacheNetwork } from "./cache-key";
+import { cacheContextPrefix, defaultCacheNetwork, type CacheContext } from "./cache-key";
 /**
  * Minimal TTL cache used by the read-only on-chain projection endpoints
  * (creator key buy limits, contract ACL, curve migrations, swap history).
@@ -47,6 +47,8 @@ export interface TtlCacheOptions {
   sweepIntervalMs?: number;
   /** Registered at construction; see {@link TtlCacheEvictionListener}. */
   onEvict?: TtlCacheEvictionListener;
+  /** Optional cache context (network, tenant, wallet scope) for network-aware keys. */
+  context?: CacheContext;
 }
 
 interface MemoryEntry {
@@ -67,6 +69,7 @@ export class TtlCache {
   readonly ttlSeconds: number;
   readonly maxEntries: number;
   private readonly namespace: string;
+  private readonly context: CacheContext | undefined;
   private readonly redis?: TtlCacheOptions["redisClient"];
   private readonly enabled: boolean;
   private readonly now: () => number;
@@ -92,6 +95,7 @@ export class TtlCache {
     this.ttlSeconds = options.ttlSeconds;
     this.maxEntries = maxEntries;
     this.namespace = options.namespace ?? "cache";
+    this.context = options.context;
     this.redis = options.redisClient;
     this.enabled = options.enabled !== false;
     this.now = options.now ?? (() => Date.now());
@@ -286,7 +290,12 @@ export class TtlCache {
   }
 
   private buildKey(key: string): string {
-    return `${cacheContextPrefix(this.namespace, { network: defaultCacheNetwork(), tenantId: "default", walletScope: "public" })}:${encodeURIComponent(key)}`;
+    const context = this.context ?? {
+      network: defaultCacheNetwork(),
+      tenantId: "default",
+      walletScope: "public",
+    };
+    return `${cacheContextPrefix(this.namespace, context)}:${encodeURIComponent(key)}`;
   }
 }
 

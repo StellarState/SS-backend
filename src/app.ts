@@ -53,6 +53,7 @@ import type { WorkerHealthRegistry } from "./observability/worker-health";
 import type { HorizonCursorHealthGuard } from "./services/stellar/horizon-cursor-health.service";
 import type { InvoiceFraudReportService } from "./services/invoice-fraud-report.service";
 import type { CreatorRevenueAnomalyService } from "./services/creator-revenue-anomaly.service";
+import { AdminIpAllowlistService } from "./services/admin-ip-allowlist.service";
 import { createInvestorRouter } from "./routes/investor.routes";
 import type { InvestorSettlementHistoryService } from "./services/investor-settlement-history.service";
 import { createPortfolioRouter } from "./routes/portfolio.routes";
@@ -913,6 +914,7 @@ export function createApp({
       createAdminRouter({
         dataSource,
         allowedCidrs: config.admin.ipWhitelist,
+        ipAllowlistService,
         authService,
         aclService,
         invoiceService,

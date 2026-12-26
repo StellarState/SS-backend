@@ -69,10 +69,12 @@ import { createAdminFraudReportsRouter } from "./fraud-reports.routes";
 import type { InvoiceFraudReportService } from "@/services/invoice-fraud-report.service";
 import { createAdminRevenueAnomaliesRouter } from "./revenue-anomalies.routes";
 import type { CreatorRevenueAnomalyService } from "@/services/creator-revenue-anomaly.service";
+import type { AdminIpAllowlistService } from "@/services/admin-ip-allowlist.service";
 
 export interface AdminRouterDependencies {
   dataSource: DataSource;
   allowedCidrs: string[];
+  ipAllowlistService?: AdminIpAllowlistService;
   authService: AuthService;
   aclService?: AclService;
   invoiceService?: InvoiceService;
@@ -153,6 +155,7 @@ function lazyRouter(create: () => Router): Router {
 export function createAdminRouter({
   dataSource,
   allowedCidrs,
+  ipAllowlistService,
   invoiceService: _invoiceService,
   investorInsightsService,
   authService,

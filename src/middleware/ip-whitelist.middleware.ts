@@ -55,3 +55,19 @@ export function ipWhitelistMiddleware(allowedCidrs: string[]) {
     next();
   };
 }
+
+export function dynamicIpWhitelistMiddleware(
+  getAllowedCidrs: () => Promise<string[]>,
+  bypassPath?: string
+) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (bypassPath && req.path === bypassPath) {
+      next();
+      return;
+    }
+
+    void getAllowedCidrs()
+      .then((allowedCidrs) => ipWhitelistMiddleware(allowedCidrs)(req, res, next))
+      .catch(next);
+  };
+}

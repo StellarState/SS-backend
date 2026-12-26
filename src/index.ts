@@ -320,9 +320,7 @@ export async function bootstrap(): Promise<{
   }
 
   // ---- Feature: Ratings Leaderboard ----
-  const ratingsLeaderboardService = createRatingsLeaderboardService(dataSource, {
-    redisUrl: config.cache.redisUrl,
-  });
+  const ratingsLeaderboardService = createRatingsLeaderboardService(dataSource);
 
   // ---- Feature: Dividend Cycle Config ----
   const dividendCycleService = createDividendCycleService(dataSource);
@@ -566,6 +564,15 @@ export async function bootstrap(): Promise<{
   const server = app.listen(config.port, () => {
     logger.info("Server running", { port: config.port });
   });
+  const refreshSecretRotationMetrics = () => {
+    metricsRegistry.setSecretRotationStatuses(
+      getSecretRotationStatuses(process.env, config.secretRotation.maxAgeDays)
+    );
+  };
+  refreshSecretRotationMetrics();
+  const secretRotationTimer = setInterval(() => {
+    refreshSecretRotationMetrics();
+  }, config.secretRotation.checkIntervalMs);
   server.on("close", () => {
     eventIndexer?.stop();
     clearInterval(reconciliationTimer);
